@@ -23,30 +23,35 @@
         <name lang="en" n="lt"/>
         <name lang="ru" n="литовский"/>
         <name lang="he" n="ליטאי"/>
+        <name lang="lt" n="lietuvių"/>
     </names>
     <names>
         <name lang="en" n="Polish"/>
         <name lang="en" n="pl"/>
         <name lang="ru" n="польский"/>
         <name lang="he" n="פולני"/>
+        <name lang="pl" n="polski"/>
     </names>
     <names>
         <name lang="en" n="French"/>
         <name lang="en" n="fr"/>
         <name lang="ru" n="французский"/>
         <name lang="he" n="צרפתית"/>
+        <name lang="fr" n="français"/>
     </names>
     <names>
         <name lang="en" n="German"/>
         <name lang="en" n="de"/>
         <name lang="ru" n="немецкий"/>
         <name lang="he" n="גרמנית"/>
+        <name lang="de" n="Deutsch"/>
     </names>
     <names>
         <name lang="en" n="Latin"/>
         <name lang="en" n="la"/>
         <name lang="ru" n="латинский"/>
         <name lang="he" n="לטינית"/>
+        <name lang="la" n="latine"/>
     </names>
     <names>
         <name lang="en" n="Swedish"/>

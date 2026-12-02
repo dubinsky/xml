@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- Lithuanian, Polish, French, German, and Latin have a self-name: lietuvių, polski, français, Deutsch, latine.
+
 ## [0.9.0] - 2026-11-28
 
 - `TermCatalog.heading`, `TermCatalog.pluralHeading`, and `Term.cardinal` throw `IllegalArgumentException` (`No language for term <id> (<spec>)`)
