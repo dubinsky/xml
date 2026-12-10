@@ -9,8 +9,14 @@ Do not publish to test them.
 `cd` does not carry to the next command, so put it on the same line.
 Do not run a consumer task from this checkout.
 
+This library's gate is `./gradlew check`.
+It runs the tests and `checkReadmeVersion`.
+
+Do not add another XmlAst foreign tree.
+The adapters are a closed compile-only boundary.
+
 ```bash
-cd ~/Podval/site-publisher && ./gradlew test
+cd ~/Podval/site-publisher && ./gradlew check
 cd ~/OpenTorah/opentorah.org && ./gradlew :opentorah-core:test
 ```
 
