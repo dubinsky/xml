@@ -6,8 +6,7 @@ import java.io.StringReader
 
 /** Load XML and HTML into [[Xml]].
   *
-  * `xi:include/@href` stays in the tree. Publisher `store`/`collection`
-  * indexes treat it as a child page, not an inlined document. HTML uses
+  * `xi:include` is not expanded. The element stays in the tree. HTML uses
   * TagSoup (`parseHtml`).
   *
   * `parseXml` / `parseResource` return the document element. Prolog/epilogue

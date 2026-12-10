@@ -18,7 +18,8 @@ implementation 'org.podval:org.podval.xml:0.9.1'
 `parseXml`, `parseXmlDocument`, `parseHtml`, `parse`, and `parseResource` return `Xml.Element` and need no given.
 A foreign tree converts with `element.to[Xml.Element]` (`import Xml.given`), and `element.to[TO]` goes the other way.
 `parseHtml` uses TagSoup (HTML only: no namespaces, names are lower-cased; not for TEI).
-`xi:include` is not expanded (`xi:include/@href` stays a page ref).
+`xi:include` is not expanded.
+The element stays in the tree.
 `parseXml` returns the document element; `parseXmlDocument` keeps the declaration, doctype, and comments/PIs before and
 after the root so a document can round-trip through the writer.
 SAX does not report the XML declaration, so `parseXmlDocument` stores the canonical `XmlDeclaration` (`<?xml version="1.0" encoding="UTF-8"?>`,
@@ -254,7 +255,6 @@ they need.
 
 See Parse.
 JDK SAX is XInclude-unaware.
-Publisher `store`/`collection` indexes treat `xi:include/@href` as a child page reference.
 Xerces nested `xml:base` is still wrong (https://issues.apache.org/jira/browse/XERCESJ-1102); see CHANGELOG.
 
 == Adapter dependencies
