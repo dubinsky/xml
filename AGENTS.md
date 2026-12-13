@@ -17,7 +17,7 @@ The adapters are a closed compile-only boundary.
 
 ```bash
 cd ~/Podval/site-publisher && ./gradlew check
-cd ~/OpenTorah/opentorah.org && ./gradlew :opentorah-core:test
+cd ~/OpenTorah/opentorah.org && ./gradlew check
 ```
 
 Generate sites from site-publisher.
