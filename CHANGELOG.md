@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- Pin org.podval.tools.scalajs 2.5.0.
+
 ## [0.10.0] - 2026-12-14
 
 - An Option schema that is not `None` followed by a one-field `Some` throws `XmlError` (`Option schema for <type> is not None followed by a one-field Some`).
