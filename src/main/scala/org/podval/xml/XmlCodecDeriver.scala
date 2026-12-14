@@ -49,16 +49,18 @@ class XmlCodecDeriver(
     else Lazy:
       val recordBinding: Binding.Record[A] = binding
       val isRecursive: Boolean = fields.exists(_.value.isInstanceOf[Reflect.Deferred[F, ?]])
-      var fieldInfos: Array[FieldInfo] =
-        if isRecursive then recursiveRecordCache.get.get(typeId) else null
-      val deriveCodecs: Boolean = fieldInfos eq null
-      if deriveCodecs then
-        fieldInfos = new Array[FieldInfo](fields.length)
-        if isRecursive then recursiveRecordCache.get.put(typeId, fieldInfos)
-        var offset: RegisterOffset = 0L
-        fields.zipWithIndex.foreach: (field, idx) =>
-          fieldInfos(idx) = fieldInfo(typeId, field, offset)
-          offset = RegisterOffset.add(registerOffset(field.value), offset)
+      val cached: Option[Array[FieldInfo]] =
+        if isRecursive then Option(recursiveRecordCache.get.get(typeId)) else None
+      val fieldInfos: Array[FieldInfo] = cached match
+        case Some(existing) => existing
+        case None =>
+          val created: Array[FieldInfo] = new Array[FieldInfo](fields.length)
+          if isRecursive then recursiveRecordCache.get.put(typeId, created)
+          var offset: RegisterOffset = 0L
+          fields.zipWithIndex.foreach: (field, idx) =>
+            created(idx) = fieldInfo(typeId, field, offset)
+            offset = RegisterOffset.add(registerKind(field.value).step, offset)
+          created
       new RecordCodec[A](
         typeId = typeId,
         modifiers = modifiers,
@@ -79,7 +81,7 @@ class XmlCodecDeriver(
   )(using F: HasBinding[F], D: HasInstance[F]): Lazy[XmlCodec[A]] =
     if !binding.isInstanceOf[Binding[?, ?]] then binding.asInstanceOf[BindingInstance[XmlCodec, ?, A]].instance
     else if typeId.isOption then
-      val inner: Reflect[F, ?] = cases(1).value.asRecord.get.fields(0).value
+      val inner: Reflect[F, ?] = optionInner(typeId, cases)
       D.instance(inner.metadata).map: codec =>
         val innerCodec: XmlCodec[Any] = codec.asInstanceOf[XmlCodec[Any]]
         new XmlCodec[Option[Any]]:
@@ -247,6 +249,22 @@ class XmlCodecDeriver(
     val passed: Seq[InstanceOverride] = localCodecs.map: (id, codec) =>
       InstanceOverrideByType(id.asInstanceOf[TypeId[Any]], Lazy(codec.asInstanceOf[XmlCodec[Any]]))
     Chunk.from(builtin ++ passed)
+
+  private def optionInner[F[_, _], A](
+    typeId: TypeId[A],
+    cases: IndexedSeq[Term[F, A, ?]]
+  ): Reflect[F, ?] =
+    val failed = XmlError(
+      s"Option schema for ${typeId.toString} is not None followed by a one-field Some"
+    )
+    if cases.length == 2 && cases(0).name == "None" && cases(1).name == "Some" then
+      (cases(0).value.asRecord, cases(1).value.asRecord) match
+        case (Some(noneRecord), Some(someRecord))
+            if noneRecord.fields.isEmpty && someRecord.fields.length == 1 =>
+          someRecord.fields(0).value
+        case _ =>
+          throw failed
+    else throw failed
 
   private def primitiveCodec[A](primitiveType: PrimitiveType[A]): XmlCodec[A] =
     primitiveType match

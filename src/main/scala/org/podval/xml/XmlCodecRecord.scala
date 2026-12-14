@@ -4,7 +4,6 @@ import zio.blocks.schema.*
 import zio.blocks.schema.binding.*
 import zio.blocks.schema.binding.RegisterOffset.RegisterOffset
 import zio.blocks.typeid.TypeId
-import scala.annotation.switch
 import scala.collection.mutable
 import scala.reflect.ClassTag
 
@@ -43,7 +42,7 @@ private[xml] trait XmlCodecRecord:
         case (Some(tag), Some(info)) =>
           val regs: Registers = Registers(deconstructor.usedRegisters)
           deconstructor.deconstruct(regs, 0, value)
-          tag.toName(load(regs, info.offset, info.typeTag))
+          tag.toName(info.typeTag.load(regs, info.offset))
         case _ => recordName
 
     override def unsafeDecode(element: Xml.Element): A =
@@ -61,7 +60,7 @@ private[xml] trait XmlCodecRecord:
             case FieldKind.Tag =>
               val name: XmlName = element.getName
               xmlTag.flatMap(tag => tag.fromName(name.localName).orElse(tag.fromName(name.qName))) match
-                case Some(k) => store(regs, info.offset, info.typeTag, k)
+                case Some(k) => info.typeTag.store(regs, info.offset, k)
                 case None => throw XmlError(s"Unknown element: ${name.qName}")
             case FieldKind.Text =>
               val text: String = characterData(element)
@@ -70,7 +69,7 @@ private[xml] trait XmlCodecRecord:
                   if text.isEmpty then None else Some(info.codec.unsafeDecodeText(text))
                 else if text.isEmpty then info.defaultValue.getOrElse(throw XmlError("Missing text content"))
                 else info.codec.unsafeDecodeText(text)
-              store(regs, info.offset, info.typeTag, value)
+              info.typeTag.store(regs, info.offset, value)
             case FieldKind.Attribute(attrName) =>
               val wanted: XmlName = XmlName.parse(attrName, isAttribute = true)
               // Clark identity for an unprefixed field. `matches` only when the field
@@ -83,11 +82,11 @@ private[xml] trait XmlCodecRecord:
                 case Some((_, raw)) =>
                   attrs.filterInPlace((n, _) => !takesAttribute(n))
                   val decoded: Any = info.codec.unsafeDecodeText(raw)
-                  store(regs, info.offset, info.typeTag, if info.optional then Some(decoded) else decoded)
+                  info.typeTag.store(regs, info.offset, if info.optional then Some(decoded) else decoded)
                 case None =>
-                  if info.optional then store(regs, info.offset, info.typeTag, None)
+                  if info.optional then info.typeTag.store(regs, info.offset, None)
                   else info.defaultValue match
-                    case Some(dv) => store(regs, info.offset, info.typeTag, dv)
+                    case Some(dv) => info.typeTag.store(regs, info.offset, dv)
                     case None => throw XmlError(s"Missing required attribute: $attrName")
             case FieldKind.Include =>
               val hrefs: Seq[String] = element.gather(
@@ -112,16 +111,16 @@ private[xml] trait XmlCodecRecord:
                 matched.headOption match
                   case Some((el, nodeIdx)) =>
                     available -= nodeIdx
-                    store(regs, info.offset, info.typeTag, Some(info.codec.unsafeDecode(el)))
-                  case None => store(regs, info.offset, info.typeTag, None)
+                    info.typeTag.store(regs, info.offset, Some(info.codec.unsafeDecode(el)))
+                  case None => info.typeTag.store(regs, info.offset, None)
               else
                 matched.headOption match
                   case Some((el, nodeIdx)) =>
                     available -= nodeIdx
-                    store(regs, info.offset, info.typeTag, info.codec.unsafeDecode(el))
+                    info.typeTag.store(regs, info.offset, info.codec.unsafeDecode(el))
                   case None =>
                     info.defaultValue match
-                      case Some(dv) => store(regs, info.offset, info.typeTag, dv)
+                      case Some(dv) => info.typeTag.store(regs, info.offset, dv)
                       case None => throw XmlError(s"Missing required element: ${info.itemNames.mkString("|")}")
         catch
           case e: XmlError => throw XmlError(s"${info.fieldName}: ${e.getMessage}", e)
@@ -193,9 +192,26 @@ private[xml] trait XmlCodecRecord:
     val optional: Boolean = reflect.isOption
     val innerReflect: Reflect[F, ?] =
       if optional then reflect.optionInnerType.getOrElse(reflect) else reflect
-    val sequence: Boolean = innerReflect.isSequence
-    val itemReflect: Reflect[F, ?] =
-      if sequence then innerReflect.asSequenceUnknown.get.sequence.element else innerReflect
+    // `-source:future` rejects a type ascription on a tuple pattern.
+    val seqPartsAndItem: (Option[SeqParts], Reflect[F, ?]) =
+      innerReflect.asSequenceUnknown match
+        case Some(unknown) =>
+          val seq = unknown.sequence
+          val ctor = seq.seqConstructor
+          val dector = seq.seqDeconstructor
+          val classTag: ClassTag[Any] = seq.elemClassTag.asInstanceOf[ClassTag[Any]]
+          val parts = SeqParts(
+            fromItems = items =>
+              val builder = ctor.newBuilder[Any](items.size)(using classTag)
+              items.foreach(item => ctor.add(builder, item))
+              ctor.result(builder),
+            toItems = value =>
+              dector.asInstanceOf[SeqDeconstructor[Seq]].deconstruct(value.asInstanceOf[Seq[Any]])
+          )
+          (Some(parts), seq.element)
+        case None =>
+          (None, innerReflect)
+    val (seqParts, itemReflect) = seqPartsAndItem
     val codec: XmlCodec[Any] = D.instance(itemReflect.metadata).force.asInstanceOf[XmlCodec[Any]]
     val attributeConfig: Option[String] = configValue(field.modifiers, XmlCodec.Attribute)
     // Empty config is not a qName: rename, else the field name. A non-empty value wins over rename.
@@ -212,7 +228,7 @@ private[xml] trait XmlCodecRecord:
       else if configValue(field.modifiers, XmlCodec.Text).isDefined then FieldKind.Text
       else if configValue(field.modifiers, XmlCodec.Element).exists(_.nonEmpty) then FieldKind.Child
       // Reflect.Wrapper (identity Xml.Element) does not override asPrimitive. Sequences stay children.
-      else if !sequence && itemReflect.asPrimitive.isDefined then FieldKind.Attribute(attributeQName(None))
+      else if seqParts.isEmpty && itemReflect.asPrimitive.isDefined then FieldKind.Attribute(attributeQName(None))
       else FieldKind.Child
     val itemName: String =
       configValue(field.modifiers, XmlCodec.Element).filter(_.nonEmpty)
@@ -225,58 +241,46 @@ private[xml] trait XmlCodecRecord:
     val aliases: Seq[String] = field.modifiers.collect { case Modifier.alias(name) => name }
     val itemNames: Seq[String] =
       if codec.caseNames.nonEmpty then codec.caseNames else (itemName +: aliases).distinct
-    val seqParts: Option[SeqParts] =
-      if !sequence then None
-      else
-        val seqReflect = innerReflect.asSequenceUnknown.get.sequence
-        val ctor = seqReflect.seqConstructor
-        val dector = seqReflect.seqDeconstructor
-        val classTag: ClassTag[Any] = seqReflect.elemClassTag.asInstanceOf[ClassTag[Any]]
-        Some(SeqParts(
-          fromItems = items =>
-            val builder = ctor.newBuilder[Any](items.size)(using classTag)
-            items.foreach(item => ctor.add(builder, item))
-            ctor.result(builder),
-          toItems = value => dector.asInstanceOf[SeqDeconstructor[Seq]].deconstruct(value.asInstanceOf[Seq[Any]])
-        ))
     FieldInfo(
       fieldName = field.name,
       kind = kind,
       skipEncode = skipEncode,
       optional = optional,
-      sequence = sequence,
       codec = codec,
       itemNames = itemNames,
       defaultValue = reflect.getDefaultValue,
       offset = offset,
-      typeTag = typeTagOf(reflect),
+      typeTag = registerKind(reflect),
       seqParts = seqParts
     )
 
   protected def buildSeq(info: FieldInfo, items: Seq[Any]): Any =
-    info.seqParts.get.fromItems(items)
+    info.seqParts match
+      case Some(parts) => parts.fromItems(items)
+      case None => throw XmlError(s"${info.fieldName}: not a sequence")
 
   protected def deconstructSeq(info: FieldInfo, value: Any): Iterator[Any] =
-    info.seqParts.get.toItems(value)
+    info.seqParts match
+      case Some(parts) => parts.toItems(value)
+      case None => throw XmlError(s"${info.fieldName}: not a sequence")
 
   protected def storeSeq(regs: Registers, info: FieldInfo, items: Seq[Any]): Unit =
     val seqValue: Any = buildSeq(info, items)
-    store(
+    info.typeTag.store(
       regs,
       info.offset,
-      info.typeTag,
       if info.optional then
         if items.isEmpty then None else Some(seqValue)
       else seqValue
     )
 
   protected def encodedText(regs: Registers, info: FieldInfo): Option[String] =
-    val loaded: Any = load(regs, info.offset, info.typeTag)
+    val loaded: Any = info.typeTag.load(regs, info.offset)
     if info.optional then loaded.asInstanceOf[Option[Any]].map(info.codec.encodeText)
     else Some(info.codec.encodeText(loaded))
 
   protected def loadItems(regs: Registers, info: FieldInfo): Iterator[Any] =
-    val loaded: Any = load(regs, info.offset, info.typeTag)
+    val loaded: Any = info.typeTag.load(regs, info.offset)
     if info.optional then
       loaded.asInstanceOf[Option[Any]] match
         case Some(value) =>
@@ -287,8 +291,8 @@ private[xml] trait XmlCodecRecord:
 
   protected def storeDefault(regs: Registers, info: FieldInfo): Unit =
     info.defaultValue match
-      case Some(value) => store(regs, info.offset, info.typeTag, value)
-      case None if info.optional => store(regs, info.offset, info.typeTag, None)
+      case Some(value) => info.typeTag.store(regs, info.offset, value)
+      case None if info.optional => info.typeTag.store(regs, info.offset, None)
       case None if info.sequence => storeSeq(regs, info, Seq.empty)
       case None => throw XmlError(s"${info.fieldName}: @Modifier.transient requires a default value")
 
@@ -330,57 +334,79 @@ private[xml] trait XmlCodecRecord:
     configValue(modifiers, XmlCodec.NamespaceUri).map: uri =>
       (uri, configValue(modifiers, XmlCodec.NamespacePrefix).getOrElse(""))
 
-  protected def typeTagOf[F[_, _], A](reflect: Reflect[F, A]): Int =
-    reflect.asPrimitive.map(_.primitiveType) match
-      case Some(_: PrimitiveType.Unit.type) => 9
-      case Some(_: PrimitiveType.Boolean) => 5
-      case Some(_: PrimitiveType.Byte) => 6
-      case Some(_: PrimitiveType.Char) => 7
-      case Some(_: PrimitiveType.Short) => 8
-      case Some(_: PrimitiveType.Float) => 3
-      case Some(_: PrimitiveType.Int) => 1
-      case Some(_: PrimitiveType.Double) => 4
-      case Some(_: PrimitiveType.Long) => 2
-      case _ => 0
+  protected def registerKind[F[_, _], A](reflect: Reflect[F, A]): RegisterKind =
+    reflect.asPrimitive match
+      case Some(primitive) => primitiveKind(primitive.primitiveType)
+      case None => RegisterKind.Object
 
-  protected def registerOffset[F[_, _], A](reflect: Reflect[F, A]): RegisterOffset =
-    reflect.asPrimitive.map(_.primitiveType) match
-      case Some(_: PrimitiveType.Unit.type) => 0L
-      case Some(_: PrimitiveType.Boolean) => RegisterOffset.incrementBooleansAndBytes(0L)
-      case Some(_: PrimitiveType.Byte) => RegisterOffset.incrementBooleansAndBytes(0L)
-      case Some(_: PrimitiveType.Char) => RegisterOffset.incrementCharsAndShorts(0L)
-      case Some(_: PrimitiveType.Short) => RegisterOffset.incrementCharsAndShorts(0L)
-      case Some(_: PrimitiveType.Float) => RegisterOffset.incrementFloatsAndInts(0L)
-      case Some(_: PrimitiveType.Int) => RegisterOffset.incrementFloatsAndInts(0L)
-      case Some(_: PrimitiveType.Double) => RegisterOffset.incrementDoublesAndLongs(0L)
-      case Some(_: PrimitiveType.Long) => RegisterOffset.incrementDoublesAndLongs(0L)
-      case _ => RegisterOffset.incrementObjects(0L)
+  private def primitiveKind(primitiveType: PrimitiveType[?]): RegisterKind =
+    primitiveType match
+      case _: PrimitiveType.Unit.type => RegisterKind.Unit
+      case _: PrimitiveType.Boolean => RegisterKind.Boolean
+      case _: PrimitiveType.Byte => RegisterKind.Byte
+      case _: PrimitiveType.Char => RegisterKind.Char
+      case _: PrimitiveType.Short => RegisterKind.Short
+      case _: PrimitiveType.Float => RegisterKind.Float
+      case _: PrimitiveType.Int => RegisterKind.Int
+      case _: PrimitiveType.Double => RegisterKind.Double
+      case _: PrimitiveType.Long => RegisterKind.Long
+      case _: PrimitiveType.String => RegisterKind.Object
+      case _: PrimitiveType.BigInt => RegisterKind.Object
+      case _: PrimitiveType.BigDecimal => RegisterKind.Object
+      case _: PrimitiveType.DayOfWeek => RegisterKind.Object
+      case _: PrimitiveType.Duration => RegisterKind.Object
+      case _: PrimitiveType.Instant => RegisterKind.Object
+      case _: PrimitiveType.LocalDate => RegisterKind.Object
+      case _: PrimitiveType.LocalDateTime => RegisterKind.Object
+      case _: PrimitiveType.LocalTime => RegisterKind.Object
+      case _: PrimitiveType.Month => RegisterKind.Object
+      case _: PrimitiveType.MonthDay => RegisterKind.Object
+      case _: PrimitiveType.OffsetDateTime => RegisterKind.Object
+      case _: PrimitiveType.OffsetTime => RegisterKind.Object
+      case _: PrimitiveType.Period => RegisterKind.Object
+      case _: PrimitiveType.Year => RegisterKind.Object
+      case _: PrimitiveType.YearMonth => RegisterKind.Object
+      case _: PrimitiveType.ZoneId => RegisterKind.Object
+      case _: PrimitiveType.ZoneOffset => RegisterKind.Object
+      case _: PrimitiveType.ZonedDateTime => RegisterKind.Object
+      case _: PrimitiveType.UUID => RegisterKind.Object
+      case _: PrimitiveType.Currency => RegisterKind.Object
 
-  protected def store(regs: Registers, offset: RegisterOffset, tag: Int, value: Any): Unit =
-    (tag: @switch) match
-      case 1 => regs.setInt(offset, value.asInstanceOf[Int])
-      case 2 => regs.setLong(offset, value.asInstanceOf[Long])
-      case 3 => regs.setFloat(offset, value.asInstanceOf[Float])
-      case 4 => regs.setDouble(offset, value.asInstanceOf[Double])
-      case 5 => regs.setBoolean(offset, value.asInstanceOf[Boolean])
-      case 6 => regs.setByte(offset, value.asInstanceOf[Byte])
-      case 7 => regs.setChar(offset, value.asInstanceOf[Char])
-      case 8 => regs.setShort(offset, value.asInstanceOf[Short])
-      case 9 => ()
-      case _ => regs.setObject(offset, value.asInstanceOf[AnyRef])
+  protected enum RegisterKind derives CanEqual:
+    case Int, Long, Float, Double, Boolean, Byte, Char, Short, Unit, Object
 
-  protected def load(regs: Registers, offset: RegisterOffset, tag: Int): Any =
-    (tag: @switch) match
-      case 1 => regs.getInt(offset)
-      case 2 => regs.getLong(offset)
-      case 3 => regs.getFloat(offset)
-      case 4 => regs.getDouble(offset)
-      case 5 => regs.getBoolean(offset)
-      case 6 => regs.getByte(offset)
-      case 7 => regs.getChar(offset)
-      case 8 => regs.getShort(offset)
-      case 9 => ()
-      case _ => regs.getObject(offset)
+    /** Shared by a pair of cases. The setter below is not shared. */
+    def step: RegisterOffset = this match
+      case Int | Float => RegisterOffset.incrementFloatsAndInts(0L)
+      case Long | Double => RegisterOffset.incrementDoublesAndLongs(0L)
+      case Boolean | Byte => RegisterOffset.incrementBooleansAndBytes(0L)
+      case Char | Short => RegisterOffset.incrementCharsAndShorts(0L)
+      case Unit => 0L
+      case Object => RegisterOffset.incrementObjects(0L)
+
+    def store(regs: Registers, offset: RegisterOffset, value: Any): Unit = this match
+      case Int => regs.setInt(offset, value.asInstanceOf[scala.Int])
+      case Long => regs.setLong(offset, value.asInstanceOf[scala.Long])
+      case Float => regs.setFloat(offset, value.asInstanceOf[scala.Float])
+      case Double => regs.setDouble(offset, value.asInstanceOf[scala.Double])
+      case Boolean => regs.setBoolean(offset, value.asInstanceOf[scala.Boolean])
+      case Byte => regs.setByte(offset, value.asInstanceOf[scala.Byte])
+      case Char => regs.setChar(offset, value.asInstanceOf[scala.Char])
+      case Short => regs.setShort(offset, value.asInstanceOf[scala.Short])
+      case Unit => ()
+      case Object => regs.setObject(offset, value.asInstanceOf[AnyRef])
+
+    def load(regs: Registers, offset: RegisterOffset): Any = this match
+      case Int => regs.getInt(offset)
+      case Long => regs.getLong(offset)
+      case Float => regs.getFloat(offset)
+      case Double => regs.getDouble(offset)
+      case Boolean => regs.getBoolean(offset)
+      case Byte => regs.getByte(offset)
+      case Char => regs.getChar(offset)
+      case Short => regs.getShort(offset)
+      case Unit => ()
+      case Object => regs.getObject(offset)
 
   protected enum FieldKind derives CanEqual:
     case Attribute(name: String)
@@ -395,14 +421,14 @@ private[xml] trait XmlCodecRecord:
     val kind: FieldKind,
     val skipEncode: Boolean,
     val optional: Boolean,
-    val sequence: Boolean,
     val codec: XmlCodec[Any],
     val itemNames: Seq[String],
     val defaultValue: Option[Any],
     val offset: RegisterOffset,
-    val typeTag: Int,
+    val typeTag: RegisterKind,
     val seqParts: Option[SeqParts]
-  )
+  ):
+    def sequence: Boolean = seqParts.isDefined
 
   protected final class SeqParts(
     val fromItems: Seq[Any] => Any,
