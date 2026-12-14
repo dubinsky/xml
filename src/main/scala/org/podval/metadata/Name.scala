@@ -45,10 +45,13 @@ object Name:
   private def fromData(data: Data): Name =
     val fromN: Option[String] = data.n.map(_.trim)
     val fromText: Option[String] = data.text.map(_.trim).filter(_.nonEmpty)
-    if fromN.isEmpty && fromText.isEmpty then throw XmlError("Both 'n' attribute and text are absent.")
-    if fromN.isDefined && fromText.isDefined then throw XmlError("Both 'n' attribute and text are present.")
+    val name: String = (fromN, fromText) match
+      case (Some(n), None) => n
+      case (None, Some(text)) => text
+      case (None, None) => throw XmlError("Both 'n' attribute and text are absent.")
+      case (Some(_), Some(_)) => throw XmlError("Both 'n' attribute and text are present.")
     Name(
-      name = fromN.orElse(fromText).get,
+      name = name,
       languageSpec = Language.Spec(
         language = data.lang.map(Language.getForDefaultName),
         isTransliterated = data.transliterated,
