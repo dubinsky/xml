@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- An Option schema that is not `None` followed by a one-field `Some` throws `XmlError` (`Option schema for <type> is not None followed by a one-field Some`).
 - chore: dependency updates
 - dependency updates
 
