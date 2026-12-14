@@ -192,9 +192,8 @@ private[xml] trait XmlCodecRecord:
     val optional: Boolean = reflect.isOption
     val innerReflect: Reflect[F, ?] =
       if optional then reflect.optionInnerType.getOrElse(reflect) else reflect
-    // `-source:future` rejects a type ascription on a tuple pattern.
-    val seqPartsAndItem: (Option[SeqParts], Reflect[F, ?]) =
-      innerReflect.asSequenceUnknown match
+    val (seqParts, itemReflect) =
+      (innerReflect.asSequenceUnknown match
         case Some(unknown) =>
           val seq = unknown.sequence
           val ctor = seq.seqConstructor
@@ -210,8 +209,7 @@ private[xml] trait XmlCodecRecord:
           )
           (Some(parts), seq.element)
         case None =>
-          (None, innerReflect)
-    val (seqParts, itemReflect) = seqPartsAndItem
+          (None, innerReflect)): (Option[SeqParts], Reflect[F, ?])
     val codec: XmlCodec[Any] = D.instance(itemReflect.metadata).force.asInstanceOf[XmlCodec[Any]]
     val attributeConfig: Option[String] = configValue(field.modifiers, XmlCodec.Attribute)
     // Empty config is not a qName: rename, else the field name. A non-empty value wins over rename.
