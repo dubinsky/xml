@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- Apply plugin id `org.podval.tools.scala` 2.5.0.
 - Pin org.podval.tools.scalajs 2.5.0.
 
 ## [0.10.0] - 2026-12-14
