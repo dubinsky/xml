@@ -189,6 +189,21 @@ final class StoreSpec extends AnyFunSuite:
     assert(Path.encodeSegment("day of the week") == "day%20of%20the%20week")
   }
 
+  test("literal plus in a path segment stays plus") {
+    assert(Stores.splitAndDecodeUrl("/a+b") == Seq("a+b"))
+    assert(Stores.splitAndDecodeUrl("/a%2Bb") == Seq("a+b"))
+    assert(Stores.splitAndDecodeUrl("/a%20b") == Seq("a b"))
+    assert(Stores.splitAndDecodeUrl("/" + Path.encodeSegment("a+b")) == Seq("a+b"))
+    assert(Path.encodeSegment("a+b") == "a%2Bb")
+    object PlusRoot extends Stores[?]:
+      override def names: Names = Names("PlusRoot")
+      val leaf: Store = Leaf("a+b")
+      override def stores: Seq[Store] = Seq(leaf)
+    assert(PlusRoot.resolve("/a+b").last eq PlusRoot.leaf)
+    assert(PlusRoot.resolve("/a%2Bb").last eq PlusRoot.leaf)
+    assert(PlusRoot.resolve(PlusRoot.resolve("/a+b").toUrl).last eq PlusRoot.leaf)
+  }
+
   test("alias target / is illegal and cycles fail") {
     intercept[IllegalArgumentException] { Alias(Names("x"), "/") }
     intercept[IllegalArgumentException] { Alias(Names("x"), "") }

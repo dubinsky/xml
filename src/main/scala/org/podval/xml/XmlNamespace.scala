@@ -44,5 +44,7 @@ object XmlNamespace:
   def wellKnown(prefix: Option[String], local: String, isAttribute: Boolean): Option[XmlNamespace] = prefix match
     case p if p == xml.prefix => Some(xml)
     case p if p == xmlns.prefix => Some(xmlns)
+    case p if p == xlink.prefix => Some(xlink)
+    case p if p == xinclude.prefix => Some(xinclude)
     case None if isAttribute && xmlns.prefix.contains(local) => Some(xmlns)
     case _ => None

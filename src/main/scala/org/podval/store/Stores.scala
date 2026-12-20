@@ -110,4 +110,4 @@ object Stores:
     url.stripPrefix("/").split("/").toIndexedSeq.filterNot(_.isBlank)
 
   private[store] def splitAndDecodeUrl(url: String): Seq[String] =
-    splitUrl(url).map(segment => URLDecoder.decode(segment, StandardCharsets.UTF_8))
+    splitUrl(url).map(segment => URLDecoder.decode(segment.replace("+", "%2B"), StandardCharsets.UTF_8))

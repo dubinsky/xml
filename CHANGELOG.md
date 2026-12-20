@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- Codec encode of `xlink:` and `xi:` names fills those well-known URIs, so the writer emits `xmlns:xlink` and `xmlns:xi`.
+  A prefixed element or attribute with no URI whose prefix is not bound in scope throws `XmlError` when written.
+- A record `Include` field still gathers descendant `xi:include/@href`, and those includes are removed before child fields decode.
+- A literal `+` in a store URL path segment stays `+`. `%2B` still decodes to `+`.
 - Every `&` in text and attributes is written as `&amp;`.
   Character data writes `]]>` as `]]&gt;`.
   Attribute values write newline, tab, and carriage return as `&#10;`, `&#9;`, and `&#13;`.
