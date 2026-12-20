@@ -414,6 +414,39 @@ final class XmlWriterSpec extends AnyFunSuite:
     assert(prologError.getMessage.startsWith("Invalid processing instruction data:"), prologError.getMessage)
   }
 
+  test("unbound prefixed names are rejected at write time") {
+    val unboundName: XmlName = XmlName("bar", XmlNamespace.of(Some("foo"), None))
+    val unboundAttr: (XmlName, String) = XmlName("href", XmlNamespace.of(Some("foo"), None)) -> "a.xml"
+    val unboundElement: Xml.Element = Xml.element(unboundName, Seq.empty, Seq.empty)
+    val elementError: XmlError = intercept[XmlError] { render(unboundElement) }
+    assert(elementError.getMessage.contains("Unbound prefix"), elementError.getMessage)
+    val unboundAttribute: Xml.Element = Xml.element(XmlName("p"), Seq(unboundAttr), Seq.empty)
+    val attributeError: XmlError = intercept[XmlError] { render(unboundAttribute) }
+    assert(attributeError.getMessage.contains("Unbound prefix"), attributeError.getMessage)
+  }
+
+  test("prefixed names under an in-scope xmlns still write") {
+    val unboundName: XmlName = XmlName("bar", XmlNamespace.of(Some("foo"), None))
+    val unboundAttr: (XmlName, String) = XmlName("href", XmlNamespace.of(Some("foo"), None)) -> "a.xml"
+    val underAncestor: Xml.Element = Xml.element("root")
+      .set(XmlAttribute.Xmlns("foo"), "http://example.com/foo")
+      .setChildren(Seq(
+        Xml.element(unboundName, Seq(unboundAttr), Seq.empty[XmlNode])
+      ))
+    val ancestorDump: String = render(underAncestor)
+    assert(ancestorDump.contains("<foo:bar"), ancestorDump)
+    assert(ancestorDump.contains("""foo:href="a.xml""""), ancestorDump)
+    val ownDecl: Xml.Element = Xml.element(
+      unboundName,
+      Seq(XmlName.xmlnsAttribute(Some("foo"), "http://example.com/foo"), unboundAttr),
+      Seq.empty
+    )
+    val ownDump: String = render(ownDecl)
+    assert(ownDump.contains("<foo:bar"), ownDump)
+    assert(ownDump.contains("""xmlns:foo="http://example.com/foo""""), ownDump)
+    assert(ownDump.contains("""foo:href="a.xml""""), ownDump)
+  }
+
   test("valid processing instructions still write") {
     val dumped: String = render(
       Xml.element(

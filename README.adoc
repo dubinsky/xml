@@ -75,7 +75,7 @@ Other packages `import XmlCodec.given` (or `import org.podval.xml.given`) for `S
 // XmlCodecRecord.fieldInfo, defaultElementName, configuredElementName, XmlCodec.derived, XmlCodecDeriver.instanceOverrides, XmlCodec.elementCodec, XmlTree.schema.
 
 Leftover parent content is an error unless `@Modifier.config(XmlCodec.IgnoreUnknown, "")`.
-`@Modifier.config(XmlCodec.Include, "")` on `Seq[String]` gathers `xi:include/@href` from the subtree.
+`@Modifier.config(XmlCodec.Include, "")` on `Seq[String]` gathers `xi:include/@href` from the subtree and removes those includes before child fields decode.
 `@Modifier.transient` skips a field on decode and encode; the default is used.
 `@Modifier.encodeTransient` decodes the field and omits it on encode.
 An unknown `@Modifier.config` key fails derivation.

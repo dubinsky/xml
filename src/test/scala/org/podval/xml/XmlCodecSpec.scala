@@ -196,6 +196,95 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(href.href == "a.xml")
   }
 
+  test("encode xlink:href declares xmlns:xlink and round-trips") {
+    val codec: XmlCodec[XlinkHref] = XmlCodec.derived(using XlinkHref.schema)
+    val encoded: Xml.Element = codec.encode(XlinkHref("a.xml"))
+    val dumped: String = XmlWriterConfig.Plain.render(encoded)
+    assert(dumped.contains("""xmlns:xlink="http://www.w3.org/1999/xlink""""), dumped)
+    val parsed: Xml.Element = parse(dumped)
+    assert(parsed.get(XmlAttribute.Xmlns("xlink")).contains(XmlNamespace.xlink.uri))
+    val hrefName: XmlName = parsed.getAttributes.collectFirst:
+      case (name, _) if name.qName == "xlink:href" => name
+    .get
+    assert(hrefName.uri.contains(XmlNamespace.xlink.uri))
+    assert(codec.decode(parsed).toOption.get.href == "a.xml")
+  }
+
+  test("parse decode re-encode preserves xmlns:xlink") {
+    val codec: XmlCodec[XlinkHref] = XmlCodec.derived(using XlinkHref.schema)
+    val decoded: XlinkHref = codec.decode(parse(
+      """<XlinkHref xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="a.xml"/>"""
+    )).toOption.get
+    val dumped: String = XmlWriterConfig.Plain.render(codec.encode(decoded))
+    assert(dumped.contains("""xmlns:xlink="http://www.w3.org/1999/xlink""""), dumped)
+    assert(codec.decode(parse(dumped)).toOption.get.href == "a.xml")
+  }
+
+  test("encode xi: attribute declares xmlns:xi and round-trips") {
+    val codec: XmlCodec[XiHref] = XmlCodec.derived(using XiHref.schema)
+    val encoded: Xml.Element = codec.encode(XiHref("a.xml"))
+    val dumped: String = XmlWriterConfig.Plain.render(encoded)
+    assert(dumped.contains("""xmlns:xi="http://www.w3.org/2001/XInclude""""), dumped)
+    val parsed: Xml.Element = parse(dumped)
+    val hrefName: XmlName = parsed.getAttributes.collectFirst:
+      case (name, _) if name.qName == "xi:href" => name
+    .get
+    assert(hrefName.uri.contains(XmlNamespace.xinclude.uri))
+    assert(codec.decode(parsed).toOption.get.href == "a.xml")
+  }
+
+  test("parse decode re-encode preserves xmlns:xi") {
+    val codec: XmlCodec[XiHref] = XmlCodec.derived(using XiHref.schema)
+    val decoded: XiHref = codec.decode(parse(
+      """<XiHref xmlns:xi="http://www.w3.org/2001/XInclude" xi:href="a.xml"/>"""
+    )).toOption.get
+    val dumped: String = XmlWriterConfig.Plain.render(codec.encode(decoded))
+    assert(dumped.contains("""xmlns:xi="http://www.w3.org/2001/XInclude""""), dumped)
+    assert(codec.decode(parse(dumped)).toOption.get.href == "a.xml")
+  }
+
+  test("Include strips nested xi:include from a typed child") {
+    val codec: XmlCodec[IncludeDoc] = XmlCodec.derived(using IncludeDoc.schema)
+    val xml: String =
+      """<IncludeDoc><includeChild n="1"><xi:include xmlns:xi="http://www.w3.org/2001/XInclude" href="nested.xml"/></includeChild></IncludeDoc>"""
+    val decoded: IncludeDoc = codec.decode(parse(xml)).toOption.get
+    assert(decoded.includeChild.n == "1")
+    assert(decoded.hrefs == Seq("nested.xml"))
+  }
+
+  test("Include strips a grandchild xi:include") {
+    val codec: XmlCodec[IncludeDoc] = XmlCodec.derived(using IncludeDoc.schema)
+    val xml: String =
+      """<IncludeDoc><includeChild n="1"><includeGrandchild n="2"><xi:include xmlns:xi="http://www.w3.org/2001/XInclude" href="grand.xml"/></includeGrandchild></includeChild></IncludeDoc>"""
+    val decoded: IncludeDoc = codec.decode(parse(xml)).toOption.get
+    assert(decoded.includeChild.includeGrandchild.exists(_.n == "2"))
+    assert(decoded.hrefs == Seq("grand.xml"))
+  }
+
+  test("Include with an Xml.Element child collects hrefs once") {
+    val codec: XmlCodec[IncludeBody] = XmlCodec.derived(using IncludeBody.schema)
+    val xml: String =
+      """<IncludeBody><body><xi:include xmlns:xi="http://www.w3.org/2001/XInclude" href="a.xml"/></body></IncludeBody>"""
+    val decoded: IncludeBody = codec.decode(parse(xml)).toOption.get
+    assert(decoded.hrefs == Seq("a.xml"))
+    assert(decoded.body.childElements.isEmpty)
+    val encoded: Xml.Element = codec.encode(decoded)
+    val includes: Seq[Xml.Element] = encoded.elements(_.isInclude, stopAtCode = false)
+    assert(includes.length == 1)
+    assert(includes.head.get(XmlAttribute.Href).contains("a.xml"))
+  }
+
+  test("direct and nested xi:include keep document order in hrefs") {
+    val codec: XmlCodec[IncludeDoc] = XmlCodec.derived(using IncludeDoc.schema)
+    val xml: String =
+      """<IncludeDoc>
+        |  <xi:include xmlns:xi="http://www.w3.org/2001/XInclude" href="direct.xml"/>
+        |  <includeChild n="1"><xi:include xmlns:xi="http://www.w3.org/2001/XInclude" href="nested.xml"/></includeChild>
+        |</IncludeDoc>""".stripMargin
+    val decoded: IncludeDoc = codec.decode(parse(xml)).toOption.get
+    assert(decoded.hrefs == Seq("direct.xml", "nested.xml"))
+  }
+
   test("prefixed attribute names") {
     val codec: XmlCodec[Named] = XmlCodec.derived(using Named.schema)
     val decoded: Named = codec.decode(parse("""<Named xml:id="x">Ada</Named>""")).toOption.get
@@ -444,6 +533,37 @@ final case class XlinkHref(
 ) derives CanEqual
 object XlinkHref:
   given schema: Schema[XlinkHref] = Schema.derived
+
+final case class XiHref(
+  @Modifier.config(XmlCodec.Attribute, "xi:href") href: String
+) derives CanEqual
+object XiHref:
+  given schema: Schema[XiHref] = Schema.derived
+
+final case class IncludeGrandchild(n: String) derives CanEqual
+object IncludeGrandchild:
+  given schema: Schema[IncludeGrandchild] = Schema.derived
+
+final case class IncludeChild(
+  n: String,
+  includeGrandchild: Option[IncludeGrandchild] = None
+) derives CanEqual
+object IncludeChild:
+  given schema: Schema[IncludeChild] = Schema.derived
+
+final case class IncludeDoc(
+  includeChild: IncludeChild,
+  @Modifier.config(XmlCodec.Include, "") hrefs: Seq[String] = Seq.empty
+) derives CanEqual
+object IncludeDoc:
+  given schema: Schema[IncludeDoc] = Schema.derived
+
+final case class IncludeBody(
+  body: Xml.Element,
+  @Modifier.config(XmlCodec.Include, "") hrefs: Seq[String] = Seq.empty
+) derives CanEqual
+object IncludeBody:
+  given schema: Schema[IncludeBody] = Schema.derived
 
 @Modifier.config(XmlCodec.NamespaceUri, "http://example.com/ns")
 @Modifier.config(XmlCodec.NamespacePrefix, "ex")

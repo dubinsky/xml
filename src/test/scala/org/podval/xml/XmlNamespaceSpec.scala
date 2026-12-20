@@ -257,6 +257,10 @@ final class XmlNamespaceSpec extends AnyFunSuite:
     assert(XmlName.parse("tei:p").localNameIn(Set("p", "div")))
     assert(XmlName.parse("xi:include").isInclude)
     assert(!XmlName("include").isInclude)
+    assert(XmlName.parse("xlink:href", isAttribute = true).uri.contains(XmlNamespace.xlink.uri))
+    assert(XmlName.parse("xi:include").uri.contains(XmlNamespace.xinclude.uri))
+    assert(XmlNamespace.wellKnown(Some("xlink"), "href", isAttribute = true).contains(XmlNamespace.xlink))
+    assert(XmlNamespace.wellKnown(Some("xi"), "include", isAttribute = false).contains(XmlNamespace.xinclude))
   }
 
   test("writer does not repeat an in-scope default xmlns") {

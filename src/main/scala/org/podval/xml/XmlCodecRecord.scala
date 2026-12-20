@@ -46,9 +46,15 @@ private[xml] trait XmlCodecRecord:
         case _ => recordName
 
     override def unsafeDecode(element: Xml.Element): A =
+      val includeHrefs: Seq[String] =
+        if fieldInfos.exists(_.kind == FieldKind.Include) then gatherIncludeHrefs(element)
+        else Seq.empty
+      val source: Xml.Element =
+        if fieldInfos.exists(_.kind == FieldKind.Include) then withoutIncludes(element)
+        else element
       val attrs: mutable.LinkedHashMap[XmlName, String] =
-        mutable.LinkedHashMap.from(element.getAttributes)
-      val nodes: Seq[XmlNode] = element.getChildren
+        mutable.LinkedHashMap.from(source.getAttributes)
+      val nodes: Seq[XmlNode] = source.getChildren
       val available: mutable.BitSet = mutable.BitSet.empty
       nodes.zipWithIndex.foreach: (node, idx) =>
         if node.asElement.isDefined then available += idx
@@ -89,15 +95,7 @@ private[xml] trait XmlCodecRecord:
                     case Some(dv) => info.typeTag.store(regs, info.offset, dv)
                     case None => throw XmlError(s"Missing required attribute: $attrName")
             case FieldKind.Include =>
-              val hrefs: Seq[String] = element.gather(
-                el =>
-                  if el.isInclude then el.get(XmlAttribute.Href).map(_.trim).filter(_.nonEmpty)
-                  else None,
-                stopAtCode = false
-              )
-              nodes.zipWithIndex.foreach: (node, nodeIdx) =>
-                if available.contains(nodeIdx) && node.asElement.exists(_.isInclude) then available -= nodeIdx
-              storeSeq(regs, info, hrefs)
+              storeSeq(regs, info, includeHrefs)
             case FieldKind.Child =>
               val matched: Seq[(Xml.Element, Int)] = nodes.zipWithIndex.flatMap: (node, nodeIdx) =>
                 if !available.contains(nodeIdx) then None
@@ -301,6 +299,23 @@ private[xml] trait XmlCodecRecord:
 
   protected def characterData(element: Xml.Element): String =
     element.getChildren.flatMap(_.asAtom).mkString.trim
+
+  private def gatherIncludeHrefs(element: Xml.Element): Seq[String] =
+    element.gather(
+      el =>
+        if el.isInclude then el.get(XmlAttribute.Href).map(_.trim).filter(_.nonEmpty)
+        else None,
+      stopAtCode = false
+    )
+
+  /** Drop harvested `xi:include` descendants so child codecs do not see them. */
+  private def withoutIncludes(element: Xml.Element): Xml.Element =
+    element.setChildren(element.getChildren.flatMap: node =>
+      node.asElement match
+        case Some(child) if child.isInclude => Seq.empty
+        case Some(child) => Seq(withoutIncludes(child))
+        case None => Seq(node)
+    )
 
   protected def configValue(modifiers: Seq[Modifier], key: String): Option[String] =
     modifiers.collectFirst { case Modifier.config(`key`, value) => value }

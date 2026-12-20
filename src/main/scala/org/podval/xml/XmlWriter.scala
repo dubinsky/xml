@@ -44,7 +44,16 @@ object XmlWriter:
     val child: NsScope = synthesized.foldLeft(afterDeclared): (scope, pair) =>
       val (name, value) = pair
       declaredPrefix(name).fold(scope)(prefix => scope.bind(prefix, value))
+    requireBoundPrefixes(element.getName +: existing.map(_._1), child)
     (XmlName.asPairs(synthesized ++ existing), child)
+
+  /** Prefixed names with no URI are legal only when that prefix is already bound. */
+  private def requireBoundPrefixes(names: Seq[XmlName], scope: NsScope): Unit =
+    names.foreach: name =>
+      if !name.isXmlnsDeclaration then
+        name.prefix.filter(_.nonEmpty).foreach: prefix =>
+          if name.uri.isEmpty && scope.get(Some(prefix)).isEmpty then
+            throw XmlError(s"Unbound prefix: $prefix on ${name.qName}")
 
   private def neededDeclaration(
     name: XmlName,
