@@ -26,6 +26,8 @@ SAX does not report the XML declaration, so `parseXmlDocument` stores the canoni
 standalone omitted) on every successful parse, and that is what PrettyPrint writes back.
 Every authored `*.xml` file PrettyPrint would rewrite already has that declaration, so this stays.
 Parse/decode I/O is `Either[XmlError, _]`; `XmlError` wraps the cause.
+A SAX parse error keeps the parser message and the `SAXParseException` cause, and prefixes the classpath resource name
+(or the system id) and `line:column` when those are known, as `malformed.xml:3:8: …`.
 `loadCatalog` / `loadResources` throw (programmer catalogs); `attemptCatalog` / `attemptResources` stay in `Either`.
 
 == Write

@@ -42,6 +42,7 @@ final class XmlBuilder:
     element.getChildren.foreach(addChild)
 
   def endElement(): Unit =
+    if frames.isEmpty then throw XmlError("XmlBuilder.endElement with no open element")
     val frame: Frame = frames.pop()
     val element: Xml.Element = Xml.element(frame.name, frame.attributes, frame.children.toSeq)
     if frames.nonEmpty

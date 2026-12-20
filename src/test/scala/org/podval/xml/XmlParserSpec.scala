@@ -3,6 +3,7 @@ package org.podval.xml
 import ZioBlocksHtml.given
 import ScalaXml.given
 import org.scalatest.funsuite.AnyFunSuite
+import org.xml.sax.SAXParseException
 
 final class XmlParserSpec extends AnyFunSuite:
   private def children(element: Xml.Element): Seq[Xml.Element] =
@@ -35,6 +36,34 @@ final class XmlParserSpec extends AnyFunSuite:
       XmlParser.parseResource(classOf[XmlParserSpec], "no-such.xml")
     assert(result.isLeft)
     assert(result.swap.toOption.get.getMessage.contains("Resource not found"))
+  }
+
+  test("malformed resource parse error names the resource, line, and column") {
+    val result: Either[XmlError, Xml.Element] =
+      XmlParser.parseResource(classOf[XmlParserSpec], "malformed.xml")
+    assert(result.isLeft)
+    val error: XmlError = result.swap.toOption.get
+    val message: String = error.getMessage
+    assert(message.startsWith("malformed.xml:"), message)
+    assert(message.matches("""malformed\.xml:\d+:\d+: .+"""), message)
+    assert(error.getCause.isInstanceOf[SAXParseException], String.valueOf(error.getCause))
+    val sax: SAXParseException = error.getCause.asInstanceOf[SAXParseException]
+    assert(message.contains(sax.getMessage), message)
+    assert(sax.getLineNumber >= 0)
+    assert(sax.getColumnNumber >= 0)
+  }
+
+  test("malformed string parse error includes line and column") {
+    val result: Either[XmlError, Xml.Element] = XmlParser.parseXml("<root>\n  <child>\n</root>")
+    assert(result.isLeft)
+    val error: XmlError = result.swap.toOption.get
+    val message: String = error.getMessage
+    assert(message.matches("""\d+:\d+: .+"""), message)
+    assert(!message.startsWith("malformed.xml:"), message)
+    assert(error.getCause.isInstanceOf[SAXParseException], String.valueOf(error.getCause))
+    val sax: SAXParseException = error.getCause.asInstanceOf[SAXParseException]
+    assert(message.contains(sax.getMessage), message)
+    assert(message.startsWith(s"${sax.getLineNumber}:${sax.getColumnNumber}:"), message)
   }
 
   test("attemptCatalog is Left on a missing resource") {

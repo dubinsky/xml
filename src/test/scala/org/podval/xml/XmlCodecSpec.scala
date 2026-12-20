@@ -61,14 +61,29 @@ final class XmlCodecSpec extends AnyFunSuite:
     val codec: XmlCodec[Box] = XmlCodec.derived(using Box.schema)
     val result: Either[XmlError, Box] = codec.decode(parse("""<Box n="1"><extra/></Box>"""))
     assert(result.isLeft)
-    assert(result.swap.toOption.get.getMessage.contains("Unparsed elements"))
+    val message: String = result.swap.toOption.get.getMessage
+    assert(message.contains("Unparsed elements"))
+    assert(message.startsWith("Unparsed elements"), message)
   }
 
   test("unparsed attributes are an error") {
     val codec: XmlCodec[Box] = XmlCodec.derived(using Box.schema)
     val result: Either[XmlError, Box] = codec.decode(parse("""<Box n="1" role="x"/>"""))
     assert(result.isLeft)
-    assert(result.swap.toOption.get.getMessage.contains("Unparsed attributes"))
+    val message: String = result.swap.toOption.get.getMessage
+    assert(message.contains("Unparsed attributes"))
+    assert(message.startsWith("Unparsed attributes"), message)
+  }
+
+  test("sibling record field errors name the failing element") {
+    val codec: XmlCodec[CountBag] = XmlCodec.derived(using CountBag.schema)
+    val result: Either[XmlError, CountBag] =
+      codec.decode(parse("""<CountBag><count n="1"/><count n="x"/></CountBag>"""))
+    assert(result.isLeft)
+    val message: String = result.swap.toOption.get.getMessage
+    assert(message.contains("""count n="x""""), message)
+    assert(message.contains(": n:"), message)
+    assert(!message.contains("""count n="1""""), message)
   }
 
   test("identity Xml.Element round-trips mixed content; child tag is the field name") {
@@ -478,6 +493,12 @@ final case class Count(
 ) derives CanEqual
 object Count:
   given schema: Schema[Count] = Schema.derived
+
+final case class CountBag(
+  counts: Seq[Count]
+) derives CanEqual
+object CountBag:
+  given schema: Schema[CountBag] = Schema.derived
 
 final case class Text(
   lang: Option[String],

@@ -59,6 +59,7 @@ private[xml] trait XmlCodecRecord:
       nodes.zipWithIndex.foreach: (node, idx) =>
         if node.asElement.isDefined then available += idx
       val regs: Registers = Registers(constructor.usedRegisters)
+      val fieldErrorPrefix: String = recordFieldErrorPrefix(element)
       fieldInfos.foreach: info =>
         try
           info.kind match
@@ -121,7 +122,7 @@ private[xml] trait XmlCodecRecord:
                       case Some(dv) => info.typeTag.store(regs, info.offset, dv)
                       case None => throw XmlError(s"Missing required element: ${info.itemNames.mkString("|")}")
         catch
-          case e: XmlError => throw XmlError(s"${info.fieldName}: ${e.getMessage}", e)
+          case e: XmlError => throw XmlError(s"$fieldErrorPrefix: ${info.fieldName}: ${e.getMessage}", e)
 
       if !ignoreUnknown then
         val leftoverAttrs: Seq[String] =
@@ -299,6 +300,13 @@ private[xml] trait XmlCodecRecord:
 
   protected def characterData(element: Xml.Element): String =
     element.getChildren.flatMap(_.asAtom).mkString.trim
+
+  /** `language ident="he"` when an identifier attribute is present; otherwise the element qName. */
+  private def recordFieldErrorPrefix(element: Xml.Element): String =
+    val qName: String = element.getName.qName
+    Seq("id", "xml:id", "n", "ident").collectFirst(Function.unlift: (attr: String) =>
+      element.get(attr).filter(_.nonEmpty).map(value => s"""$qName $attr="$value"""")
+    ).getOrElse(qName)
 
   private def gatherIncludeHrefs(element: Xml.Element): Seq[String] =
     element.gather(
