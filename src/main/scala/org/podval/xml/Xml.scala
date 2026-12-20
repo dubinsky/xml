@@ -91,11 +91,17 @@ object XmlNode:
   final case class CData(value: String) extends XmlNode derives CanEqual
 
   final case class Comment(value: String) extends XmlMisc derives CanEqual:
-    def markup: String = s"<!--$value-->"
+    def markup: String =
+      if value.contains("--") || value.endsWith("-") then
+        throw XmlError(s"Invalid XML comment: $value")
+      else s"<!--$value-->"
 
   final case class ProcessingInstruction(target: String, data: String) extends XmlMisc derives CanEqual:
     def markup: String =
-      if data.isEmpty then s"<?$target?>" else s"<?$target $data?>"
+      if data.contains("?>") then
+        throw XmlError(s"Invalid processing instruction data: $data")
+      else if data.isEmpty then s"<?$target?>"
+      else s"<?$target $data?>"
 
   /** `flatMap` that builds a `Seq`, so a text node followed by an element does not depend on `Chunk`'s `ClassTag`.
     * Import `XmlNode.flatMapNodes` or `XmlNode.convertElements` (also exported from `dsl`). No `XmlAst` given.

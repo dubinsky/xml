@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- Every `&` in text and attributes is written as `&amp;`.
+  Character data writes `]]>` as `]]&gt;`.
+  Attribute values write newline, tab, and carriage return as `&#10;`, `&#9;`, and `&#13;`.
+  A comment that contains `--` or ends with `-`, and a processing instruction whose data contains `?>`, throw `XmlError` when written.
 - Apply plugin id `org.podval.tools.scala` 2.5.0.
 - Pin org.podval.tools.scalajs 2.5.0.
 

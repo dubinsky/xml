@@ -274,7 +274,7 @@ object XmlWriter:
     canBreakRight: Boolean,
     scope: NsScope
   ): Doc = token match
-    case Token.Word(value) => Doc.text(XmlEncode.encodeXmlSpecials(value))
+    case Token.Word(value) => Doc.text(XmlEncode.encodeText(value))
     case Token.Space() => Doc.space
     case Token.Tree(node) => fromNode(node, canBreakLeft, canBreakRight, scope)
 
@@ -289,11 +289,11 @@ object XmlWriter:
       // Note: suppressing extra hardLine when lb is in a stack is non-trivial - and not worth it :)
       if canBreakRight && element.getName.localNameIn(config.break) then result + Doc.hardLine else result
     ,
-    text = value => Doc.text(XmlEncode.encodeXmlSpecials(value)),
+    text = value => Doc.text(XmlEncode.encodeText(value)),
     cdata = value => Doc.text(cdataMarkup(value)),
     comment = value => Doc.text(commentMarkup(value)),
     processingInstruction = (target, data) => Doc.text(processingInstructionMarkup(target, data)),
-    unknown = Doc.text(XmlEncode.encodeXmlSpecials(node.getText))
+    unknown = Doc.text(XmlEncode.encodeText(node.getText))
   )
 
   private enum LiteralPart:
@@ -367,16 +367,16 @@ object XmlWriter:
     scope: NsScope
   ): Seq[String] =
     coalesce(nodes, _.asText).flatMap:
-      case LiteralPart.Run(text) => splitLines(XmlEncode.encodeXmlSpecials(text))
+      case LiteralPart.Run(text) => splitLines(XmlEncode.encodeText(text))
       case LiteralPart.Other(node) => node.fold(
         element = el =>
           if el.getName.localNameIn(config.rawText) then rawTextElement(el, scope)
           else preformatElement(el, scope),
-        text = t => splitLines(XmlEncode.encodeXmlSpecials(t)),
+        text = t => splitLines(XmlEncode.encodeText(t)),
         cdata = value => Seq(cdataMarkup(value)),
         comment = value => Seq(commentMarkup(value)),
         processingInstruction = (target, data) => Seq(processingInstructionMarkup(target, data)),
-        unknown = splitLines(XmlEncode.encodeXmlSpecials(node.getText))
+        unknown = splitLines(XmlEncode.encodeText(node.getText))
       )
 
   private def commentMarkup(value: String): String =
