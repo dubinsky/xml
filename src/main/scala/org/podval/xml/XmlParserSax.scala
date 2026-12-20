@@ -97,8 +97,7 @@ private final class XmlParserSax(
   override def endEntity(name: String): Unit = ()
 
   override def skippedEntity(name: String): Unit =
-    // Undeclared `&nbsp;` stays as the characters `&nbsp;` (the writer does not
-    // encode that `&`).
+    // Undeclared `&nbsp;` stays as the characters `&nbsp;`.
     builder.text(s"&$name;")
 
   // Undeclared entities (`&nbsp;` in Markdown HTML-as-XML): skip the SAX fatal

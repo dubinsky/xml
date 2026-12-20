@@ -101,10 +101,10 @@ final class XmlWriterSpec extends AnyFunSuite:
     assert(dumped.contains("a &amp; b &lt; c"), dumped)
   }
 
-  test("text does not encode an existing entity") {
+  test("text encodes an entity-shaped ampersand") {
     val dumped: String = render(Xml.element(XmlElement.P).setText("a&nbsp;b"))
-    assert(dumped.contains("a&nbsp;b"), dumped)
-    assert(!dumped.contains("&amp;nbsp;"), dumped)
+    assert(dumped.contains("a&amp;nbsp;b"), dumped)
+    assert(!dumped.contains("a&nbsp;b"), dumped)
   }
 
   test("parsed &amp; round-trips; parsed &lt; is decoded then encoded") {
@@ -115,10 +115,10 @@ final class XmlWriterSpec extends AnyFunSuite:
     assert(render(lt).contains("a&lt;b"))
   }
 
-  test("parsed undeclared &nbsp; is written as &nbsp;") {
+  test("parsed undeclared &nbsp; is written as &amp;nbsp;") {
     val dumped: String = render(XmlParser.parseXml("<p>a&nbsp;b</p>").toOption.get)
-    assert(dumped.contains("a&nbsp;b"), dumped)
-    assert(!dumped.contains("&amp;nbsp;"), dumped)
+    assert(dumped.contains("a&amp;nbsp;b"), dumped)
+    assert(!dumped.contains("a&nbsp;b"), dumped)
   }
 
   test("CDATA is not entity-encoded") {
@@ -131,11 +131,11 @@ final class XmlWriterSpec extends AnyFunSuite:
     assert(dumped.contains("a &amp; b &lt; &quot;c&quot;"), dumped)
   }
 
-  test("preformat encodes & and < but not &nbsp;") {
+  test("preformat encodes &, <, and entity-shaped text") {
     val dumped: String = XmlWriterConfig(preformat = Set("pre")).render(
       Xml.element(XmlElement.Pre).setText("a & b < c &nbsp; d")
     )
-    assert(dumped.contains("a &amp; b &lt; c &nbsp; d"), dumped)
+    assert(dumped.contains("a &amp; b &lt; c &amp;nbsp; d"), dumped)
   }
 
   test("preformat attributes are space-separated") {
@@ -251,4 +251,177 @@ final class XmlWriterSpec extends AnyFunSuite:
       Xml.element(XmlElement.Script.qName, Seq.empty, Seq(Xml.cdata("a < b")))
     )
     assert(dumped.contains("<![CDATA[a < b]]>"), dumped)
+  }
+
+  private def parseWritten(dumped: String): Xml.Element =
+    XmlParser.parseXml(dumped).toOption.get
+
+  private def textOf(element: Xml.Element): String =
+    element.getChildren.flatMap(_.asAtom).mkString
+
+  test("text &amp;amp; round-trips") {
+    val written: String = render(Xml.element(XmlElement.P).setText("&amp;"))
+    assert(written.contains("&amp;amp;"), written)
+    assert(textOf(parseWritten(written)) == "&amp;", written)
+    val parsed: String = render(XmlParser.parseXml("<p>&amp;amp;</p>").toOption.get)
+    assert(parsed.contains("&amp;amp;"), parsed)
+    assert(textOf(parseWritten(parsed)) == "&amp;", parsed)
+  }
+
+  test("attribute &amp;amp; round-trips") {
+    val xml: Xml.Element = Xml.element(XmlElement.P).set(XmlAttribute.Title, "&amp;")
+    val written: String = render(xml)
+    assert(written.contains("title=\"&amp;amp;\""), written)
+    assert(parseWritten(written).get(XmlAttribute.Title).contains("&amp;"), written)
+    val parsed: Xml.Element = XmlParser.parseXml("<p title=\"&amp;amp;\"/>").toOption.get
+    val round: String = render(parsed)
+    assert(parseWritten(round).get(XmlAttribute.Title).contains("&amp;"), round)
+  }
+
+  test("text &#160; stays the six characters") {
+    val written: String = render(Xml.element(XmlElement.P).setText("&#160;"))
+    assert(written.contains("&amp;#160;"), written)
+    assert(textOf(parseWritten(written)) == "&#160;", written)
+  }
+
+  test("text a & b is written as a &amp; b") {
+    val written: String = render(Xml.element(XmlElement.P).setText("a & b"))
+    assert(written.contains("a &amp; b"), written)
+    assert(textOf(parseWritten(written)) == "a & b", written)
+  }
+
+  test("]]> in character data round-trips") {
+    def roundTrip(xml: Xml.Element, expected: String): Unit =
+      val dumped: String = render(xml)
+      assert(!dumped.contains("]]>"), dumped)
+      assert(textOf(parseWritten(dumped)) == expected, dumped)
+
+    roundTrip(Xml.element(XmlElement.P).setText("a]]>b"), "a]]>b")
+    roundTrip(Xml.element(XmlElement.P).setText("]]>"), "]]>")
+    roundTrip(Xml.element(XmlElement.P).setText("]]]]>"), "]]]]>")
+    roundTrip(Xml.element(XmlElement.P).setText("a]]]>b"), "a]]]>b")
+    roundTrip(
+      Xml.element(XmlElement.P.qName, Seq.empty, Seq(Xml.text("a]]"), Xml.text(">b"))),
+      "a]]>b"
+    )
+    val pre: String = XmlWriterConfig(preformat = Set("pre")).render(
+      Xml.element(XmlElement.Pre).setText("a]]>b")
+    )
+    assert(pre.contains("a]]&gt;b"), pre)
+    assert(textOf(parseWritten(pre)) == "a]]>b", pre)
+  }
+
+  test("attribute a]]>b stays as written") {
+    val dumped: String = render(Xml.element(XmlElement.P).set("t", "a]]>b"))
+    assert(dumped.contains("t=\"a]]>b\""), dumped)
+    assert(parseWritten(dumped).get("t").contains("a]]>b"), dumped)
+  }
+
+  test("attribute whitespace and quote round-trip on nested indented elements") {
+    val value: String = "a\nb\tc\rd\"e"
+    val xml: Xml.Element = Xml.element(
+      "div",
+      Seq.empty,
+      Seq(
+        Xml.element("p").set("t", value).setText("x"),
+        Xml.element("p").set("t", "a\n\nb").setText("y")
+      )
+    )
+    val dumped: String = render(xml)
+    assert(dumped.contains("&#10;"), dumped)
+    assert(dumped.contains("&#9;"), dumped)
+    assert(dumped.contains("&#13;"), dumped)
+    assert(dumped.contains("&quot;"), dumped)
+    assert(!dumped.contains("t=\"a\n"), dumped)
+    val parsed: Xml.Element = parseWritten(dumped)
+    val paragraphs: Seq[Xml.Element] = parsed.childElements.filter(_.isNamed("p")).toSeq
+    assert(paragraphs.head.get("t").contains(value), dumped)
+    assert(paragraphs(1).get("t").contains("a\n\nb"), dumped)
+  }
+
+  test("preformat attribute newline round-trips") {
+    val dumped: String = XmlWriterConfig(preformat = Set("pre")).render(
+      Xml.element(XmlElement.Pre).set("t", "a\nb").setText("x")
+    )
+    assert(dumped.contains("&#10;"), dumped)
+    assert(parseWritten(dumped).get("t").contains("a\nb"), dumped)
+  }
+
+  test("invalid comments are rejected at write time") {
+    def rejected(xml: Xml.Element): Unit = {
+      val error: XmlError = intercept[XmlError] { render(xml) }
+      assert(error.getMessage.startsWith("Invalid XML comment:"), error.getMessage)
+    }
+
+    rejected(Xml.element(XmlElement.P.qName, Seq.empty, Seq(Xml.comment("foo-").get)))
+    rejected(Xml.element(XmlElement.P.qName, Seq.empty, Seq(Xml.comment("a--b").get)))
+    val preError: XmlError = intercept[XmlError] {
+      XmlWriterConfig(preformat = Set("pre")).render(
+        Xml.element(XmlElement.Pre.qName, Seq.empty, Seq(Xml.comment("foo-").get))
+      )
+    }
+    assert(preError.getMessage.startsWith("Invalid XML comment:"), preError.getMessage)
+
+    val prolog: XmlDocument[Xml.Element] = XmlDocument.xml(
+      root = Xml.element(XmlElement.P),
+      prolog = Seq(XmlNode.Comment("foo-"))
+    )
+    val prologError: XmlError = intercept[XmlError] { XmlWriterConfig.Plain.render(prolog) }
+    assert(prologError.getMessage.startsWith("Invalid XML comment:"), prologError.getMessage)
+
+    val epilogue: XmlDocument[Xml.Element] = XmlDocument.xml(
+      root = Xml.element(XmlElement.P),
+      epilogue = Seq(XmlNode.Comment("a--b"))
+    )
+    val epilogueError: XmlError = intercept[XmlError] { XmlWriterConfig.Plain.render(epilogue) }
+    assert(epilogueError.getMessage.startsWith("Invalid XML comment:"), epilogueError.getMessage)
+  }
+
+  test("valid comments still write") {
+    val dumped: String = render(
+      Xml.element(XmlElement.P.qName, Seq.empty, Seq(Xml.comment("ok").get, Xml.comment(" a-b ").get))
+    )
+    assert(dumped.contains("<!--ok-->"), dumped)
+    assert(dumped.contains("<!-- a-b -->"), dumped)
+  }
+
+  test("processing instructions with ?> in data are rejected") {
+    val error: XmlError = intercept[XmlError] {
+      render(Xml.element(
+        XmlElement.P.qName,
+        Seq.empty,
+        Seq(Xml.processingInstruction("pi", "a?>b").get)
+      ))
+    }
+    assert(error.getMessage.startsWith("Invalid processing instruction data:"), error.getMessage)
+
+    val preError: XmlError = intercept[XmlError] {
+      XmlWriterConfig(preformat = Set("pre")).render(
+        Xml.element(
+          XmlElement.Pre.qName,
+          Seq.empty,
+          Seq(Xml.processingInstruction("pi", "?>").get)
+        )
+      )
+    }
+    assert(preError.getMessage.startsWith("Invalid processing instruction data:"), preError.getMessage)
+
+    val prolog: XmlDocument[Xml.Element] = XmlDocument.xml(
+      root = Xml.element(XmlElement.P),
+      prolog = Seq(XmlNode.ProcessingInstruction("pi", "a?>b"))
+    )
+    val prologError: XmlError = intercept[XmlError] { XmlWriterConfig.Plain.render(prolog) }
+    assert(prologError.getMessage.startsWith("Invalid processing instruction data:"), prologError.getMessage)
+  }
+
+  test("valid processing instructions still write") {
+    val dumped: String = render(
+      Xml.element(
+        XmlElement.P.qName,
+        Seq.empty,
+        Seq(Xml.processingInstruction("pi", "d").get, Xml.processingInstruction("pi", "").get)
+      )
+    )
+    assert(dumped.contains("<?pi d?>"), dumped)
+    assert(dumped.contains("<?pi?>"), dumped)
   }
