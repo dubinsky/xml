@@ -18,6 +18,25 @@ final class XmlBuilderSpec extends AnyFunSuite:
     assert(xml.getChildren.flatMap(_.asCData).isEmpty)
   }
 
+  test("thousands of small text chunks merge into one node") {
+    val chunks: Int = 5000
+    val xml: Xml.Element = parse: b =>
+      (1 to chunks).foreach(_ => b.text("x"))
+    assert(xml.getChildren.size == 1)
+    assert(xml.getChildren.flatMap(_.asText) == Seq("x" * chunks))
+  }
+
+  test("startElement(element) trailing text merges with later chunks") {
+    val copied: Xml.Element = Xml.element("p", Seq.empty, Seq(Xml.text("a")))
+    val builder: XmlBuilder = XmlBuilder()
+    builder.startElement(copied)
+    builder.text("b")
+    builder.endElement()
+    val xml: Xml.Element = builder.result
+    assert(xml.getChildren.size == 1)
+    assert(xml.getChildren.flatMap(_.asText) == Seq("ab"))
+  }
+
   test("text and CDATA stay distinct") {
     val xml: Xml.Element = parse: b =>
       b.text("a")
@@ -32,6 +51,26 @@ final class XmlBuilderSpec extends AnyFunSuite:
       b.cdata("a")
       b.cdata("b")
     assert(xml.getChildren.flatMap(_.asCData) == Seq("a", "b"))
+  }
+
+  test("text on both sides of a comment stays distinct") {
+    val xml: Xml.Element = parse: b =>
+      b.text("a")
+      b.comment("c")
+      b.text("b")
+    assert(xml.getChildren.flatMap(_.asText) == Seq("a", "b"))
+    assert(xml.getChildren.flatMap(_.asComment) == Seq("c"))
+  }
+
+  test("prolog and epilogue character data are ignored") {
+    val builder: XmlBuilder = XmlBuilder()
+    builder.text("before")
+    builder.startElement(Xml.element(XmlElement.P))
+    builder.text("inside")
+    builder.endElement()
+    builder.text("after")
+    val xml: Xml.Element = builder.result
+    assert(xml.getChildren.flatMap(_.asText) == Seq("inside"))
   }
 
   test("empty text and CDATA are dropped") {

@@ -7,7 +7,8 @@ final class XmlBuilder:
   private final class Frame(
     val name: XmlName,
     val attributes: Seq[(XmlName, String)],
-    val children: mutable.ArrayBuffer[XmlNode]
+    val children: mutable.ArrayBuffer[XmlNode],
+    val text: StringBuilder = StringBuilder()
   )
 
   private val frames: mutable.Stack[Frame] = mutable.Stack.empty
@@ -35,6 +36,7 @@ final class XmlBuilder:
   )
 
   def startElement(name: XmlName, attributes: Seq[(XmlName, String)]): Unit =
+    flushOpenText()
     frames.push(Frame(name, attributes, mutable.ArrayBuffer.empty))
 
   def startElement(element: Xml.Element): Unit =
@@ -44,6 +46,7 @@ final class XmlBuilder:
   def endElement(): Unit =
     if frames.isEmpty then throw XmlError("XmlBuilder.endElement with no open element")
     val frame: Frame = frames.pop()
+    flushText(frame)
     val element: Xml.Element = Xml.element(frame.name, frame.attributes, frame.children.toSeq)
     if frames.nonEmpty
     then addChild(element)
@@ -56,7 +59,7 @@ final class XmlBuilder:
         root = Some(element)
 
   private def addChild(child: XmlNode): Unit =
-    if frames.nonEmpty then appendChild(frames.top.children, child)
+    if frames.nonEmpty then appendChild(frames.top, child)
 
   def doctype(name: String, publicId: Option[String], systemId: Option[String]): Unit =
     if root.isEmpty then
@@ -81,10 +84,24 @@ final class XmlBuilder:
   def cdata(value: String): Unit =
     if value.nonEmpty then addChild(Xml.cdata(value))
 
-  private def appendChild(children: mutable.ArrayBuffer[XmlNode], child: XmlNode): Unit = child.asText match
-    case None => children += child
-    case Some(more) => children.lastOption.flatMap(_.asText) match
-      case None => children += child
-      case Some(prev) =>
-        children.dropRightInPlace(1)
-        children += Xml.text(prev + more)
+  private def flushOpenText(): Unit =
+    if frames.nonEmpty then flushText(frames.top)
+
+  private def flushText(frame: Frame): Unit =
+    if frame.text.nonEmpty then
+      val value: String = frame.text.toString
+      frame.text.clear()
+      frame.children += Xml.text(value)
+
+  private def appendText(frame: Frame, more: String): Unit =
+    if frame.text.isEmpty then
+      frame.children.lastOption.flatMap(_.asText).foreach: prev =>
+        frame.children.dropRightInPlace(1)
+        frame.text.append(prev)
+    frame.text.append(more)
+
+  private def appendChild(frame: Frame, child: XmlNode): Unit = child.asText match
+    case Some(more) => appendText(frame, more)
+    case None =>
+      flushText(frame)
+      frame.children += child
