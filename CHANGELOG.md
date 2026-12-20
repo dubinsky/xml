@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- SAX parse enables `FEATURE_SECURE_PROCESSING`, denies external DTD access, and sets JAXP entity limits
+  (`jdk.xml.entityExpansionLimit` 2500, `jdk.xml.totalEntitySizeLimit` 100000, `jdk.xml.maxGeneralEntitySizeLimit` 100000,
+  `jdk.xml.entityReplacementLimit` 100000).
+  `load-external-dtd` is off, and a failure to set that feature is fatal on the JDK parser.
+  A doctype with an internal subset, including empty `[]`, is rejected.
+  PUBLIC and SYSTEM doctypes without a subset still parse.
 - SAX `XmlBuilder` accumulates character chunks in a `StringBuilder` and freezes one text node, so a long text run
   delivered in many chunks is linear.
 - SAX parse errors keep the parser message and `SAXParseException` cause, and include the resource name or system id plus

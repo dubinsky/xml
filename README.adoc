@@ -20,6 +20,13 @@ A foreign tree converts with `element.to[Xml.Element]` (`import Xml.given`), and
 `parseHtml` uses TagSoup (HTML only: no namespaces, names are lower-cased; not for TEI).
 `xi:include` is not expanded.
 The element stays in the tree.
+SAX parse enables `FEATURE_SECURE_PROCESSING`, sets `ACCESS_EXTERNAL_DTD` to `""`, and turns off external general entities, external parameter entities, and `load-external-dtd`.
+A failure to set `load-external-dtd` is fatal on the JDK parser.
+`parseHtml` skips that Apache feature because TagSoup does not recognise it.
+JAXP limits are `jdk.xml.entityExpansionLimit` 2500, `jdk.xml.totalEntitySizeLimit` 100000, `jdk.xml.maxGeneralEntitySizeLimit` 100000, and `jdk.xml.entityReplacementLimit` 100000.
+A doctype with an internal subset, including empty `[]`, is rejected.
+PUBLIC and SYSTEM doctypes without a subset still parse; the external DTD is not loaded.
+Undeclared entity references such as `&nbsp;` stay in the tree as text.
 `parseXml` returns the document element; `parseXmlDocument` keeps the declaration, doctype, and comments/PIs before and
 after the root so a document can round-trip through the writer.
 SAX does not report the XML declaration, so `parseXmlDocument` stores the canonical `XmlDeclaration` (`<?xml version="1.0" encoding="UTF-8"?>`,

@@ -19,6 +19,12 @@ object HtmlTagSoup:
     filter.setParent(tagSoup)
     filter
 
+  /** TagSoup, or the filter `reader` puts in front of it.
+    * Match the class name so XML parse does not load TagSoup (`compileOnly`). */
+  def isReader(reader: XMLReader): Boolean = reader match
+    case filter: XMLFilter => Option(filter.getParent).exists(isReader)
+    case other => other.getClass.getName == "org.ccil.cowan.tagsoup.Parser"
+
   private val wrappers: Set[String] = Set(XmlElement.Html, XmlElement.Body).map(_.localName)
 
   // TagSoup wraps fragments in <html><body>...</body></html> and puts the XHTML

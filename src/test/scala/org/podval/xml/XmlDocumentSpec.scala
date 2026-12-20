@@ -67,6 +67,18 @@ final class XmlDocumentSpec extends AnyFunSuite:
     )))
   }
 
+  test("parseXmlDocument keeps a SYSTEM doctype without an internal subset") {
+    val doc: XmlDocument[Xml.Element] = parseDoc(
+      """<?xml version="1.0"?>
+        |<!DOCTYPE html SYSTEM "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+        |<html/>""".stripMargin
+    )
+    assert(doc.doctype.contains(XmlDoctype(
+      name = "html",
+      systemId = Some("http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd")
+    )))
+  }
+
   test("document write emits the canonical declaration") {
     val dumped: String = render(parseDoc("<p>a</p>"))
     assert(dumped.startsWith("""<?xml version="1.0" encoding="UTF-8"?>"""), dumped)
