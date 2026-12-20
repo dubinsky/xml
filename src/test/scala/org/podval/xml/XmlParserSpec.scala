@@ -4,6 +4,8 @@ import ZioBlocksHtml.given
 import ScalaXml.given
 import org.scalatest.funsuite.AnyFunSuite
 import org.xml.sax.SAXParseException
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
 
 final class XmlParserSpec extends AnyFunSuite:
   private def children(element: Xml.Element): Seq[Xml.Element] =
@@ -150,4 +152,113 @@ final class XmlParserSpec extends AnyFunSuite:
   test("parseXml keeps undeclared entity references as text") {
     val xml: Xml.Element = XmlParser.parseXml("<p>a&nbsp;b</p>").toOption.get
     assert(xml.getChildren.flatMap(_.asText).mkString == "a&nbsp;b")
+  }
+
+  test("parseXml does not resolve an external entity from a SYSTEM doctype") {
+    val dir = Files.createTempDirectory("xxe")
+    val secret = dir.resolve("secret.txt")
+    Files.writeString(secret, "TOPSECRET")
+    val dtd = dir.resolve("evil.dtd")
+    Files.writeString(dtd, s"""<!ENTITY xxe SYSTEM "${secret.toUri}">\n""")
+    val result: Either[XmlError, Xml.Element] =
+      XmlParser.parseXml(s"""<!DOCTYPE r SYSTEM "${dtd.toUri}"><r>&xxe;</r>""")
+    result match
+      case Left(_) => succeed
+      case Right(xml) =>
+        assert(!xml.getText.contains("TOPSECRET"), xml.getText)
+        assert(xml.getText.contains("&xxe;"), xml.getText)
+  }
+
+  test("parseXml rejects a doctype internal subset") {
+    val result: Either[XmlError, Xml.Element] =
+      XmlParser.parseXml("""<!DOCTYPE x [<!ENTITY a "b">]><x>&a;</x>""")
+    assert(result.isLeft)
+    assert(result.swap.toOption.get.getMessage.contains("internal subset"))
+  }
+
+  test("parseXml rejects an empty doctype internal subset") {
+    val empty: Either[XmlError, Xml.Element] = XmlParser.parseXml("<!DOCTYPE x []><x/>")
+    assert(empty.isLeft)
+    assert(empty.swap.toOption.get.getMessage.contains("internal subset"))
+    val spaced: Either[XmlError, Xml.Element] = XmlParser.parseXml("<!DOCTYPE x [ ]><x/>")
+    assert(spaced.isLeft)
+    assert(spaced.swap.toOption.get.getMessage.contains("internal subset"))
+  }
+
+  test("parseXml rejects an internal-subset entity expansion bomb") {
+    val bomb: String =
+      """<!DOCTYPE lolz [
+        |  <!ENTITY a "1234567890">
+        |  <!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">
+        |  <!ENTITY c "&b;&b;&b;&b;&b;&b;&b;&b;&b;&b;">
+        |  <!ENTITY d "&c;&c;&c;&c;&c;&c;&c;&c;&c;&c;">
+        |]><lolz>&d;</lolz>""".stripMargin
+    val result: Either[XmlError, Xml.Element] = XmlParser.parseXml(bomb)
+    assert(result.isLeft)
+    assert(result.swap.toOption.get.getMessage.contains("internal subset"))
+  }
+
+  test("parseXml keeps PUBLIC and SYSTEM doctypes without an internal subset") {
+    val publicDoc: XmlDocument[Xml.Element] = XmlParser.parseXmlDocument(
+      """<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html/>"""
+    ).toOption.get
+    assert(publicDoc.doctype.contains(XmlDoctype(
+      name = "html",
+      publicId = Some("-//W3C//DTD XHTML 1.0 Strict//EN"),
+      systemId = Some("http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd")
+    )))
+    assert(publicDoc.root.isNamed("html"))
+
+    val systemDoc: XmlDocument[Xml.Element] = XmlParser.parseXmlDocument(
+      """<!DOCTYPE html SYSTEM "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html/>"""
+    ).toOption.get
+    assert(systemDoc.doctype.contains(XmlDoctype(
+      name = "html",
+      systemId = Some("http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd")
+    )))
+    assert(systemDoc.root.isNamed("html"))
+  }
+
+  test("parseXml does not treat a bracket in a comment or quoted system id as an internal subset") {
+    val commented: Xml.Element = XmlParser.parseXml("<!-- [ --><!DOCTYPE x><x/>").toOption.get
+    assert(commented.isNamed("x"))
+    val quoted: XmlDocument[Xml.Element] =
+      XmlParser.parseXmlDocument("""<!DOCTYPE x SYSTEM "foo[bar].dtd"><x/>""").toOption.get
+    assert(quoted.doctype.contains(XmlDoctype(name = "x", systemId = Some("foo[bar].dtd"))))
+  }
+
+  test("parseResource rejects a doctype internal subset") {
+    val result: Either[XmlError, Xml.Element] =
+      XmlParser.parseResource(classOf[XmlParserSpec], "internal-subset.xml")
+    assert(result.isLeft)
+    assert(result.swap.toOption.get.getMessage.contains("internal subset"))
+  }
+
+  test("parseHtml still parses a fragment and an HTML doctype") {
+    val fragment: Xml.Element = XmlParser.parseHtml("<p>a<b>c</b></p>").toOption.get
+    assert(fragment.isElement(XmlElement.P))
+    val document: Xml.Element = XmlParser.parseHtml("<!DOCTYPE html><div>a</div>").toOption.get
+    assert(document.isElement(XmlElement.Div))
+    assert(document.getText == "a")
+  }
+
+  test("SAX parse rejects an internal subset from a systemId-only InputSource") {
+    val file = Files.createTempFile("internal-subset", ".xml")
+    Files.writeString(file, "<!DOCTYPE x []><x/>")
+    val source = org.xml.sax.InputSource(file.toUri.toString)
+    val parsed: Either[Throwable, XmlDocument[Xml.Element]] =
+      XmlParserSax.parseDocument(XmlParserSax.xmlReader, source)
+    assert(parsed.isLeft)
+    assert(parsed.swap.toOption.get.getMessage.contains("internal subset"))
+  }
+
+  test("SAX parse rejects a UTF-16 internal subset") {
+    val xml: String = "<!DOCTYPE x []><x/>"
+    val payload: Array[Byte] = xml.getBytes(StandardCharsets.UTF_16BE)
+    val bytes: Array[Byte] = Array[Byte](0xFE.toByte, 0xFF.toByte) ++ payload
+    val source = org.xml.sax.InputSource(java.io.ByteArrayInputStream(bytes))
+    val parsed: Either[Throwable, XmlDocument[Xml.Element]] =
+      XmlParserSax.parseDocument(XmlParserSax.xmlReader, source)
+    assert(parsed.isLeft)
+    assert(parsed.swap.toOption.get.getMessage.contains("internal subset"))
   }

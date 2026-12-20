@@ -7,7 +7,8 @@ import java.io.StringReader
 /** Load XML and HTML into [[Xml]].
   *
   * `xi:include` is not expanded. The element stays in the tree. HTML uses
-  * TagSoup (`parseHtml`).
+  * TagSoup (`parseHtml`). External DTD and entity resolution are off.
+  * A doctype with an internal subset is rejected.
   *
   * `parseXml` / `parseResource` return the document element. Prolog/epilogue
   * comments, PIs, and the doctype are on [[XmlDocument]] from

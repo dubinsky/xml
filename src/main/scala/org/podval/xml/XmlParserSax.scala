@@ -3,48 +3,146 @@ package org.podval.xml
 import org.xml.sax.{Attributes, InputSource, XMLReader}
 import org.xml.sax.ext.LexicalHandler
 import org.xml.sax.helpers.DefaultHandler
-import javax.xml.parsers.SAXParserFactory
+import javax.xml.XMLConstants
+import javax.xml.parsers.{SAXParser, SAXParserFactory}
+import java.io.{ByteArrayInputStream, StringReader}
+import java.nio.charset.{Charset, StandardCharsets}
 
 // Note: written by Grok, re-written by me ;)
 private[xml] object XmlParserSax:
+  // JDK FEATURE_SECURE_PROCESSING defaults for these limits.
+  private val EntityExpansionLimit: String = "2500"
+  private val TotalEntitySizeLimit: String = "100000"
+  private val MaxGeneralEntitySizeLimit: String = "100000"
+  private val EntityReplacementLimit: String = "100000"
+
   /** JDK SAX. `LexicalHandler` reports CDATA as a distinct node kind. */
   def xmlReader: XMLReader =
     val factory: SAXParserFactory = SAXParserFactory.newInstance
     factory.setNamespaceAware(true)
     factory.setValidating(false)
     factory.setXIncludeAware(false)
-    val reader: XMLReader = factory.newSAXParser.getXMLReader
+    factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+    val parser: SAXParser = factory.newSAXParser
+    parser.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "")
+    parser.setProperty("jdk.xml.entityExpansionLimit", EntityExpansionLimit)
+    parser.setProperty("jdk.xml.totalEntitySizeLimit", TotalEntitySizeLimit)
+    parser.setProperty("jdk.xml.maxGeneralEntitySizeLimit", MaxGeneralEntitySizeLimit)
+    parser.setProperty("jdk.xml.entityReplacementLimit", EntityReplacementLimit)
+    val reader: XMLReader = parser.getXMLReader
     // So undeclared `&nbsp;` (FlexMark HTML-as-XML) can become skippedEntity, not a halt.
     try reader.setFeature("http://apache.org/xml/features/continue-after-fatal-error", true)
     catch case _: Exception => ()
-    try reader.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
-    catch case _: Exception => ()
+    reader.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
     reader
   
   def parseDocument(
-    reader: XMLReader,
+    reader: => XMLReader,
     source: InputSource
   ): Either[Throwable, XmlDocument[Xml.Element]] =
     try
-      reader.setFeature("http://xml.org/sax/features/namespaces", true)
+      val xmlReader: XMLReader = reader
+      val prepared: InputSource = preparedSource(source)
+      xmlReader.setFeature("http://xml.org/sax/features/namespaces", true)
       // Include xmlns:* in the attribute list so namespace declarations become attributes
-      reader.setFeature("http://xml.org/sax/features/namespace-prefixes", true)
+      xmlReader.setFeature("http://xml.org/sax/features/namespace-prefixes", true)
       // Put xmlns:* in the xmlns namespace (off by default for SAX1 compatibility).
-      reader.setFeature("http://xml.org/sax/features/xmlns-uris", true)
-      reader.setFeature("http://xml.org/sax/features/external-general-entities", false)
-      reader.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+      xmlReader.setFeature("http://xml.org/sax/features/xmlns-uris", true)
+      xmlReader.setFeature("http://xml.org/sax/features/external-general-entities", false)
+      xmlReader.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+      // TagSoup does not recognise this Apache feature.
+      if !HtmlTagSoup.isReader(xmlReader) then
+        xmlReader.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
 
       val builder: XmlBuilder = XmlBuilder()
       val handler: XmlParserSax = XmlParserSax(builder)
 
-      reader.setContentHandler(handler)
-      reader.setErrorHandler(handler)
-      reader.setProperty("http://xml.org/sax/properties/lexical-handler", handler)
-      reader.parse(source)
+      xmlReader.setContentHandler(handler)
+      xmlReader.setErrorHandler(handler)
+      xmlReader.setProperty("http://xml.org/sax/properties/lexical-handler", handler)
+      xmlReader.parse(prepared)
 
       Right(builder.document)
     catch
       case e: Throwable => Left(e)
+
+  /** Buffer the source, reject a doctype internal subset, and keep a fresh stream for SAX. */
+  private def preparedSource(source: InputSource): InputSource =
+    val copy: InputSource = InputSource()
+    copy.setPublicId(source.getPublicId)
+    copy.setSystemId(source.getSystemId)
+    copy.setEncoding(source.getEncoding)
+    val text: String =
+      if source.getCharacterStream != null then
+        val chars: String = readCharacters(source.getCharacterStream)
+        copy.setCharacterStream(StringReader(chars))
+        chars
+      else if source.getByteStream != null then
+        val bytes: Array[Byte] = source.getByteStream.readAllBytes()
+        copy.setByteStream(ByteArrayInputStream(bytes))
+        String(bytes, scanCharset(bytes, source.getEncoding))
+      else
+        val systemId: String = Option(source.getSystemId).filter(_.nonEmpty).getOrElse(
+          throw XmlError("XML source has no character stream, byte stream, or system id")
+        )
+        val bytes: Array[Byte] =
+          val stream = java.net.URI.create(systemId).toURL.openStream()
+          try stream.readAllBytes()
+          finally stream.close()
+        copy.setByteStream(ByteArrayInputStream(bytes))
+        String(bytes, scanCharset(bytes, source.getEncoding))
+    if hasInternalSubset(text) then
+      throw XmlError("Doctype internal subset is not supported")
+    copy
+
+  private def readCharacters(reader: java.io.Reader): String =
+    val out: java.io.StringWriter = java.io.StringWriter()
+    reader.transferTo(out)
+    out.toString
+
+  private def scanCharset(bytes: Array[Byte], encoding: String): Charset =
+    Option(encoding).filter(_.nonEmpty).map(Charset.forName).getOrElse(detectedCharset(bytes))
+
+  private def detectedCharset(bytes: Array[Byte]): Charset =
+    if startsWith(bytes, 0xEF, 0xBB, 0xBF) then StandardCharsets.UTF_8
+    else if startsWith(bytes, 0xFE, 0xFF) then StandardCharsets.UTF_16BE
+    else if startsWith(bytes, 0xFF, 0xFE) then StandardCharsets.UTF_16LE
+    else if startsWith(bytes, 0x00, 0x3C) then StandardCharsets.UTF_16BE
+    else if startsWith(bytes, 0x3C, 0x00) then StandardCharsets.UTF_16LE
+    else StandardCharsets.UTF_8
+
+  private def startsWith(bytes: Array[Byte], octets: Int*): Boolean =
+    bytes.length >= octets.length && octets.zipWithIndex.forall: (octet, i) =>
+      (bytes(i) & 0xff) == octet
+
+  private def hasInternalSubset(text: String): Boolean =
+    scanProlog(if text.startsWith("\uFEFF") then text.drop(1) else text)
+
+  private def scanProlog(rest: String): Boolean =
+    val trimmed: String = rest.dropWhile(_.isWhitespace)
+    if trimmed.startsWith("<!--") then
+      val end: Int = trimmed.indexOf("-->")
+      end >= 0 && scanProlog(trimmed.drop(end + 3))
+    else if trimmed.startsWith("<?") then
+      val end: Int = trimmed.indexOf("?>")
+      end >= 0 && scanProlog(trimmed.drop(end + 2))
+    else if trimmed.startsWith("<!DOCTYPE") then
+      doctypeHasInternalSubset(trimmed.drop("<!DOCTYPE".length))
+    else false
+
+  private def doctypeHasInternalSubset(rest: String): Boolean =
+    def loop(remaining: String, quote: Option[Char]): Boolean =
+      remaining.headOption match
+        case None => false
+        case Some(c) =>
+          quote match
+            case Some(q) => loop(remaining.tail, Option.when(c != q)(q))
+            case None => c match
+              case '"' | '\'' => loop(remaining.tail, Some(c))
+              case '[' => true
+              case '>' => false
+              case _ => loop(remaining.tail, None)
+    loop(rest, None)
 
 private final class XmlParserSax(
   builder: XmlBuilder
