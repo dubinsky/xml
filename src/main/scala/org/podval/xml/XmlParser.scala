@@ -1,6 +1,6 @@
 package org.podval.xml
 
-import org.xml.sax.InputSource
+import org.xml.sax.{InputSource, SAXParseException}
 import scala.util.Using
 import java.io.StringReader
 
@@ -23,7 +23,7 @@ object XmlParser:
     if isXml then parseXml(content) else parseHtml(content)
 
   def parseHtml(content: String): Either[XmlError, Xml.Element] =
-    XmlParserSax.parseDocument(reader = HtmlTagSoup.reader, toInputSource(content)).map(_.root).left.map(asXmlError)
+    XmlParserSax.parseDocument(reader = HtmlTagSoup.reader, toInputSource(content)).map(_.root).left.map(asXmlError())
 
   /** SAX, not StAX: JDK SAX preserves CDATA via `LexicalHandler`. */
   def parseXml(content: String): Either[XmlError, Xml.Element] =
@@ -32,9 +32,12 @@ object XmlParser:
   def parseXmlDocument(content: String): Either[XmlError, XmlDocument[Xml.Element]] =
     parseXmlDocument(toInputSource(content))
 
-  private def parseXmlDocument(source: InputSource): Either[XmlError, XmlDocument[Xml.Element]] = XmlParserSax
+  private def parseXmlDocument(
+    source: InputSource,
+    resourceName: Option[String] = None
+  ): Either[XmlError, XmlDocument[Xml.Element]] = XmlParserSax
     .parseDocument(XmlParserSax.xmlReader, source)
-    .left.map(asXmlError)
+    .left.map(asXmlError(resourceName))
     .map(_.copy(declaration = Some(XmlDeclaration())))
 
   /** Classpath resource next to `loader` (`Class.getResource`). */
@@ -45,12 +48,25 @@ object XmlParser:
         Using(url.openStream()): stream =>
           val source: InputSource = InputSource(stream)
           source.setSystemId(url.toString)
-          parseXmlDocument(source).map(_.root)
-        .fold(e => Left(asXmlError(e)), identity)
+          parseXmlDocument(source, Some(name)).map(_.root)
+        .fold(e => Left(asXmlError()(e)), identity)
 
-  private def asXmlError(error: Throwable): XmlError = error match
+  private def asXmlError(resourceName: Option[String] = None)(error: Throwable): XmlError = error match
     case e: XmlError => e
+    case e: SAXParseException =>
+      val saxMessage: String = Option(e.getMessage).getOrElse(e.toString)
+      val location: String = saxLocation(e, resourceName)
+      val message: String = if location.isEmpty then saxMessage else s"$location: $saxMessage"
+      XmlError(message, e)
     case e => XmlError(Option(e.getMessage).getOrElse(e.toString), e)
+
+  /** `malformed.xml:3:8` when the resource (or system id), line, and column are known. */
+  private def saxLocation(error: SAXParseException, resourceName: Option[String]): String =
+    val source: Option[String] =
+      resourceName.filter(_.nonEmpty).orElse(Option(error.getSystemId).filter(_.nonEmpty))
+    val line: Option[String] = Option.when(error.getLineNumber >= 0)(error.getLineNumber.toString)
+    val column: Option[String] = Option.when(error.getColumnNumber >= 0)(error.getColumnNumber.toString)
+    (source.toSeq ++ line.toSeq ++ column.toSeq).mkString(":")
 
   private def toInputSource(content: String): InputSource = InputSource(StringReader(content))
 

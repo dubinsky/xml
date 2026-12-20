@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- SAX parse errors keep the parser message and `SAXParseException` cause, and include the resource name or system id plus
+  line and column when known (`malformed.xml:3:8: …`).
+- Record codec field decode errors are prefixed with the element qName, an identifier attribute when present (`id`,
+  `xml:id`, `n`, or `ident`), and the field name.
+- `XmlBuilder.endElement` on an empty frame stack throws `XmlError` (`XmlBuilder.endElement with no open element`) instead
+  of `NoSuchElementException`.
 - Codec encode of `xlink:` and `xi:` names fills those well-known URIs, so the writer emits `xmlns:xlink` and `xmlns:xi`.
   A prefixed element or attribute with no URI whose prefix is not bound in scope throws `XmlError` when written.
 - A record `Include` field still gathers descendant `xi:include/@href`, and those includes are removed before child fields decode.
