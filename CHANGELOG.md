@@ -6,8 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- SAX `XmlBuilder` accumulates character chunks in a `StringBuilder` and freezes one text node, so a long text run
+  delivered in many chunks is linear.
 - SAX parse errors keep the parser message and `SAXParseException` cause, and include the resource name or system id plus
-  line and column when known (`malformed.xml:3:8: …`).
+    line and column when known (`malformed.xml:3:8: …`).
 - Record codec field decode errors are prefixed with the element qName, an identifier attribute when present (`id`,
   `xml:id`, `n`, or `ident`), and the field name.
 - `XmlBuilder.endElement` on an empty frame stack throws `XmlError` (`XmlBuilder.endElement with no open element`) instead
