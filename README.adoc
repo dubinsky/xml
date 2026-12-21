@@ -44,6 +44,10 @@ A name with no URI does not gain a synthesized `xmlns=""`.
 An empty element is `<e></e>` unless its local name is in `selfClose`, or `selfCloseEmpty` is set.
 `HtmlXmlWriterConfig` leaves `selfCloseEmpty` off, so an empty `script` stays `<script></script>` and `br` stays `<br/>`.
 `HtmlXmlWriterConfig` writes `<script>` and `<style>` as HTML raw text.
+`xml:space="preserve"` writes that subtree like `preformat`: consecutive spaces, newlines, and tabs stay, and text is still entity-encoded.
+Descendants inherit that until `xml:space="default"`.
+A bare `space` attribute does not match.
+`rawText` still wins over `xml:space="preserve"`, and dialect `preformat` still wins over `xml:space="default"`.
 `protectHtmlRawText` only breaks `</`.
 Untrusted text does not belong in raw-text elements, or it must be encoded for the target language first (for example `\u003c` in JavaScript strings).
 `HtmlXmlWriterConfig.render` writes `Xml.Element` and needs no given.

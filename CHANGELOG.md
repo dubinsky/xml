@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- The writer treats `xml:space="preserve"` like `preformat`: consecutive spaces, newlines, and tabs stay, and text is still entity-encoded.
+  Descendants inherit that until `xml:space="default"`.
+  Matching is the expanded name (`space` in the XML namespace); a bare `space` attribute does not preserve.
+  `rawText` still wins over `xml:space="preserve"`, and dialect `preformat` still wins over `xml:space="default"`.
 - `ZioBlocksHtml` binds prefixed element and attribute names from sibling `xmlns` declarations, and writes `xmlns*`
   for URIs that are not already declared, matching `ScalaTags`.
 - `Stores.findByName` looks up a name-to-store index. The index rebuilds when `stores` changes.
