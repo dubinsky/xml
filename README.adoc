@@ -20,6 +20,7 @@ implementation 'org.podval:org.podval.xml:0.10.0'
 Byte streams, `parseResource`, and `systemId` loads detect encoding from the BOM or first octets, then the XML declaration, then `InputSource` encoding, then UTF-8.
 A foreign tree converts with `element.to[Xml.Element]` (`import Xml.given`), and `element.to[TO]` goes the other way.
 `parseHtml` uses TagSoup (HTML only: no namespaces, names are lower-cased; not for TEI).
+TagSoup strips U+0000 and other C0 controls except tab, LF, and CR, and keeps the last of a repeated attribute, so those inputs still parse.
 A fragment unwraps TagSoup's `html`/`body` and returns the single element root.
 A document with `head`, a nested `html`, or `html`/`body` attributes returns `html`.
 A head-less, attribute-less `<html><body>…` unwraps like a fragment.
@@ -80,6 +81,9 @@ Coordinates and `import …given` stay in Adapter dependencies.
 `set` and `:=` store an empty string as the attribute value, including `alt=""` and `xmlns=""`.
 `remove` drops the attribute.
 A Boolean `:= false` omits the attribute; `:= true` writes `"true"`.
+Owned nodes are well-formed at construction: text, CDATA, comments, processing-instruction data, and attribute values must be XML 1.0 `Char`s; a comment must not contain `--` or end with `-`; a processing-instruction target must be an NCName other than `xml` in any case (`xml-stylesheet` is valid); and an element must not repeat an attribute by Clark name or qualified name (`id` and `xml:id` stay distinct).
+Invalid values throw `IllegalArgumentException`.
+`Xml.comment` and `Xml.processingInstruction` still return `Option`: `None` means an HTML adapter cannot represent that node.
 
 == Codec
 

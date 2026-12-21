@@ -329,6 +329,32 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(result.swap.toOption.get.getMessage.contains("internal subset"))
   }
 
+  test("parseHtml TagSoup strips NUL and C0 controls and keeps the last duplicate attribute") {
+    val nulText: Xml.Element = XmlParser.parseHtml("<p>a\u0000b</p>").toOption.get
+    assert(nulText.getText == "ab")
+    val c0Text: Xml.Element = XmlParser.parseHtml("<p>a\u0001b</p>").toOption.get
+    assert(c0Text.getText == "ab")
+    val tabText: Xml.Element = XmlParser.parseHtml("<p>a\tb</p>").toOption.get
+    assert(tabText.getText == "a\tb")
+    val nulAttr: Xml.Element = XmlParser.parseHtml("<p title=\"a\u0000b\">x</p>").toOption.get
+    assert(nulAttr.get("title").contains("ab"))
+    val c0Attr: Xml.Element = XmlParser.parseHtml("<p title=\"a\u0001b\">x</p>").toOption.get
+    assert(c0Attr.get("title").contains("ab"))
+    val dup: Xml.Element = XmlParser.parseHtml("<p id=\"a\" id=\"b\">x</p>").toOption.get
+    assert(dup.getAttributes.map(_._1.qName) == Seq("id"))
+    assert(dup.get("id").contains("b"))
+    val dupCase: Xml.Element = XmlParser.parseHtml("<p ID=\"a\" id=\"b\">x</p>").toOption.get
+    assert(dupCase.get("id").contains("b"))
+  }
+
+  test("parseXml rejects U+0000, C0 controls, and duplicate attributes") {
+    assert(XmlParser.parseXml("<p>a\u0000b</p>").isLeft)
+    assert(XmlParser.parseXml("<p>a\u0001b</p>").isLeft)
+    assert(XmlParser.parseXml("<p id=\"a\" id=\"b\"/>").isLeft)
+    val tab: Xml.Element = XmlParser.parseXml("<p>a\tb</p>").toOption.get
+    assert(tab.getText == "a\tb")
+  }
+
   test("parseHtml still parses a fragment and an HTML doctype") {
     val fragment: Xml.Element = XmlParser.parseHtml("<p>a<b>c</b></p>").toOption.get
     assert(fragment.isElement(XmlElement.P))

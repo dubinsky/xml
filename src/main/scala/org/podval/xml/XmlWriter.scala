@@ -7,11 +7,13 @@ object XmlWriter:
 
   val widthDefault: Int = 120
 
-  // Paiges `Doc.text` turns real newlines into indentable `Line`s. NUL is illegal
-  // in XML 1.0, so it cannot appear in a well-formed tree.
-  private val hiddenNewline: Char = '\u0000'
-
-  private def hideNewlines(text: String): String = text.replace('\n', hiddenNewline)
+  // Paiges `Doc.text` turns real newlines into indentable `Line`s, and `Doc.hardLine`
+  // still emits the current nesting indent. `Doc.zeroWidth("\n")` writes a literal
+  // unindented newline so preformatted, CDATA, comment, and raw-text lines stay exact.
+  private def literalDoc(markup: String): Doc =
+    val lines: Seq[String] = splitLines(markup)
+    lines.drop(1).foldLeft(Doc.text(lines.head)): (doc, line) =>
+      doc + Doc.zeroWidth("\n") + Doc.text(line)
 
   /** In-scope namespace bindings. `None` is the default xmlns. `xml` starts bound. */
   private final case class NsScope(bindings: Map[Option[String], String]) derives CanEqual:
@@ -86,7 +88,6 @@ object XmlWriter:
       width
     )(using config)
       .render(width)
-      .replace(hiddenNewline, '\n')
       .appended('\n')
 
   def render(config: XmlWriterConfig, document: XmlDocument[Xml.Element], width: Int): String =
@@ -126,11 +127,11 @@ object XmlWriter:
     val name: XmlName = element.getName
     val space: Boolean = xmlSpacePreserve(element, xmlSpace)
     if name.localNameIn(config.rawText) then
-      Doc.text(rawTextElement(element, scope).mkString(hiddenNewline.toString))
+      literalDoc(rawTextElement(element, scope).mkString("\n"))
     else if name.localNameIn(config.preformat) || space then
-      Doc.text(
+      literalDoc(
         preformatElement(element, scope, space, dialect = name.localNameIn(config.preformat), width)
-          .mkString(hiddenNewline.toString)
+          .mkString("\n")
       )
     else
       fromMixedElement(element, canBreakLeft, canBreakRight, scope, space, width)
@@ -336,9 +337,9 @@ object XmlWriter:
       if canBreakRight && element.getName.localNameIn(config.break) then result + Doc.hardLine else result
     ,
     text = value => Doc.text(XmlEncode.encodeText(value)),
-    cdata = value => Doc.text(cdataMarkup(value)),
-    comment = value => Doc.text(commentMarkup(value)),
-    processingInstruction = (target, data) => Doc.text(processingInstructionMarkup(target, data)),
+    cdata = value => literalDoc(cdataMarkup(value)),
+    comment = value => literalDoc(commentMarkup(value)),
+    processingInstruction = (target, data) => literalDoc(processingInstructionMarkup(target, data)),
     unknown = Doc.text(XmlEncode.encodeText(node.getText))
   )
 
@@ -464,15 +465,15 @@ object XmlWriter:
       scope,
       xmlSpace,
       width
-    ).render(width).replace(hiddenNewline, '\n')
-    splitLines(rendered).map(hideNewlines)
+    ).render(width)
+    splitLines(rendered)
 
   private def commentMarkup(value: String): String =
-    hideNewlines(XmlNode.Comment(value).markup)
+    XmlNode.Comment(value).markup
 
   private def processingInstructionMarkup(target: String, data: String): String =
-    hideNewlines(XmlNode.ProcessingInstruction(target, data).markup)
+    XmlNode.ProcessingInstruction(target, data).markup
 
   /** `]]>` is illegal inside one CDATA section; split so the bytes round-trip. */
   private def cdataMarkup(value: String): String =
-    hideNewlines(s"<![CDATA[${value.replace("]]>", "]]]]><![CDATA[>")}]]>")
+    s"<![CDATA[${value.replace("]]>", "]]]]><![CDATA[>")}]]>"

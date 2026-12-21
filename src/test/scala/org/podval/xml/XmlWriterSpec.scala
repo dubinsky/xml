@@ -347,34 +347,15 @@ final class XmlWriterSpec extends AnyFunSuite:
     assert(parseWritten(dumped).get("t").contains("a\nb"), dumped)
   }
 
-  test("invalid comments are rejected at write time") {
-    def rejected(xml: Xml.Element): Unit = {
-      val error: XmlError = intercept[XmlError] { render(xml) }
-      assert(error.getMessage.startsWith("Invalid XML comment:"), error.getMessage)
-    }
+  test("invalid comments are rejected at construction") {
+    def rejected(fragment: String)(construct: => Any): Unit =
+      val error: IllegalArgumentException = intercept[IllegalArgumentException](construct)
+      assert(error.getMessage.contains(fragment), error.getMessage)
 
-    rejected(Xml.element(XmlElement.P.qName, Seq.empty, Seq(Xml.comment("foo-").get)))
-    rejected(Xml.element(XmlElement.P.qName, Seq.empty, Seq(Xml.comment("a--b").get)))
-    val preError: XmlError = intercept[XmlError] {
-      XmlWriterConfig(preformat = Set("pre")).render(
-        Xml.element(XmlElement.Pre.qName, Seq.empty, Seq(Xml.comment("foo-").get))
-      )
-    }
-    assert(preError.getMessage.startsWith("Invalid XML comment:"), preError.getMessage)
-
-    val prolog: XmlDocument[Xml.Element] = XmlDocument.xml(
-      root = Xml.element(XmlElement.P),
-      prolog = Seq(XmlNode.Comment("foo-"))
-    )
-    val prologError: XmlError = intercept[XmlError] { XmlWriterConfig.Plain.render(prolog) }
-    assert(prologError.getMessage.startsWith("Invalid XML comment:"), prologError.getMessage)
-
-    val epilogue: XmlDocument[Xml.Element] = XmlDocument.xml(
-      root = Xml.element(XmlElement.P),
-      epilogue = Seq(XmlNode.Comment("a--b"))
-    )
-    val epilogueError: XmlError = intercept[XmlError] { XmlWriterConfig.Plain.render(epilogue) }
-    assert(epilogueError.getMessage.startsWith("Invalid XML comment:"), epilogueError.getMessage)
+    rejected("Xml comment ends with -")(Xml.comment("foo-"))
+    rejected("Xml comment contains --")(Xml.comment("a--b"))
+    rejected("Xml comment ends with -")(XmlNode.Comment("foo-"))
+    rejected("Xml comment contains --")(XmlNode.Comment("a--b"))
   }
 
   test("valid comments still write") {
@@ -385,33 +366,14 @@ final class XmlWriterSpec extends AnyFunSuite:
     assert(dumped.contains("<!-- a-b -->"), dumped)
   }
 
-  test("processing instructions with ?> in data are rejected") {
-    val error: XmlError = intercept[XmlError] {
-      render(Xml.element(
-        XmlElement.P.qName,
-        Seq.empty,
-        Seq(Xml.processingInstruction("pi", "a?>b").get)
-      ))
-    }
-    assert(error.getMessage.startsWith("Invalid processing instruction data:"), error.getMessage)
+  test("processing instructions with ?> in data are rejected at construction") {
+    def rejected(construct: => Any): Unit =
+      val error: IllegalArgumentException = intercept[IllegalArgumentException](construct)
+      assert(error.getMessage.contains("Xml processing instruction data contains ?>"), error.getMessage)
 
-    val preError: XmlError = intercept[XmlError] {
-      XmlWriterConfig(preformat = Set("pre")).render(
-        Xml.element(
-          XmlElement.Pre.qName,
-          Seq.empty,
-          Seq(Xml.processingInstruction("pi", "?>").get)
-        )
-      )
-    }
-    assert(preError.getMessage.startsWith("Invalid processing instruction data:"), preError.getMessage)
-
-    val prolog: XmlDocument[Xml.Element] = XmlDocument.xml(
-      root = Xml.element(XmlElement.P),
-      prolog = Seq(XmlNode.ProcessingInstruction("pi", "a?>b"))
-    )
-    val prologError: XmlError = intercept[XmlError] { XmlWriterConfig.Plain.render(prolog) }
-    assert(prologError.getMessage.startsWith("Invalid processing instruction data:"), prologError.getMessage)
+    rejected(Xml.processingInstruction("pi", "a?>b"))
+    rejected(Xml.processingInstruction("pi", "?>"))
+    rejected(XmlNode.ProcessingInstruction("pi", "a?>b"))
   }
 
   test("unbound prefixed names are rejected at write time") {
@@ -634,4 +596,97 @@ final class XmlWriterSpec extends AnyFunSuite:
     assert(!nestedNarrow.contains(islandWide), nestedNarrow)
     val nestedWide: String = XmlWriterConfig.Plain.render(nested, XmlWriter.widthDefault)
     assert(nestedWide.contains(islandWide), nestedWide)
+  }
+
+  test("constructed U+0000 is rejected and is not written as a newline") {
+    val error: IllegalArgumentException = intercept[IllegalArgumentException] {
+      Xml.element(XmlElement.P).setText("a\u0000b")
+    }
+    assert(error.getMessage.contains("Xml text is not XML Char content"), error.getMessage)
+  }
+
+  test("nested pre keeps exact unindented lines") {
+    val xml: Xml.Element = Xml.element(
+      "div",
+      Seq.empty,
+      Seq(
+        Xml.element("p").setText("x"),
+        Xml.element(XmlElement.Pre).setText("a\nb")
+      )
+    )
+    val dumped: String = XmlWriterConfig(preformat = Set("pre")).render(xml)
+    assert(dumped.contains("<pre>a\nb</pre>"), dumped)
+    assert(!dumped.contains("a\n  b"), dumped)
+    assert(!dumped.contains("a\n    b"), dumped)
+  }
+
+  test("nested xml:space preserve keeps exact unindented lines") {
+    val xml: Xml.Element = Xml.element(
+      "div",
+      Seq.empty,
+      Seq(
+        Xml.element("p").setText("x"),
+        Xml.element("code").set(XmlAttribute.XmlSpace, "preserve").setText("a\nb")
+      )
+    )
+    val dumped: String = render(xml)
+    assert(dumped.contains("a\nb"), dumped)
+    assert(!dumped.contains("a\n  b"), dumped)
+  }
+
+  test("multiline CDATA inside an indented parent keeps exact lines") {
+    val xml: Xml.Element = Xml.element(
+      "div",
+      Seq.empty,
+      Seq(
+        Xml.element("p").setText("x"),
+        Xml.element(XmlElement.P.qName, Seq.empty, Seq(Xml.cdata("a\nb")))
+      )
+    )
+    val dumped: String = render(xml)
+    assert(dumped.contains("<![CDATA[a\nb]]>"), dumped)
+    assert(!dumped.contains("<![CDATA[a\n  b]]>"), dumped)
+  }
+
+  test("multiline comments inside an indented parent keep exact lines") {
+    val xml: Xml.Element = Xml.element(
+      "div",
+      Seq.empty,
+      Seq(
+        Xml.element("p").setText("x"),
+        Xml.element(XmlElement.P.qName, Seq.empty, Seq(Xml.comment("a\nb").get))
+      )
+    )
+    val dumped: String = render(xml)
+    assert(dumped.contains("<!--a\nb-->"), dumped)
+    assert(!dumped.contains("<!--a\n  b-->"), dumped)
+  }
+
+  test("raw-text elements inside indented parents keep exact lines") {
+    val xml: Xml.Element = Xml.element(
+      "div",
+      Seq.empty,
+      Seq(
+        Xml.element("p").setText("x"),
+        Xml.element(XmlElement.Script).setText("a\nb")
+      )
+    )
+    val dumped: String = XmlWriterConfig(rawText = Set("script")).render(xml)
+    assert(dumped.contains("<script>a\nb</script>"), dumped)
+    assert(!dumped.contains("a\n  b"), dumped)
+  }
+
+  test("nested pre inside pre keeps exact unindented lines") {
+    val xml: Xml.Element = Xml.element(
+      XmlElement.Pre.qName,
+      Seq.empty,
+      Seq(
+        Xml.text("a\n"),
+        Xml.element(XmlElement.Pre).setText("b\nc"),
+        Xml.text("\nd")
+      )
+    )
+    val dumped: String = XmlWriterConfig(preformat = Set("pre")).render(xml)
+    assert(dumped.contains("<pre>b\nc</pre>"), dumped)
+    assert(!dumped.contains("b\n  c"), dumped)
   }
