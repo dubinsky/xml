@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - `parseXml` keeps an undeclared entity reference such as `&nbsp;` as text in element content and in attribute values.
   The JDK parser no longer continues after a fatal error, and the handler no longer matches that error text.
+- `XmlDslSpec` checks that every `XmlElement` catalog name is a function on `Xml` and an export on `dsl`.
+- README adapter dependencies name the artifacts and leave versions to `build.gradle`.
+  The library coordinate `org.podval:org.podval.xml` stays, and `checkReadmeVersion` still checks that version.
+  The Build section lists `./gradlew check`.
 - Pushing a `v*` tag no longer starts Maven Central publication.
   `publish.yaml` (`workflow_dispatch` on `master`) is the publishing entry.
 - Breaking: `set` and `:=` keep an empty attribute value.
