@@ -209,7 +209,11 @@ private[xml] trait XmlCodecRecord:
           (Some(parts), seq.element)
         case None =>
           (None, innerReflect)): (Option[SeqParts], Reflect[F, ?])
-    val codec: XmlCodec[Any] = D.instance(itemReflect.metadata).force.asInstanceOf[XmlCodec[Any]]
+    val codec: XmlCodec[Any] =
+      try D.instance(itemReflect.metadata).force.asInstanceOf[XmlCodec[Any]]
+      catch
+        case e: XmlError =>
+          throw XmlError(s"${recordTypeId.name}.${field.name}: ${e.getMessage}", e)
     val attributeConfig: Option[String] = configValue(field.modifiers, XmlCodec.Attribute)
     // Empty config is not a qName: rename, else the field name. A non-empty value wins over rename.
     def attributeQName(configured: Option[String]): String =

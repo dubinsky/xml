@@ -3,7 +3,8 @@ package org.podval.xml
 import Xml.given
 import ScalaXml.given
 import org.scalatest.funsuite.AnyFunSuite
-import zio.blocks.schema.{Modifier, Schema}
+import zio.blocks.schema.{DynamicValue, Modifier, Schema}
+import zio.blocks.typeid.TypeId
 
 final class XmlCodecSpec extends AnyFunSuite:
   private def parse(xml: String): Xml.Element = XmlParser.parseXml(xml).toOption.get
@@ -456,6 +457,39 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(error.getMessage.contains("xml.nope"), error.getMessage)
   }
 
+  test("record with a Map field fails derivation and names the field") {
+    val error: XmlError = intercept[XmlError] {
+      XmlCodec.derived(using MapHolder.schema)
+    }
+    assert(error.getMessage.contains("MapHolder.attrs"), error.getMessage)
+    assert(error.getMessage.contains("is not supported"), error.getMessage)
+  }
+
+  test("record with a DynamicValue field fails derivation and names the field") {
+    val error: XmlError = intercept[XmlError] {
+      XmlCodec.derived(using DynamicHolder.schema)
+    }
+    assert(error.getMessage.contains("DynamicHolder.value"), error.getMessage)
+    assert(error.getMessage.contains("is not supported"), error.getMessage)
+  }
+
+  test("top-level Map derivation fails eagerly") {
+    val error: XmlError = intercept[XmlError] {
+      XmlCodec.derived[Map[String, String]]
+    }
+    assert(error.getMessage.contains("is not supported"), error.getMessage)
+    assert(error.getMessage.contains("Map"), error.getMessage)
+  }
+
+  test("hand-written Map codec passed to derived still binds the field") {
+    val codec: XmlCodec[MapHolder] = XmlCodec.derived(MapHolder.mapCodec)(using MapHolder.schema)
+    val decoded: MapHolder = codec.decode(parse("""<MapHolder><attrs lang="he" n="1"/></MapHolder>""")).toOption.get
+    assert(decoded.attrs == Map("lang" -> "he", "n" -> "1"))
+    val encoded: Xml.Element = codec.encode(MapHolder(Map("lang" -> "he")))
+    assert(encoded.childElements.map(_.getName.qName) == Seq("attrs"))
+    assert(encoded.childElements.head.get("lang").contains("he"))
+  }
+
 final case class Language(
   ident: String
 ) derives CanEqual
@@ -700,3 +734,22 @@ final case class ExplicitQName(
 ) derives CanEqual
 object ExplicitQName:
   given schema: Schema[ExplicitQName] = Schema.derived
+
+final case class MapHolder(
+  attrs: Map[String, String]
+) derives CanEqual
+object MapHolder:
+  given schema: Schema[MapHolder] = Schema.derived
+  val mapCodec: XmlCodec[Map[String, String]] = new XmlCodec[Map[String, String]]:
+    override def registeredType: Option[TypeId[?]] = Some(TypeId.of[Map[String, String]])
+    override def elementName: String = "attrs"
+    override def unsafeDecode(element: Xml.Element): Map[String, String] =
+      element.getAttributes.iterator.map((name, value) => name.qName -> value).toMap
+    override def encodeNamed(name: String, value: Map[String, String]): Xml.Element =
+      Xml.element(name, value.toSeq, Seq.empty)
+
+final case class DynamicHolder(
+  value: DynamicValue
+) derives CanEqual
+object DynamicHolder:
+  given schema: Schema[DynamicHolder] = Schema.derived

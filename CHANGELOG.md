@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `XmlCodec.derived` fails at derivation time when a type is a `Map` or `DynamicValue`.
+  The error names the type (`scala.collection.immutable.Map is not supported`).
+  A record field prefixes that failure with the record and field name (`MapHolder.attrs: …`).
+  A hand-written codec passed to `XmlCodec.derived(codec)` still overrides that type.
 - SAX parse enables `FEATURE_SECURE_PROCESSING`, denies external DTD access, and sets JAXP entity limits
   (`jdk.xml.entityExpansionLimit` 2500, `jdk.xml.totalEntitySizeLimit` 100000, `jdk.xml.maxGeneralEntitySizeLimit` 100000,
   `jdk.xml.entityReplacementLimit` 100000).
