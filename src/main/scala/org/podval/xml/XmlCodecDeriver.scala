@@ -196,7 +196,7 @@ class XmlCodecDeriver(
     defaultValue: Option[M[K, V]],
     examples: Seq[M[K, V]]
   )(using F: HasBinding[F], D: HasInstance[F]): Lazy[XmlCodec[M[K, V]]] =
-    Lazy(unsupported(s"Map ${typeId.name}"))
+    Lazy(throw XmlError(s"${typeId.fullName} is not supported"))
 
   override def deriveDynamic[F[_, _]](
     binding: Binding.Dynamic,
@@ -205,7 +205,7 @@ class XmlCodecDeriver(
     defaultValue: Option[DynamicValue],
     examples: Seq[DynamicValue]
   )(using F: HasBinding[F], D: HasInstance[F]): Lazy[XmlCodec[DynamicValue]] =
-    Lazy(unsupported("DynamicValue"))
+    Lazy(throw XmlError(s"${TypeId.of[DynamicValue].fullName} is not supported"))
 
   override def deriveWrapper[F[_, _], A, B](
     wrapped: Reflect[F, B],
@@ -312,8 +312,3 @@ class XmlCodecDeriver(
           case e: NumberFormatException => throw XmlError(s"Invalid $name: $text", e)
           case e: IllegalArgumentException => throw XmlError(s"Invalid $name: $text", e)
       override def encodeText(value: A): String = format(value)
-
-  private def unsupported[A](what: String): XmlCodec[A] = new XmlCodec[A]:
-    override def elementName: String = what
-    override def unsafeDecode(element: Xml.Element): A = throw XmlError(s"$what is not supported")
-    override def encodeNamed(name: String, value: A): Xml.Element = throw XmlError(s"$what is not supported")
