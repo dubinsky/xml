@@ -105,6 +105,19 @@ final class XmlAstSpec extends AnyFunSuite:
     assert(updated.getAttributes.count((name, _) => name.localName == "id") == 1)
   }
 
+  test("set keeps an empty attribute; remove drops it") {
+    val xml: Xml.Element = parse("""<img alt="photo" title="cap"/>""")
+    val emptyAlt: Xml.Element = xml.set("alt", "")
+    assert(emptyAlt.get("alt").contains(""))
+    val dumped: String = XmlWriterConfig.Plain.render(emptyAlt)
+    assert(dumped.contains("""alt="""""), dumped)
+    val parsed: Xml.Element = parse(dumped)
+    assert(parsed.get("alt").contains(""))
+    val removed: Xml.Element = emptyAlt.remove("alt").remove(XmlAttribute.Title)
+    assert(removed.get("alt").isEmpty)
+    assert(removed.get(XmlAttribute.Title).isEmpty)
+  }
+
   test("fold dispatches node kinds") {
     val xml: Xml.Element = parse("<p>a<!--c--><?pi d?><![CDATA[b]]><x/></p>")
     val kinds: Seq[String] = xml.getChildren.map: n =>

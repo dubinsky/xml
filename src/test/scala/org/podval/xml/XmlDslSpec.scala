@@ -51,6 +51,14 @@ final class XmlDslSpec extends AnyFunSuite:
     assert(unset.contains("""id="x""""), unset)
   }
 
+  test(":= empty string keeps the attribute; remove drops it") {
+    val kept: String = render(img(attr("alt") := "", id := "x"))
+    assert(kept.contains("""alt="""""), kept)
+    val dropped: String = render(img(attr("alt") := "", attr("alt").remove, id := "x"))
+    assert(!dropped.contains("alt="), dropped)
+    assert(dropped.contains("""id="x""""), dropped)
+  }
+
   test("attributes stay in insertion order, not alphabetical") {
     val el: Xml.Element = div(id := "x", className := "a")
     assert(qNames(el) == Seq("id" -> "x", "class" -> "a"))

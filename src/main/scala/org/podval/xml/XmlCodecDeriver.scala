@@ -275,24 +275,27 @@ class XmlCodecDeriver(
           XmlAst.parseBoolean,
           value => if value then "true" else "false"
         ).asInstanceOf[XmlCodec[A]]
-      case _: PrimitiveType.Byte => textCodec("byte", _.toByte, _.toString)
-      case _: PrimitiveType.Short => textCodec("short", _.toShort, _.toString)
-      case _: PrimitiveType.Int => textCodec("int", _.toInt, _.toString)
-      case _: PrimitiveType.Long => textCodec("long", _.toLong, _.toString)
-      case _: PrimitiveType.Float => textCodec("float", _.toFloat, _.toString)
-      case _: PrimitiveType.Double => textCodec("double", _.toDouble, _.toString)
+      case _: PrimitiveType.Byte => textCodec("byte", trimmed(_.toByte), _.toString)
+      case _: PrimitiveType.Short => textCodec("short", trimmed(_.toShort), _.toString)
+      case _: PrimitiveType.Int => textCodec("int", trimmed(_.toInt), _.toString)
+      case _: PrimitiveType.Long => textCodec("long", trimmed(_.toLong), _.toString)
+      case _: PrimitiveType.Float => textCodec("float", trimmed(_.toFloat), _.toString)
+      case _: PrimitiveType.Double => textCodec("double", trimmed(_.toDouble), _.toString)
       case _: PrimitiveType.Char =>
         textCodec[Char](
           "char",
-          text =>
+          trimmed { text =>
             if text.length == 1 then text.head
-            else throw XmlError(s"Expected a single character: $text"),
+            else throw XmlError(s"Expected a single character: $text")
+          },
           _.toString
         ).asInstanceOf[XmlCodec[A]]
       case _: PrimitiveType.String => textCodec("string", identity, identity)
-      case _: PrimitiveType.BigInt => textCodec("bigInt", BigInt(_), _.toString)
-      case _: PrimitiveType.BigDecimal => textCodec("bigDecimal", BigDecimal(_), _.toString)
+      case _: PrimitiveType.BigInt => textCodec("bigInt", trimmed(BigInt(_)), _.toString)
+      case _: PrimitiveType.BigDecimal => textCodec("bigDecimal", trimmed(BigDecimal(_)), _.toString)
       case _ => textCodec(primitiveType.typeId.name, parse => throw XmlError(s"Unsupported primitive: $parse"), _.toString)
+
+  private def trimmed[A](parse: String => A): String => A = raw => parse(raw.trim)
 
   private def textCodec[A](name: String, parse: String => A, format: A => String): XmlCodec[A] =
     new XmlCodec[A]:

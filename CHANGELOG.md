@@ -8,6 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - Pushing a `v*` tag no longer starts Maven Central publication.
   `publish.yaml` (`workflow_dispatch` on `master`) is the publishing entry.
+- Breaking: `set` and `:=` keep an empty attribute value.
+  `remove` drops an attribute.
+  A Boolean `:= false` still omits the attribute.
+- Numeric and `Char` codec decode trims attribute values, matching element text.
+  A String attribute keeps leading and trailing spaces.
+- Boolean decode still accepts `true`/`yes`/`1` and `false`/`no`/`0`.
+  Encode writes `true`/`false`.
+- `XmlAst.parseBoolean` throws `XmlError`.
+  `XmlCodec.decode` returns that failure as `Left`.
+- `XmlError` extends `Exception`.
+  Java callers of `loadCatalog` catch `XmlError`; `attemptCatalog` stays in `Either`.
 - `XmlCodec.transform` maps a derived codec after decode and before encode, keeping the element name.
   `XmlCodec.transformDecode` passes the source element to the decode map.
 - `Name`, `Term`, and `Alias` derive their codecs from the public `Schema.transform`.

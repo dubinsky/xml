@@ -58,6 +58,15 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(err.getCause != null)
   }
 
+  test("typed primitive decode trims text and attributes; String attributes stay raw") {
+    val count: XmlCodec[Count] = XmlCodec.derived(using Count.schema)
+    assert(count.decode(parse("""<Count n=" 1 "/>""")).toOption.get.n == 1)
+    val textCount: XmlCodec[TextCount] = XmlCodec.derived(using TextCount.schema)
+    assert(textCount.decode(parse("<TextCount> 1 </TextCount>")).toOption.get.n == 1)
+    val box: XmlCodec[Box] = XmlCodec.derived(using Box.schema)
+    assert(box.decode(parse("""<Box n=" 1 "/>""")).toOption.get.n == " 1 ")
+  }
+
   test("unparsed children are an error") {
     val codec: XmlCodec[Box] = XmlCodec.derived(using Box.schema)
     val result: Either[XmlError, Box] = codec.decode(parse("""<Box n="1"><extra/></Box>"""))
@@ -564,6 +573,12 @@ final case class Count(
 ) derives CanEqual
 object Count:
   given schema: Schema[Count] = Schema.derived
+
+final case class TextCount(
+  @Modifier.config(XmlCodec.Text, "") n: Int
+) derives CanEqual
+object TextCount:
+  given schema: Schema[TextCount] = Schema.derived
 
 final case class CountBag(
   counts: Seq[Count]

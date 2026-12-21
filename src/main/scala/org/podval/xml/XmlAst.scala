@@ -101,7 +101,17 @@ trait XmlAst[ELEMENT]:
     attributes =
       val other: Seq[(XmlName, String)] =
         element.getAttributes.filterNot((name, _) => name.sameAs(attribute))
-      if value.nonEmpty then other.appended(attribute -> value) else other
+      other.appended(attribute -> value)
+  )
+
+  final def withoutAttribute(element: Element, attribute: String): Element = withoutAttribute(
+    element,
+    XmlName.parseDeclared(attribute, element.getAttributes, isAttribute = true)
+  )
+
+  final def withoutAttribute(element: Element, attribute: XmlName): Element = withAttributes(
+    element,
+    attributes = element.getAttributes.filterNot((name, _) => name.sameAs(attribute))
   )
 
   // Concatenate only: text nodes already carry author whitespace. Joining with a space
@@ -174,6 +184,7 @@ trait XmlAst[ELEMENT]:
     def getAttributes: Seq[(XmlName, String)] = attributesOf(element)
 
 object XmlAst:
+  /** Unsafe boolean parse. Throws [[XmlError]]. Document decode reports the same failure as `Left`. */
   def parseBoolean(raw: String): Boolean = raw.trim.toLowerCase match
     case "true" | "yes" | "1" => true
     case "false" | "no" | "0" => false
