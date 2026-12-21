@@ -7,8 +7,19 @@ import java.io.StringReader
 /** Load XML and HTML into [[Xml]].
   *
   * `xi:include` is not expanded. The element stays in the tree. HTML uses
-  * TagSoup (`parseHtml`). External DTD and entity resolution are off.
-  * A doctype with an internal subset is rejected.
+  * TagSoup (`parseHtml`, `parseHtmlFragment`). External DTD and entity
+  * resolution are off. A doctype with an internal subset is rejected.
+  *
+  * `parseHtml` returns one element: a real HTML document as `html`, or the
+  * single fragment root after unwrapping TagSoup's invented wrappers.
+  * Empty, text-only, comment-only, and PI-only input is
+  * `Left("HTML has no element")`. Mixed non-whitespace text plus one element
+  * is `Left("HTML fragment is not a single element")`. Two fragment roots
+  * stay `Left(Multiple top-level elements: ...)`.
+  *
+  * `parseHtmlFragment` always uses fragment semantics and returns every
+  * top-level node, including text, comments, and PIs. A real document is
+  * `Seq(html)`. Empty or whitespace-only input is `Seq.empty`.
   *
   * `parseXml` / `parseResource` return the document element. Prolog/epilogue
   * comments, PIs, and the doctype are on [[XmlDocument]] from
@@ -23,11 +34,49 @@ object XmlParser:
   def parse(content: String, isXml: Boolean): Either[XmlError, Xml.Element] =
     if isXml then parseXml(content) else parseHtml(content)
 
+  /** Parse HTML as one element.
+    *
+    * TagSoup wraps the tree in `html`. A document with `html` attributes, a
+    * nested `html`, `body` attributes, an explicit `<head` start tag, authored
+    * `html` with both `head` and `body`, or empty `<html></html>` returns that
+    * `html`. A synthesized `head` from `<style>`, `<title>`, `<meta>`,
+    * `<link>`, or `<base>` is not a document. Otherwise invented `html` and
+    * attribute-less `head`/`body` unwrap, including a head-less,
+    * attribute-less `<html><body>…`. Surrounding whitespace and comments may
+    * sit beside the single fragment element. No element is
+    * `Left(XmlError("HTML has no element"))`. Non-whitespace text beside that
+    * element is `Left(XmlError("HTML fragment is not a single element"))`.
+    */
   def parseHtml(content: String): Either[XmlError, Xml.Element] =
+    parseHtmlDocument(content).flatMap(document => HtmlTagSoup.htmlRoot(document, content))
+
+  /** Parse HTML as a node sequence.
+    *
+    * Always fragment semantics: unwrap invented `html` and attribute-less
+    * `head`/`body`, and keep text, comments, PIs, and prolog/epilogue misc.
+    * A real document is `Right(Seq(html))`. Empty or whitespace-only input is
+    * `Right(Seq.empty)`. Several roots stay in order.
+    */
+  def parseHtmlFragment(content: String): Either[XmlError, Xml.Nodes] =
+    parseHtmlDocumentAllowEmpty(content).map:
+      case None => Seq.empty
+      case Some(document) => HtmlTagSoup.fragmentNodes(document, content)
+
+  private def parseHtmlDocument(content: String): Either[XmlError, XmlDocument[Xml.Element]] =
+    parseHtmlDocumentAllowEmpty(content).flatMap:
+      case None => Left(XmlError("HTML has no element"))
+      case Some(document) => Right(document)
+
+  private def parseHtmlDocumentAllowEmpty(
+    content: String
+  ): Either[XmlError, Option[XmlDocument[Xml.Element]]] =
     XmlParserSax
       .parseDocument(reader = HtmlTagSoup.reader, toInputSource(content))
-      .left.map(asXmlError())
-      .flatMap(document => HtmlTagSoup.documentRoot(document.root))
+      .left.map(asXmlError()) match
+        case Left(error) if error.getMessage == "XmlBuilder has no document element" =>
+          Right(None)
+        case Left(error) => Left(error)
+        case Right(document) => Right(Some(document))
 
   /** SAX, not StAX: JDK SAX preserves CDATA via `LexicalHandler`. */
   def parseXml(content: String): Either[XmlError, Xml.Element] =

@@ -16,20 +16,30 @@ implementation 'org.podval:org.podval.xml:0.10.0'
 
 `XmlParser` loads from a string or classpath resource into `Xml`.
 `parseXml`, `parseXmlDocument`, `parseHtml`, `parse`, and `parseResource` return `Xml.Element` and need no given.
+`parseHtmlFragment` returns `Xml.Nodes`.
 `parseXml(String)` and `parseHtml(String)` take already-decoded characters.
 Byte streams, `parseResource`, and `systemId` loads detect encoding from the BOM or first octets, then the XML declaration, then `InputSource` encoding, then UTF-8.
 A foreign tree converts with `element.to[Xml.Element]` (`import Xml.given`), and `element.to[TO]` goes the other way.
 `parseHtml` uses TagSoup (HTML only: no namespaces, names are lower-cased; not for TEI).
 TagSoup strips U+0000 and other C0 controls except tab, LF, and CR, and keeps the last of a repeated attribute, so those inputs still parse.
-A fragment unwraps TagSoup's `html`/`body` and returns the single element root.
-A document with `head`, a nested `html`, or `html`/`body` attributes returns `html`.
+A fragment unwraps TagSoup's invented `html` and attribute-less `head`/`body` and returns the single element root.
+Surrounding whitespace and comments may sit beside that element.
+A document returns `html` when `html` has attributes, a child is `html`, a `body` child has attributes, the source has an explicit `<head` start tag, authored `html` has both `head` and `body`, or the source is empty `<html></html>`.
+A synthesized `head` from `<style>`, `<title>`, `<meta>`, `<link>`, or `<base>` is not a document and unwraps to that element.
 A head-less, attribute-less `<html><body>…` unwraps like a fragment.
+Empty, whitespace-only, text-only, comment-only, and PI-only input is `Left(HTML has no element)`.
+Non-whitespace text beside one fragment element is `Left(HTML fragment is not a single element)`.
 Two fragment roots are `Left`.
+`parseHtmlFragment` always uses fragment semantics and returns every top-level node, including text, comments, and PIs.
+A real document is `Seq(html)`.
+Empty or whitespace-only input is `Seq.empty`.
 `xi:include` is not expanded.
 The element stays in the tree.
 SAX parse enables `FEATURE_SECURE_PROCESSING`, sets `ACCESS_EXTERNAL_DTD` to `""`, and turns off external general entities, external parameter entities, and `load-external-dtd`.
 A failure to set `load-external-dtd` is fatal on the JDK parser.
 `parseHtml` skips that Apache feature because TagSoup does not recognise it.
+TagSoup 1.2.1 throws `SAXNotRecognizedException` for `FEATURE_SECURE_PROCESSING`, so the HTML reader leaves that feature unset.
+It does set TagSoup `external-general-entities`, `external-parameter-entities`, and `validation` to `false`.
 JAXP limits are `jdk.xml.entityExpansionLimit` 2500, `jdk.xml.totalEntitySizeLimit` 100000, `jdk.xml.maxGeneralEntitySizeLimit` 100000, and `jdk.xml.entityReplacementLimit` 100000.
 A doctype with an internal subset, including empty `[]`, is rejected.
 PUBLIC and SYSTEM doctypes without a subset still parse; the external DTD is not loaded.
