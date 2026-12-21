@@ -78,6 +78,30 @@ final class ScalaXmlSpec extends AnyFunSuite:
     assert(round.getChildren.flatMap(_.asCData) == Seq("a<b"))
   }
 
+  test("rebound xmlns:xlink and xmlns:xi survive a ScalaXml round-trip") {
+    val other: String = "http://example.com/other"
+    val xlink: Xml.Element =
+      XmlParser.parseXml(s"""<p xmlns:xlink="$other" xlink:href="a"/>""").toOption.get
+    val href: XmlName = xlink.getAttributes.collectFirst { case (n, _) if n.qName == "xlink:href" => n }.get
+    assert(href.uri.contains(other))
+    val scalaXlink: ScalaXml.Element = xlink.to[ScalaXml.Element]
+    val roundXlink: Xml.Element = ScalaXml.converted(scalaXlink)
+    val roundHref: XmlName =
+      roundXlink.getAttributes.collectFirst { case (n, _) if n.qName == "xlink:href" => n }.get
+    assert(roundHref.uri.contains(other))
+    val dumped: String = XmlWriterConfig.Plain.render(roundXlink)
+    assert(dumped.indexOf("xmlns:xlink=") == dumped.lastIndexOf("xmlns:xlink="), dumped)
+
+    val xi: Xml.Element =
+      XmlParser.parseXml(s"""<p xmlns:xi="$other" xi:href="a"/>""").toOption.get
+    val xiHref: XmlName = xi.getAttributes.collectFirst { case (n, _) if n.qName == "xi:href" => n }.get
+    assert(xiHref.uri.contains(other))
+    val roundXi: Xml.Element = ScalaXml.converted(xi.to[ScalaXml.Element])
+    val roundXiHref: XmlName =
+      roundXi.getAttributes.collectFirst { case (n, _) if n.qName == "xi:href" => n }.get
+    assert(roundXiHref.uri.contains(other))
+  }
+
   test("to round-trips comments and processing instructions through ScalaXml") {
     val xml: Xml.Element = XmlParser.parseXml("<p>a<!--c--><?pi d?>b</p>").toOption.get
     val round: Xml.Element = ScalaXml.converted(xml.to[ScalaXml.Element])

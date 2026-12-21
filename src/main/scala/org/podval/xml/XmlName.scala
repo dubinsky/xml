@@ -101,10 +101,10 @@ object XmlName:
     declared: Option[String],
     existing: Option[XmlName]
   ): XmlName =
+    val inScope: Option[String] =
+      declared.orElse(existing.filter(_.prefix == parsed.prefix).flatMap(_.uri))
     val uri: Option[String] =
-      XmlNamespace.wellKnown(parsed.prefix, parsed.localName, isAttribute).map(_.uri)
-        .orElse(declared)
-        .orElse(existing.filter(_.prefix == parsed.prefix).flatMap(_.uri))
+      XmlNamespace.resolve(parsed.prefix, parsed.localName, isAttribute, inScope)
     parsed.copy(namespace = XmlNamespace.of(parsed.prefix, uri))
 
   def attributes(attributes: Seq[(String, String)]): Seq[(XmlName, String)] =

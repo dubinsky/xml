@@ -40,7 +40,7 @@ object XmlWriter:
       declaredPrefix(name).fold(scope)(prefix => scope.bind(prefix, value))
     val synthesized: Seq[(XmlName, String)] =
       (element.getName +: existing.map(_._1)).foldLeft(Seq.empty[(XmlName, String)]): (acc, name) =>
-        neededDeclaration(name, afterDeclared, acc)
+        neededDeclaration(name, afterDeclared, acc, existing)
     val child: NsScope = synthesized.foldLeft(afterDeclared): (scope, pair) =>
       val (name, value) = pair
       declaredPrefix(name).fold(scope)(prefix => scope.bind(prefix, value))
@@ -58,15 +58,20 @@ object XmlWriter:
   private def neededDeclaration(
     name: XmlName,
     scope: NsScope,
-    already: Seq[(XmlName, String)]
+    already: Seq[(XmlName, String)],
+    existing: Seq[(XmlName, String)]
   ): Seq[(XmlName, String)] =
     if name.isXmlnsDeclaration || name.isXml then already
     else name.uri match
       case Some(uri) =>
         val prefix: Option[String] = name.prefix.filter(_.nonEmpty)
+        // Only this element's own xmlns (and declarations already synthesized for it).
+        // An ancestor binding must not suppress a child rebinding of the same prefix.
+        val declaredHere: Boolean = (existing ++ already).exists: (decl, _) =>
+          declaredPrefix(decl).contains(prefix)
         val pending: Boolean = already.exists: (decl, value) =>
           declaredPrefix(decl).contains(prefix) && value == uri
-        if scope.get(prefix).contains(uri) || pending then already
+        if declaredHere || scope.get(prefix).contains(uri) || pending then already
         else already :+ XmlName.xmlnsAttribute(prefix, uri)
       case None => already
 

@@ -41,10 +41,26 @@ object XmlNamespace:
 
   val xlink: XmlNamespace = XmlNamespace("http://www.w3.org/1999/xlink", Some("xlink"))
 
-  def wellKnown(prefix: Option[String], local: String, isAttribute: Boolean): Option[XmlNamespace] = prefix match
+  /** `xml`, `xmlns`, and unprefixed attribute `xmlns`. These bindings always win. */
+  def reserved(prefix: Option[String], local: String, isAttribute: Boolean): Option[XmlNamespace] = prefix match
     case p if p == xml.prefix => Some(xml)
     case p if p == xmlns.prefix => Some(xmlns)
-    case p if p == xlink.prefix => Some(xlink)
-    case p if p == xinclude.prefix => Some(xinclude)
     case None if isAttribute && xmlns.prefix.contains(local) => Some(xmlns)
     case _ => None
+
+  /** `xlink` and `xi`. Used only when the prefix is unbound. */
+  def fallback(prefix: Option[String]): Option[XmlNamespace] = prefix match
+    case p if p == xlink.prefix => Some(xlink)
+    case p if p == xinclude.prefix => Some(xinclude)
+    case _ => None
+
+  /** Reserved URI, else a non-empty in-scope URI, else a fallback well-known URI. */
+  def resolve(
+    prefix: Option[String],
+    local: String,
+    isAttribute: Boolean,
+    inScopeUri: Option[String]
+  ): Option[String] =
+    reserved(prefix, local, isAttribute).map(_.uri)
+      .orElse(inScopeUri.filter(_.nonEmpty))
+      .orElse(fallback(prefix).map(_.uri))

@@ -259,8 +259,74 @@ final class XmlNamespaceSpec extends AnyFunSuite:
     assert(!XmlName("include").isInclude)
     assert(XmlName.parse("xlink:href", isAttribute = true).uri.contains(XmlNamespace.xlink.uri))
     assert(XmlName.parse("xi:include").uri.contains(XmlNamespace.xinclude.uri))
-    assert(XmlNamespace.wellKnown(Some("xlink"), "href", isAttribute = true).contains(XmlNamespace.xlink))
-    assert(XmlNamespace.wellKnown(Some("xi"), "include", isAttribute = false).contains(XmlNamespace.xinclude))
+    assert(XmlNamespace.fallback(Some("xlink")).contains(XmlNamespace.xlink))
+    assert(XmlNamespace.fallback(Some("xi")).contains(XmlNamespace.xinclude))
+    assert(XmlNamespace.reserved(Some("xml"), "id", isAttribute = true).contains(XmlNamespace.xml))
+    assert(XmlNamespace.reserved(Some("xmlns"), "xlink", isAttribute = true).contains(XmlNamespace.xmlns))
+  }
+
+  test("rebound xmlns:xlink and xmlns:xi win over fallback URIs") {
+    val other: String = "http://example.com/other"
+    val xlinkDoc: ZioBlocksXml.Element = parse(
+      s"""<p xmlns:xlink="$other" xlink:href="a"/>"""
+    )
+    val href: ZioXmlName = attrName(xlinkDoc, "xlink:href")
+    assert(href.namespace.contains(other))
+    val xlinkDump: String = render(xlinkDoc)
+    assert(xlinkDump.contains(s"""xmlns:xlink="$other""""), xlinkDump)
+    assert(xlinkDump.indexOf("xmlns:xlink=") == xlinkDump.lastIndexOf("xmlns:xlink="), xlinkDump)
+    val xlinkRound: ZioBlocksXml.Element = parse(xlinkDump.trim)
+    assert(attrName(xlinkRound, "xlink:href").namespace.contains(other))
+
+    val xiDoc: ZioBlocksXml.Element = parse(
+      s"""<p xmlns:xi="$other" xi:href="a"/>"""
+    )
+    assert(attrName(xiDoc, "xi:href").namespace.contains(other))
+    val xiDump: String = render(xiDoc)
+    assert(xiDump.contains(s"""xmlns:xi="$other""""), xiDump)
+    assert(xiDump.indexOf("xmlns:xi=") == xiDump.lastIndexOf("xmlns:xi="), xiDump)
+
+    val reboundName: XmlName = XmlName.parse(
+      "xlink:href",
+      Seq("xmlns:xlink" -> other),
+      isAttribute = true
+    )
+    assert(reboundName.uri.contains(other))
+    val reboundXi: XmlName = XmlName.parse("xi:include", Seq("xmlns:xi" -> other))
+    assert(reboundXi.uri.contains(other))
+    assert(XmlName.parse("xi:include").isInclude)
+
+    val xml: Xml.Element = XmlParser.parseXml(s"""<p xmlns:xlink="$other" xlink:href="a"/>""").toOption.get
+    val zio: ZioBlocksXml.Element = xml.to[ZioBlocksXml.Element]
+    assert(attrName(zio, "xlink:href").namespace.contains(other))
+    val zioRound: Xml.Element = zio.to[Xml.Element]
+    val roundHref: XmlName =
+      zioRound.getAttributes.collectFirst { case (n, _) if n.qName == "xlink:href" => n }.get
+    assert(roundHref.uri.contains(other))
+  }
+
+  test("unbound xlink and xi still use fallback URIs") {
+    assert(XmlName.parse("xlink:href", isAttribute = true).uri.contains(XmlNamespace.xlink.uri))
+    assert(XmlName.parse("xi:include").uri.contains(XmlNamespace.xinclude.uri))
+    assert(XmlNamespace.resolve(Some("xlink"), "href", isAttribute = true, None).contains(XmlNamespace.xlink.uri))
+    assert(XmlNamespace.resolve(Some("xi"), "include", isAttribute = false, None).contains(XmlNamespace.xinclude.uri))
+  }
+
+  test("xml and xmlns stay reserved when a declaration tries to rebind them") {
+    assert(
+      XmlNamespace.resolve(Some("xml"), "id", isAttribute = true, Some("http://example.com/other"))
+        .contains(XmlNamespace.xml.uri)
+    )
+    assert(
+      XmlNamespace.resolve(Some("xmlns"), "xlink", isAttribute = true, Some("http://example.com/other"))
+        .contains(XmlNamespace.xmlns.uri)
+    )
+    val xmlId: XmlName = XmlName.parse(
+      "xml:id",
+      Seq("xmlns:xml" -> "http://example.com/other"),
+      isAttribute = true
+    )
+    assert(xmlId.uri.contains(XmlNamespace.xml.uri))
   }
 
   test("writer does not repeat an in-scope default xmlns") {

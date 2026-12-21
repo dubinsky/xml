@@ -4,7 +4,7 @@ import ZioBlocksHtml.given
 import ScalaXml.given
 import org.scalatest.funsuite.AnyFunSuite
 import org.xml.sax.SAXParseException
-import java.nio.charset.StandardCharsets
+import java.nio.charset.{Charset, StandardCharsets}
 import java.nio.file.Files
 
 final class XmlParserSpec extends AnyFunSuite:
@@ -356,4 +356,112 @@ final class XmlParserSpec extends AnyFunSuite:
       XmlParserSax.parseDocument(XmlParserSax.xmlReader, source)
     assert(parsed.isLeft)
     assert(parsed.swap.toOption.get.getMessage.contains("internal subset"))
+  }
+
+  private def parseBytes(
+    bytes: Array[Byte],
+    encoding: String = null
+  ): Either[Throwable, Xml.Element] =
+    val source: org.xml.sax.InputSource = org.xml.sax.InputSource(java.io.ByteArrayInputStream(bytes))
+    if encoding != null then source.setEncoding(encoding)
+    XmlParserSax.parseDocument(XmlParserSax.xmlReader, source).map(_.root)
+
+  private def latin1(xml: String): Array[Byte] =
+    xml.getBytes(StandardCharsets.ISO_8859_1)
+
+  test("ISO-8859-1 byte InputSource honours the declaration encoding") {
+    val doubleQuoted: Array[Byte] =
+      latin1("""<?xml version="1.0" encoding="ISO-8859-1"?><r>é</r>""")
+    val parsedDouble: Xml.Element = parseBytes(doubleQuoted).toOption.get
+    assert(parsedDouble.getText == "é")
+
+    val singleQuoted: Array[Byte] =
+      latin1("""<?xml version='1.0' encoding='ISO-8859-1'?><r>é</r>""")
+    val parsedSingle: Xml.Element = parseBytes(singleQuoted).toOption.get
+    assert(parsedSingle.getText == "é")
+  }
+
+  test("parseResource honours ISO-8859-1 declaration encoding") {
+    val xml: Xml.Element =
+      XmlParser.parseResource(classOf[XmlParserSpec], "iso-8859-1.xml").toOption.get
+    assert(xml.isNamed("r"))
+    assert(xml.getText == "é")
+  }
+
+  test("systemId load honours ISO-8859-1 declaration encoding") {
+    val file = Files.createTempFile("latin1", ".xml")
+    Files.write(file, latin1("""<?xml version="1.0" encoding="ISO-8859-1"?><r>é</r>"""))
+    val source = org.xml.sax.InputSource(file.toUri.toString)
+    val parsed: Xml.Element =
+      XmlParserSax.parseDocument(XmlParserSax.xmlReader, source).toOption.get.root
+    assert(parsed.getText == "é")
+  }
+
+  test("UTF-8, UTF-16, and UTF-32 BOMs decode") {
+    val body: String = """<?xml version="1.0"?><r>é</r>"""
+    val utf8: Array[Byte] = Array[Byte](0xEF.toByte, 0xBB.toByte, 0xBF.toByte) ++ body.getBytes(StandardCharsets.UTF_8)
+    assert(parseBytes(utf8).toOption.get.getText == "é")
+
+    val utf16be: Array[Byte] =
+      Array[Byte](0xFE.toByte, 0xFF.toByte) ++ body.getBytes(StandardCharsets.UTF_16BE)
+    assert(parseBytes(utf16be).toOption.get.getText == "é")
+
+    val utf16le: Array[Byte] =
+      Array[Byte](0xFF.toByte, 0xFE.toByte) ++ body.getBytes(StandardCharsets.UTF_16LE)
+    assert(parseBytes(utf16le).toOption.get.getText == "é")
+
+    val utf32be: Array[Byte] =
+      Array[Byte](0x00, 0x00, 0xFE.toByte, 0xFF.toByte) ++ body.getBytes(Charset.forName("UTF-32BE"))
+    assert(parseBytes(utf32be).toOption.get.getText == "é")
+
+    val utf32le: Array[Byte] =
+      Array[Byte](0xFF.toByte, 0xFE.toByte, 0x00, 0x00) ++ body.getBytes(Charset.forName("UTF-32LE"))
+    assert(parseBytes(utf32le).toOption.get.getText == "é")
+  }
+
+  test("parseXml(String) ignores declaration encoding") {
+    val xml: Xml.Element =
+      XmlParser.parseXml("""<?xml version="1.0" encoding="ISO-8859-1"?><r>é</r>""").toOption.get
+    assert(xml.getText == "é")
+  }
+
+  test("unknown charset, bad EncName, BOM mismatch, and malformed UTF-8 are Left") {
+    val unknown: Either[Throwable, Xml.Element] =
+      parseBytes(latin1("""<?xml version="1.0" encoding="not-a-charset"?><r/>"""))
+    assert(unknown.isLeft)
+
+    val badEncName: Either[Throwable, Xml.Element] =
+      parseBytes("""<?xml version="1.0" encoding="UTF 8"?><r/>""".getBytes(StandardCharsets.US_ASCII))
+    assert(badEncName.isLeft)
+
+    val mismatch: Array[Byte] =
+      Array[Byte](0xEF.toByte, 0xBB.toByte, 0xBF.toByte) ++
+        latin1("""<?xml version="1.0" encoding="ISO-8859-1"?><r>é</r>""")
+    assert(parseBytes(mismatch).isLeft)
+
+    val malformed: Array[Byte] =
+      """<?xml version="1.0" encoding="UTF-8"?><r>""".getBytes(StandardCharsets.US_ASCII) ++
+        Array[Byte](0xE9.toByte) ++
+        "</r>".getBytes(StandardCharsets.US_ASCII)
+    assert(parseBytes(malformed).isLeft)
+  }
+
+  test("Latin-1 bytes still reject an internal subset and rewrite undeclared entities") {
+    val subset: Array[Byte] =
+      latin1("""<?xml version="1.0" encoding="ISO-8859-1"?><!DOCTYPE x []><x>é</x>""")
+    val rejected: Either[Throwable, Xml.Element] = parseBytes(subset)
+    assert(rejected.isLeft)
+    assert(rejected.swap.toOption.get.getMessage.contains("internal subset"))
+
+    val entity: Array[Byte] =
+      latin1("""<?xml version="1.0" encoding="ISO-8859-1"?><r>é&nbsp;x</r>""")
+    val parsed: Xml.Element = parseBytes(entity).toOption.get
+    assert(parsed.getText == "é&nbsp;x")
+  }
+
+  test("InputSource.setEncoding is the fallback when there is no BOM or declaration encoding") {
+    val bytes: Array[Byte] = latin1("<r>é</r>")
+    val parsed: Xml.Element = parseBytes(bytes, "ISO-8859-1").toOption.get
+    assert(parsed.getText == "é")
+    assert(parseBytes(bytes).isLeft)
   }

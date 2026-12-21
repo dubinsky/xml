@@ -57,9 +57,10 @@ object ZioBlocksXml extends XmlAst[XML.Element]:
     attributes: Seq[(XmlName, String)],
     isAttribute: Boolean
   ): ZioXmlName =
-    val resolved: Option[String] = name.uri
-      .orElse(XmlNamespace.wellKnown(name.prefix, name.localName, isAttribute).map(_.uri))
-      .orElse(XmlName.declaredUri(name.prefix, attributes, isAttribute))
+    val inScope: Option[String] =
+      name.uri.orElse(XmlName.declaredUri(name.prefix, attributes, isAttribute))
+    val resolved: Option[String] =
+      XmlNamespace.resolve(name.prefix, name.localName, isAttribute, inScope)
     val bound: XmlName = XmlName(name.localName, XmlNamespace.of(name.prefix, resolved))
     ZioXmlName(localName = bound.localName, prefix = bound.prefix, namespace = bound.uri)
 

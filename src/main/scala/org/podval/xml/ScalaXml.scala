@@ -81,10 +81,10 @@ object ScalaXml extends XmlAst[Elem]:
     isAttribute: Boolean
   ): XmlName =
     val p: Option[String] = Option(prefix).filter(_.nonEmpty)
-    val namespace: Option[String] = XmlNamespace.wellKnown(p, local, isAttribute).map(_.uri).orElse:
-      if isAttribute && p.isEmpty
-      then None
+    val inScope: Option[String] =
+      if isAttribute && p.isEmpty then None
       else Option(scope.getURI(p.orNull)).filter(uri => uri != null && uri.nonEmpty)
+    val namespace: Option[String] = XmlNamespace.resolve(p, local, isAttribute, inScope)
     XmlName(local, XmlNamespace.of(p, namespace))
 
   // `xmlns*` stay attributes so the writer still emits them. Bindings also come
