@@ -30,9 +30,6 @@ private[xml] object XmlParserSax:
     parser.setProperty("jdk.xml.maxGeneralEntitySizeLimit", MaxGeneralEntitySizeLimit)
     parser.setProperty("jdk.xml.entityReplacementLimit", EntityReplacementLimit)
     val reader: XMLReader = parser.getXMLReader
-    // So undeclared `&nbsp;` (FlexMark HTML-as-XML) can become skippedEntity, not a halt.
-    try reader.setFeature("http://apache.org/xml/features/continue-after-fatal-error", true)
-    catch case _: Exception => ()
     reader.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
     reader
   
@@ -40,9 +37,15 @@ private[xml] object XmlParserSax:
     reader: => XMLReader,
     source: InputSource
   ): Either[Throwable, XmlDocument[Xml.Element]] =
+    var rewritten: Option[XmlUndeclaredEntities.Rewritten] = None
     try
       val xmlReader: XMLReader = reader
-      val prepared: InputSource = preparedSource(source)
+      // TagSoup accepts HTML entity references. Rewrite only the JDK XML reader.
+      val rewriteEntities: Boolean = !HtmlTagSoup.isReader(xmlReader)
+      val prepared: InputSource =
+        val preparedSourceResult = preparedSource(source, rewriteEntities)
+        rewritten = preparedSourceResult._2
+        preparedSourceResult._1
       xmlReader.setFeature("http://xml.org/sax/features/namespaces", true)
       // Include xmlns:* in the attribute list so namespace declarations become attributes
       xmlReader.setFeature("http://xml.org/sax/features/namespace-prefixes", true)
@@ -64,10 +67,15 @@ private[xml] object XmlParserSax:
 
       Right(builder.document)
     catch
+      case e: org.xml.sax.SAXParseException =>
+        Left(rewritten.fold(e)(_.relocate(e)))
       case e: Throwable => Left(e)
 
   /** Buffer the source, reject a doctype internal subset, and keep a fresh stream for SAX. */
-  private def preparedSource(source: InputSource): InputSource =
+  private def preparedSource(
+    source: InputSource,
+    rewriteEntities: Boolean
+  ): (InputSource, Option[XmlUndeclaredEntities.Rewritten]) =
     val copy: InputSource = InputSource()
     copy.setPublicId(source.getPublicId)
     copy.setSystemId(source.getSystemId)
@@ -93,7 +101,14 @@ private[xml] object XmlParserSax:
         String(bytes, scanCharset(bytes, source.getEncoding))
     if hasInternalSubset(text) then
       throw XmlError("Doctype internal subset is not supported")
-    copy
+    if !rewriteEntities then (copy, None)
+    else
+      // The decoded text is what the subset check already scanned. Pass characters
+      // so SAX sees the rewritten references, not the original bytes.
+      val rewritten: XmlUndeclaredEntities.Rewritten = XmlUndeclaredEntities.rewrite(text)
+      copy.setByteStream(null)
+      copy.setCharacterStream(StringReader(rewritten.text))
+      (copy, Some(rewritten))
 
   private def readCharacters(reader: java.io.Reader): String =
     val out: java.io.StringWriter = java.io.StringWriter()
@@ -195,14 +210,8 @@ private final class XmlParserSax(
   override def endEntity(name: String): Unit = ()
 
   override def skippedEntity(name: String): Unit =
-    // Undeclared `&nbsp;` stays as the characters `&nbsp;`.
+    // A skipped entity stays as the characters `&name;`.
     builder.text(s"&$name;")
-
-  // Undeclared entities (`&nbsp;` in Markdown HTML-as-XML): skip the SAX fatal
-  // so skippedEntity can emit `&name;`.
-  override def fatalError(e: org.xml.sax.SAXParseException): Unit =
-    if Option(e.getMessage).exists(_.contains("was referenced, but not declared")) then ()
-    else throw e
 
   override def startCDATA(): Unit =
     inCData = true

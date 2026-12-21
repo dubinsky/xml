@@ -154,6 +154,39 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(xml.getChildren.flatMap(_.asText).mkString == "a&nbsp;b")
   }
 
+  test("parseXml keeps an undeclared entity reference in an attribute") {
+    val xml: Xml.Element = XmlParser.parseXml("""<p title="a&nbsp;b"/>""").toOption.get
+    assert(xml.get("title").contains("a&nbsp;b"))
+  }
+
+  test("parseXml leaves undeclared entity text in comments and CDATA") {
+    val xml: Xml.Element = XmlParser.parseXml("<p>a<!-- &nbsp; --><![CDATA[b&nbsp;c]]></p>").toOption.get
+    assert(xml.getChildren.flatMap(_.asComment) == Seq(" &nbsp; "))
+    assert(xml.getChildren.flatMap(_.asCData) == Seq("b&nbsp;c"))
+  }
+
+  test("parseXml still expands predefined entities and character references") {
+    val xml: Xml.Element = XmlParser.parseXml("<p>a&amp;b&lt;c&#160;d&amp;nbsp;e</p>").toOption.get
+    assert(xml.getText == "a&b<c\u00a0d&nbsp;e")
+  }
+
+  test("parseXml rejects an entity reference with no semicolon") {
+    val result: Either[XmlError, Xml.Element] = XmlParser.parseXml("<p>&nbsp</p>")
+    assert(result.isLeft)
+  }
+
+  test("parseXml reports a later syntax error at the original line and column") {
+    val source: String = "<p>a&nbsp;b</q>"
+    val result: Either[XmlError, Xml.Element] = XmlParser.parseXml(source)
+    assert(result.isLeft)
+    val error: XmlError = result.swap.toOption.get
+    val sax: SAXParseException = error.getCause.asInstanceOf[SAXParseException]
+    val column: Int = source.indexOf("</q>") + 3
+    assert(sax.getLineNumber == 1, sax.getLineNumber.toString)
+    assert(sax.getColumnNumber == column, s"${sax.getColumnNumber} != $column")
+    assert(error.getMessage.startsWith(s"1:$column:"), error.getMessage)
+  }
+
   test("parseXml does not resolve an external entity from a SYSTEM doctype") {
     val dir = Files.createTempDirectory("xxe")
     val secret = dir.resolve("secret.txt")

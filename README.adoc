@@ -26,7 +26,7 @@ A failure to set `load-external-dtd` is fatal on the JDK parser.
 JAXP limits are `jdk.xml.entityExpansionLimit` 2500, `jdk.xml.totalEntitySizeLimit` 100000, `jdk.xml.maxGeneralEntitySizeLimit` 100000, and `jdk.xml.entityReplacementLimit` 100000.
 A doctype with an internal subset, including empty `[]`, is rejected.
 PUBLIC and SYSTEM doctypes without a subset still parse; the external DTD is not loaded.
-Undeclared entity references such as `&nbsp;` stay in the tree as text.
+Undeclared entity references such as `&nbsp;` stay in the tree as text, including in attribute values.
 `parseXml` returns the document element; `parseXmlDocument` keeps the declaration, doctype, and comments/PIs before and
 after the root so a document can round-trip through the writer.
 SAX does not report the XML declaration, so `parseXmlDocument` stores the canonical `XmlDeclaration` (`<?xml version="1.0" encoding="UTF-8"?>`,
@@ -306,12 +306,14 @@ Walk, attribute, and class operations on the owned `Xml.Element` are members and
 ZIO Blocks XML, ZIO Blocks HTML, Scala XML, and ScalaTags need an extra dependency, not pulled in by default.
 `parseHtml` needs TagSoup (also not on the POM):
 
+These adapters are `compileOnly` and are not on the POM. The versions this library is built with are in `build.gradle`.
+
 ----
-implementation "dev.zio:zio-blocks-schema-xml_3:0.0.56"
-implementation "dev.zio:zio-blocks-html_3:0.0.56"
-implementation 'org.scala-lang.modules:scala-xml_3:2.5.0'
-implementation 'com.lihaoyi:scalatags_3:0.13.1'
-implementation 'org.ccil.cowan.tagsoup:tagsoup:1.2.1'
+implementation "dev.zio:zio-blocks-schema-xml_3"
+implementation "dev.zio:zio-blocks-html_3"
+implementation "org.scala-lang.modules:scala-xml_3"
+implementation "com.lihaoyi:scalatags_3"
+implementation "org.ccil.cowan.tagsoup:tagsoup"
 ----
 
 == Build
@@ -319,9 +321,12 @@ implementation 'org.ccil.cowan.tagsoup:tagsoup:1.2.1'
 Scala 3.10, JDK 25 (`-java-output-version:25`).
 
 ----
+./gradlew check
 ./gradlew build
 ./gradlew test
 ----
+
+`check` runs the tests and `checkReadmeVersion`.
 
 Publish to Maven Central (local, `USER_MANAGED`):
 
