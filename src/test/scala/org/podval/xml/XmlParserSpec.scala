@@ -403,6 +403,8 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(attrHead.isElement(XmlElement.P))
     val upperHead: Xml.Element = XmlParser.parseHtml("<HEAD><title>t</title></HEAD>").toOption.get
     assert(upperHead.isElement(XmlElement.Html))
+    val scriptHead: Xml.Element = XmlParser.parseHtml("""<script>var x = '<head>';</script>""").toOption.get
+    assert(scriptHead.isElement(XmlElement.Script))
   }
 
   test("parseHtml accepts surrounding whitespace and comments and rejects mixed text") {
@@ -417,6 +419,9 @@ final class XmlParserSpec extends AnyFunSuite:
     val trailing: Either[XmlError, Xml.Element] = XmlParser.parseHtml("<p>a</p>hello")
     assert(trailing.isLeft)
     assert(trailing.swap.toOption.get.getMessage == "HTML fragment is not a single element")
+    val withPi: Either[XmlError, Xml.Element] = XmlParser.parseHtml("<?pi d?><p>a</p>")
+    assert(withPi.isLeft)
+    assert(withPi.swap.toOption.get.getMessage == "HTML fragment is not a single element")
   }
 
   test("parseHtmlFragment keeps text, comments, PIs, and several roots") {
