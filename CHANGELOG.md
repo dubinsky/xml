@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- Pushing a `v*` tag no longer starts Maven Central publication.
+  `publish.yaml` (`workflow_dispatch` on `master`) is the publishing entry.
 - `XmlCodec.transform` maps a derived codec after decode and before encode, keeping the element name.
   `XmlCodec.transformDecode` passes the source element to the decode map.
 - `Name`, `Term`, and `Alias` derive their codecs from the public `Schema.transform`.
