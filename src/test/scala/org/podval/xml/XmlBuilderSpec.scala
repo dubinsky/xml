@@ -117,3 +117,40 @@ final class XmlBuilderSpec extends AnyFunSuite:
     assert(error.getMessage == "XmlBuilder.endElement with no open element")
   }
 
+  test("builder rejects illegal Char content, comments, PI targets, and duplicate attributes") {
+    def rejected(fragment: String)(construct: => Any): Unit =
+      val error: IllegalArgumentException = intercept[IllegalArgumentException](construct)
+      assert(error.getMessage.contains(fragment), error.getMessage)
+
+    rejected("Xml text is not XML Char content") {
+      parse: b =>
+        b.text("a\u0000b")
+    }
+    rejected("Xml CDATA is not XML Char content") {
+      parse: b =>
+        b.cdata("\u0001")
+    }
+    rejected("Xml comment contains --") {
+      parse: b =>
+        b.comment("a--b")
+    }
+    rejected("Xml processing instruction target is not a PITarget") {
+      parse: b =>
+        b.processingInstruction("xml", "d")
+    }
+    rejected("Xml element has duplicate attributes") {
+      val builder: XmlBuilder = XmlBuilder()
+      builder.startElement(XmlName("p"), Seq(XmlName("id") -> "a", XmlName("id") -> "b"))
+      builder.endElement()
+    }
+    val kept: Xml.Element = parse: b =>
+      b.text("a\tb\nc")
+      b.cdata("\uD800\uDC00")
+      b.comment("ok")
+      b.processingInstruction("xml-stylesheet", "href=\"a.css\"")
+    assert(kept.getChildren.flatMap(_.asText).mkString.contains("a\tb\nc"))
+    assert(kept.getChildren.flatMap(_.asCData) == Seq("\uD800\uDC00"))
+    assert(kept.getChildren.flatMap(_.asComment) == Seq("ok"))
+    assert(kept.getChildren.flatMap(_.asProcessingInstruction) == Seq(("xml-stylesheet", "href=\"a.css\"")))
+  }
+

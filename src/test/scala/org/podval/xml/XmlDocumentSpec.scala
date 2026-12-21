@@ -145,3 +145,36 @@ final class XmlDocumentSpec extends AnyFunSuite:
     assert(dumped.startsWith("""<?xml version="1.0" encoding="UTF-8"?>"""), dumped)
     assert(dumped.contains("<!-- c -->"), dumped)
   }
+
+  test("prolog and epilogue comments and PIs are rejected at construction") {
+    def rejected(fragment: String)(construct: => Any): Unit =
+      val error: IllegalArgumentException = intercept[IllegalArgumentException](construct)
+      assert(error.getMessage.contains(fragment), error.getMessage)
+
+    rejected("Xml comment ends with -")(XmlNode.Comment("foo-"))
+    rejected("Xml comment contains --")(XmlNode.Comment("a--b"))
+    rejected("Xml processing instruction target is not a PITarget")(
+      XmlNode.ProcessingInstruction("xml", "d")
+    )
+    rejected("Xml processing instruction data contains ?>")(
+      XmlNode.ProcessingInstruction("pi", "a?>b")
+    )
+    val valid: XmlDocument[Xml.Element] = XmlDocument.xml(
+      root = Xml.element(XmlElement.P),
+      prolog = Seq(XmlNode.Comment(" ok "), XmlNode.ProcessingInstruction("xml-stylesheet", "href=\"a.css\"")),
+      epilogue = Seq(XmlNode.Comment(" after "))
+    )
+    val dumped: String = render(valid)
+    assert(dumped.contains("<!-- ok -->"), dumped)
+    assert(dumped.contains("<?xml-stylesheet href=\"a.css\"?>"), dumped)
+    assert(dumped.contains("<!-- after -->"), dumped)
+  }
+
+  test("multiline prolog comments keep exact lines") {
+    val doc: XmlDocument[Xml.Element] = XmlDocument.xml(
+      root = Xml.element(XmlElement.P),
+      prolog = Seq(XmlNode.Comment("\n  file comment\n"))
+    )
+    val dumped: String = render(doc)
+    assert(dumped.contains("<!--\n  file comment\n-->"), dumped)
+  }

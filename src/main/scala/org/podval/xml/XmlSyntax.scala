@@ -16,6 +16,22 @@ private[xml] object XmlSyntax:
   def isEncName(value: String): Boolean =
     startsWith(value, isEncNameStart) && restAre(value, isEncNameChar)
 
+  /** XML 1.0 Fifth Edition production [2] `Char`. */
+  def isChar(codePoint: Int): Boolean =
+    codePoint == 0x9 ||
+      codePoint == 0xA ||
+      codePoint == 0xD ||
+      in(codePoint, 0x20, 0xD7FF) ||
+      in(codePoint, 0xE000, 0xFFFD) ||
+      in(codePoint, 0x10000, 0x10FFFF)
+
+  def isXmlChars(string: String): Boolean =
+    forallCodePoints(string)(isChar)
+
+  /** PITarget is an NCName that is not `xml` in any case. `xml-stylesheet` is allowed. */
+  def isPiTarget(string: String): Boolean =
+    isNcName(string) && !string.equalsIgnoreCase("xml")
+
   def hasBothQuotes(value: String): Boolean =
     value.contains('"') && value.contains('\'')
 

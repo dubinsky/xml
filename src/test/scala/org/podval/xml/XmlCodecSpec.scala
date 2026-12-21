@@ -51,6 +51,14 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(encodedFalse.get("on").contains("false"))
   }
 
+  test("codec encode rejects U+0000 in an attribute") {
+    val codec: XmlCodec[Box] = XmlCodec.derived(using Box.schema)
+    val error: IllegalArgumentException = intercept[IllegalArgumentException] {
+      codec.encode(Box("a\u0000b"))
+    }
+    assert(error.getMessage.contains("Xml attribute value is not XML Char content"), error.getMessage)
+  }
+
   test("invalid int attribute wraps NumberFormatException") {
     val codec: XmlCodec[Count] = XmlCodec.derived(using Count.schema)
     val err: XmlError = codec.decode(parse("""<Count n="x"/>""")).swap.toOption.get

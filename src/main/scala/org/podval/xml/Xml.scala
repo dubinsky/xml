@@ -67,6 +67,15 @@ object XmlNode:
     attributes: Seq[(XmlName, String)],
     children: Seq[XmlNode]
   ) extends XmlNode, XmlElementApi derives CanEqual:
+    attributes.foldLeft(Seq.empty[XmlName]): (seen, pair) =>
+      val (attrName: XmlName, value: String) = pair
+      require(XmlSyntax.isXmlChars(value), s"Xml attribute value is not XML Char content: $value")
+      require(
+        !seen.exists(prev => prev.sameAs(attrName) || prev.qName == attrName.qName),
+        s"Xml element has duplicate attributes: ${attrName.qName}"
+      )
+      seen :+ attrName
+
     def getName: XmlName = name
 
     def getChildren: Seq[XmlNode] = children
@@ -86,21 +95,26 @@ object XmlNode:
       */
     def isNamed(name: String): Boolean = this.name.matches(name)
 
-  final case class Text(value: String) extends XmlNode derives CanEqual
+  final case class Text(value: String) extends XmlNode derives CanEqual:
+    require(XmlSyntax.isXmlChars(value), s"Xml text is not XML Char content: $value")
 
-  final case class CData(value: String) extends XmlNode derives CanEqual
+  final case class CData(value: String) extends XmlNode derives CanEqual:
+    require(XmlSyntax.isXmlChars(value), s"Xml CDATA is not XML Char content: $value")
 
   final case class Comment(value: String) extends XmlMisc derives CanEqual:
-    def markup: String =
-      if value.contains("--") || value.endsWith("-") then
-        throw XmlError(s"Invalid XML comment: $value")
-      else s"<!--$value-->"
+    require(XmlSyntax.isXmlChars(value), s"Xml comment is not XML Char content: $value")
+    require(!value.contains("--"), s"Xml comment contains --: $value")
+    require(!value.endsWith("-"), s"Xml comment ends with -: $value")
+
+    def markup: String = s"<!--$value-->"
 
   final case class ProcessingInstruction(target: String, data: String) extends XmlMisc derives CanEqual:
+    require(XmlSyntax.isPiTarget(target), s"Xml processing instruction target is not a PITarget: $target")
+    require(XmlSyntax.isXmlChars(data), s"Xml processing instruction data is not XML Char content: $data")
+    require(!data.contains("?>"), s"Xml processing instruction data contains ?>: $data")
+
     def markup: String =
-      if data.contains("?>") then
-        throw XmlError(s"Invalid processing instruction data: $data")
-      else if data.isEmpty then s"<?$target?>"
+      if data.isEmpty then s"<?$target?>"
       else s"<?$target $data?>"
 
   /** `flatMap` that builds a `Seq`, so a text node followed by an element does not depend on `Chunk`'s `ClassTag`.

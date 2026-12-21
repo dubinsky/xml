@@ -87,3 +87,107 @@ final class XmlNodeMembersSpec extends AnyFunSuite:
     assert(via(element) == (2, "text", "a"))
     assert(element.getName.is(XmlElement.P))
   }
+
+  test("XmlSyntax Char production accepts tab LF CR and supplementary code points") {
+    assert(XmlSyntax.isChar(0x9))
+    assert(XmlSyntax.isChar(0xA))
+    assert(XmlSyntax.isChar(0xD))
+    assert(XmlSyntax.isChar(0x20))
+    assert(XmlSyntax.isChar(0xD7FF))
+    assert(XmlSyntax.isChar(0xE000))
+    assert(XmlSyntax.isChar(0xFFFD))
+    assert(XmlSyntax.isChar(0x10000))
+    assert(XmlSyntax.isChar(0x10FFFF))
+    assert(!XmlSyntax.isChar(0x0))
+    assert(!XmlSyntax.isChar(0x1))
+    assert(!XmlSyntax.isChar(0x8))
+    assert(!XmlSyntax.isChar(0xB))
+    assert(!XmlSyntax.isChar(0xC))
+    assert(!XmlSyntax.isChar(0xE))
+    assert(!XmlSyntax.isChar(0x1F))
+    assert(!XmlSyntax.isChar(0xD800))
+    assert(!XmlSyntax.isChar(0xDFFF))
+    assert(!XmlSyntax.isChar(0xFFFE))
+    assert(!XmlSyntax.isChar(0xFFFF))
+    assert(XmlSyntax.isXmlChars(""))
+    assert(XmlSyntax.isXmlChars("a\tb\nc\rd"))
+    assert(XmlSyntax.isXmlChars("\uD800\uDC00"))
+    assert(!XmlSyntax.isXmlChars("\u0000"))
+    assert(!XmlSyntax.isXmlChars("\u0001"))
+    assert(!XmlSyntax.isXmlChars("\uFFFE"))
+    assert(!XmlSyntax.isXmlChars("\uFFFF"))
+    assert(!XmlSyntax.isXmlChars("\uD800"))
+    assert(!XmlSyntax.isXmlChars("\uDC00"))
+    assert(!XmlSyntax.isXmlChars("a\uD800b"))
+  }
+
+  test("XmlSyntax PITarget accepts xml-stylesheet and rejects xml in any case") {
+    assert(XmlSyntax.isPiTarget("pi"))
+    assert(XmlSyntax.isPiTarget("xml-stylesheet"))
+    assert(!XmlSyntax.isPiTarget(""))
+    assert(!XmlSyntax.isPiTarget("a b"))
+    assert(!XmlSyntax.isPiTarget("a:b"))
+    assert(!XmlSyntax.isPiTarget("xml"))
+    assert(!XmlSyntax.isPiTarget("XML"))
+    assert(!XmlSyntax.isPiTarget("XmL"))
+  }
+
+  test("owned nodes accept legal Char content including tab LF CR and supplementary characters") {
+    assert(Xml.text("a\tb\nc\rd").asText.contains("a\tb\nc\rd"))
+    assert(Xml.cdata("\uD800\uDC00").asCData.contains("\uD800\uDC00"))
+    assert(Xml.comment("a-b").get.asComment.contains("a-b"))
+    assert(Xml.processingInstruction("xml-stylesheet", "href=\"a.css\"").get.asProcessingInstruction.contains(
+      ("xml-stylesheet", "href=\"a.css\"")
+    ))
+    val element: Xml.Element = Xml.element(
+      XmlName("e"),
+      Seq(XmlName("id") -> "a", XmlAttribute.XmlId.name -> "b"),
+      Seq.empty
+    )
+    assert(element.get("id").contains("a"))
+    assert(element.get(XmlAttribute.XmlId).contains("b"))
+  }
+
+  test("owned nodes reject illegal Char content, comments, PI targets, and duplicate attributes") {
+    def rejected(fragment: String)(construct: => Any): Unit =
+      val error: IllegalArgumentException = intercept[IllegalArgumentException](construct)
+      assert(error.getMessage.contains(fragment), error.getMessage)
+
+    rejected("Xml text is not XML Char content")(Xml.text("a\u0000b"))
+    rejected("Xml text is not XML Char content")(XmlNode.Text("\u0001"))
+    rejected("Xml text is not XML Char content")(Xml.text("\uD800"))
+    rejected("Xml CDATA is not XML Char content")(Xml.cdata("\uFFFF"))
+    rejected("Xml comment is not XML Char content")(Xml.comment("\u0000"))
+    rejected("Xml comment contains --")(Xml.comment("a--b"))
+    rejected("Xml comment ends with -")(Xml.comment("a-"))
+    rejected("Xml processing instruction target is not a PITarget")(Xml.processingInstruction("", "d"))
+    rejected("Xml processing instruction target is not a PITarget")(Xml.processingInstruction("a b", "d"))
+    rejected("Xml processing instruction target is not a PITarget")(Xml.processingInstruction("a:b", "d"))
+    rejected("Xml processing instruction target is not a PITarget")(Xml.processingInstruction("xml", "d"))
+    rejected("Xml processing instruction target is not a PITarget")(Xml.processingInstruction("XML", "d"))
+    rejected("Xml processing instruction target is not a PITarget")(Xml.processingInstruction("XmL", "d"))
+    rejected("Xml processing instruction data contains ?>")(Xml.processingInstruction("pi", "a?>b"))
+    rejected("Xml processing instruction data is not XML Char content")(
+      Xml.processingInstruction("pi", "\u0000")
+    )
+    rejected("Xml element has duplicate attributes")(
+      Xml.element(XmlName("e"), Seq(XmlName("id") -> "a", XmlName("id") -> "b"), Seq.empty)
+    )
+    val nsP: XmlName = XmlName("a", Some(XmlNamespace("http://example.com", Some("p"))))
+    val nsQ: XmlName = XmlName("a", Some(XmlNamespace("http://example.com", Some("q"))))
+    rejected("Xml element has duplicate attributes")(
+      Xml.element(XmlName("e"), Seq(nsP -> "1", nsQ -> "2"), Seq.empty)
+    )
+    rejected("Xml attribute value is not XML Char content")(
+      Xml.element(XmlName("e"), Seq(XmlName("id") -> "a\u0000b"), Seq.empty)
+    )
+    val element: Xml.Element = Xml.element(XmlElement.P).set("id", "a")
+    rejected("Xml attribute value is not XML Char content")(element.set("id", "\u0000"))
+    val copied: IllegalArgumentException = intercept[IllegalArgumentException] {
+      element.copy(attributes = Seq(XmlName("id") -> "a", XmlName("id") -> "b"))
+    }
+    assert(copied.getMessage.contains("Xml element has duplicate attributes"), copied.getMessage)
+    val replaced: Xml.Element = element.set("id", "b")
+    assert(replaced.getAttributes.map(_._1.qName) == Seq("id"))
+    assert(replaced.get("id").contains("b"))
+  }
