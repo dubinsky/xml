@@ -43,6 +43,9 @@ A declaration is written only when that prefix is not already bound to the same 
 A name with no URI does not gain a synthesized `xmlns=""`.
 An empty element is `<e></e>` unless its local name is in `selfClose`, or `selfCloseEmpty` is set.
 `HtmlXmlWriterConfig` leaves `selfCloseEmpty` off, so an empty `script` stays `<script></script>` and `br` stays `<br/>`.
+`HtmlXmlWriterConfig` writes `<script>` and `<style>` as HTML raw text.
+`protectHtmlRawText` only breaks `</`.
+Untrusted text does not belong in raw-text elements, or it must be encoded for the target language first (for example `\u003c` in JavaScript strings).
 `HtmlXmlWriterConfig.render` writes `Xml.Element` and needs no given.
 
 == Generation
