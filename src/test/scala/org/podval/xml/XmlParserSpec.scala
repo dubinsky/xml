@@ -507,4 +507,8 @@ final class XmlParserSpec extends AnyFunSuite:
     val ibm1026: Array[Byte] =
       """<?xml version="1.0" encoding="IBM1026"?><r>!</r>""".getBytes(Charset.forName("IBM1026"))
     assert(parseBytes(ibm1026).toOption.get.getText == "!")
+
+    val badEncName: Array[Byte] =
+      """<?xml version="1.0" encoding="UTF 8"?><r/>""".getBytes(Charset.forName("IBM1026"))
+    assert(parseBytes(badEncName, "IBM1026").isLeft)
   }
