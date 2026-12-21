@@ -425,6 +425,35 @@ final class XmlWriterSpec extends AnyFunSuite:
     assert(attributeError.getMessage.contains("Unbound prefix"), attributeError.getMessage)
   }
 
+  test("a constructed element with conflicting xmlns:xlink emits only one xmlns:xlink") {
+    val other: String = "http://example.com/other"
+    val xml: Xml.Element = Xml.element(
+      XmlName("p"),
+      Seq(
+        XmlName.xmlnsAttribute(Some("xlink"), other),
+        XmlName("href", Some(XmlNamespace.xlink)) -> "a"
+      ),
+      Seq.empty
+    )
+    val dumped: String = render(xml)
+    assert(dumped.contains(s"""xmlns:xlink="$other""""), dumped)
+    assert(dumped.indexOf("xmlns:xlink=") == dumped.lastIndexOf("xmlns:xlink="), dumped)
+  }
+
+  test("a child element rebinding an ancestor prefix emits its own xmlns:p") {
+    val child: Xml.Element = Xml.element(
+      XmlName("child", Some(XmlNamespace("http://example.com/two", Some("p")))),
+      Seq.empty,
+      Seq.empty
+    )
+    val root: Xml.Element = Xml.element("root")
+      .set(XmlAttribute.Xmlns("p"), "http://example.com/one")
+      .setChildren(Seq(child))
+    val dumped: String = render(root)
+    assert(dumped.contains("""xmlns:p="http://example.com/one""""), dumped)
+    assert(dumped.contains("""xmlns:p="http://example.com/two""""), dumped)
+  }
+
   test("prefixed names under an in-scope xmlns still write") {
     val unboundName: XmlName = XmlName("bar", XmlNamespace.of(Some("foo"), None))
     val unboundAttr: (XmlName, String) = XmlName("href", XmlNamespace.of(Some("foo"), None)) -> "a.xml"

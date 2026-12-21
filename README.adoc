@@ -16,6 +16,8 @@ implementation 'org.podval:org.podval.xml:0.10.0'
 
 `XmlParser` loads from a string or classpath resource into `Xml`.
 `parseXml`, `parseXmlDocument`, `parseHtml`, `parse`, and `parseResource` return `Xml.Element` and need no given.
+`parseXml(String)` and `parseHtml(String)` take already-decoded characters.
+Byte streams, `parseResource`, and `systemId` loads detect encoding from the BOM or first octets, then the XML declaration, then `InputSource` encoding, then UTF-8.
 A foreign tree converts with `element.to[Xml.Element]` (`import Xml.given`), and `element.to[TO]` goes the other way.
 `parseHtml` uses TagSoup (HTML only: no namespaces, names are lower-cased; not for TEI).
 A fragment unwraps TagSoup's `html`/`body` and returns the single element root.
@@ -47,6 +49,7 @@ A SAX parse error keeps the parser message and the `SAXParseException` cause, an
 == Write
 
 A declaration is written only when that prefix is not already bound to the same URI.
+A prefix already declared on the current element is not declared again.
 A name with no URI does not gain a synthesized `xmlns=""`.
 An empty element is `<e></e>` unless its local name is in `selfClose`, or `selfCloseEmpty` is set.
 `HtmlXmlWriterConfig` leaves `selfCloseEmpty` off, so an empty `script` stays `<script></script>` and `br` stays `<br/>`.

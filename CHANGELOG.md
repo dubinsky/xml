@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- Byte and resource XML parsing detect encoding per XML 1.0 Appendix F: BOM or first octets, then the declaration
+  `encoding`, then `InputSource` encoding, then UTF-8. `parseXml(String)` and `parseHtml(String)` stay already-decoded
+  character streams. Unknown charset names, illegal EncNames, BOM mismatches, BOM-less UTF-16/UTF-32, and malformed
+  bytes are `Left(XmlError)` instead of replacement characters.
+- `xlink` and `xi` are fallback prefixes: a declared `xmlns` wins. `xml` and `xmlns` stay reserved. The writer does not
+  emit a second `xmlns:prefix` when that prefix is already declared on the current element, and a child still synthesizes
+  `xmlns:prefix` when it rebinds an ancestor prefix.
 - `ZioBlocksHtml` keeps attribute insertion order.
   A round trip through that adapter no longer sorts names.
 - `parseHtml` returns `html` for a document that has `head`, a nested `html`, or `html`/`body` attributes.
