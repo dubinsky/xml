@@ -51,7 +51,8 @@ object HtmlTagSoup:
       elements match
         case Seq() => Left(XmlError("HTML has no element"))
         case Seq(element) =>
-          if nodes.exists(_.isCharacters) then Left(XmlError("HTML fragment is not a single element"))
+          if nodes.exists(node => !node.isWhitespace && node.asComment.isEmpty && !node.asElement.contains(element))
+          then Left(XmlError("HTML fragment is not a single element"))
           else Right(element)
         case first +: second +: _ =>
           Left(XmlError(
@@ -108,8 +109,8 @@ object HtmlTagSoup:
     )
 
   /** ASCII case-insensitive start tag, scanned by consuming the suffix after `<`.
-    * Comments, PIs, declarations, end tags, and quoted attribute values are skipped
-    * so a `<head` inside those is not an explicit start tag.
+    * Comments, PIs, declarations, end tags, quoted attribute values, and raw-text
+    * element content are skipped so a `<head` inside those is not an explicit start tag.
     */
   private def hasAsciiStartTag(source: String, name: String): Boolean =
     @scala.annotation.tailrec
@@ -127,8 +128,32 @@ object HtmlTagSoup:
         else if afterLt.startsWith("!") || afterLt.startsWith("/") then
           loop(skipTag(afterLt.drop(1)))
         else if startsWithAsciiIgnoreCase(afterLt, name) && tagNameEnds(afterLt.drop(name.length)) then true
-        else loop(skipTag(afterLt))
+        else
+          val (tagName: String, _) = afterLt.span(isTagNameChar)
+          val afterTag: String = skipTag(afterLt)
+          if isRawTextElement(tagName) then loop(skipRawText(afterTag, tagName))
+          else loop(afterTag)
     loop(source)
+
+  private def isTagNameChar(c: Char): Boolean =
+    c.isLetterOrDigit || c == '-' || c == ':'
+
+  private def isRawTextElement(tagName: String): Boolean =
+    Seq("script", "style", "textarea", "title").exists(tagName.equalsIgnoreCase)
+
+  private def skipRawText(rest: String, tagName: String): String =
+    @scala.annotation.tailrec
+    def loop(remaining: String): String =
+      val start: Int = remaining.indexOf('<')
+      if start < 0 then ""
+      else
+        val afterLt: String = remaining.drop(start)
+        val endTag: String = s"</$tagName"
+        if afterLt.regionMatches(true, 0, endTag, 0, endTag.length) &&
+            tagNameEnds(afterLt.drop(endTag.length))
+        then skipTag(afterLt.drop(2 + tagName.length))
+        else loop(remaining.drop(start + 1))
+    loop(rest)
 
   private def startsWithAsciiIgnoreCase(text: String, name: String): Boolean =
     text.length >= name.length && text.regionMatches(true, 0, name, 0, name.length)
