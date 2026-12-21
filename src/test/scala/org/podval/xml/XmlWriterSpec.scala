@@ -566,3 +566,43 @@ final class XmlWriterSpec extends AnyFunSuite:
     )
     assert(!collapsed.contains("a  b"), collapsed)
   }
+
+  test("xml:space default matches only the exact value") {
+    val notDefault: String = render(
+      XmlParser.parseXml(
+        "<root xml:space=\"preserve\"><p xml:space=\"not-default\">a  b\nc</p></root>"
+      ).toOption.get
+    )
+    assert(notDefault.contains("a  b\nc"), notDefault)
+    val defaultish: String = render(
+      XmlParser.parseXml(
+        "<root xml:space=\"preserve\"><p xml:space=\"defaultish\">a  b\nc</p></root>"
+      ).toOption.get
+    )
+    assert(defaultish.contains("a  b\nc"), defaultish)
+    val exact: String = render(
+      XmlParser.parseXml(
+        "<root xml:space=\"preserve\"><p xml:space=\"default\">a  b\nc</p></root>"
+      ).toOption.get
+    )
+    assert(!exact.contains("a  b"), exact)
+    assert(!exact.contains("a  b\nc"), exact)
+  }
+
+  test("nested xml:space default wraps at the caller width") {
+    val island: Xml.Element = XmlParser.parseXml(
+      "<p xml:space=\"default\">one two three four five six seven eight nine ten eleven twelve</p>"
+    ).toOption.get
+    val nested: Xml.Element = Xml.element("root")
+      .set(XmlAttribute.XmlSpace, "preserve")
+      .setChildren(Seq(island))
+    val width: Int = 40
+    val islandNarrow: String = XmlWriterConfig.Plain.render(island, width).stripSuffix("\n")
+    val islandWide: String = XmlWriterConfig.Plain.render(island, XmlWriter.widthDefault).stripSuffix("\n")
+    assert(islandNarrow != islandWide, islandNarrow)
+    val nestedNarrow: String = XmlWriterConfig.Plain.render(nested, width)
+    assert(nestedNarrow.contains(islandNarrow), nestedNarrow)
+    assert(!nestedNarrow.contains(islandWide), nestedNarrow)
+    val nestedWide: String = XmlWriterConfig.Plain.render(nested, XmlWriter.widthDefault)
+    assert(nestedWide.contains(islandWide), nestedWide)
+  }
