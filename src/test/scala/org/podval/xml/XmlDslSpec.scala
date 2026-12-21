@@ -115,26 +115,32 @@ final class XmlDslSpec extends AnyFunSuite:
   }
 
   test("every catalog element is a DSL function and a dsl export of that local name") {
-    val catalog: Set[String] = XmlElement.getClass.getDeclaredClasses.flatMap { cls =>
+    // Nested element objects are declared on the class `XmlElement`, not on the companion module.
+    val catalog: Set[String] = classOf[XmlElement].getDeclaredClasses.flatMap { cls =>
       if !classOf[XmlElement].isAssignableFrom(cls) then None
       else
         val module = cls.getField("MODULE$").get(null).asInstanceOf[XmlElement]
         Some(module.localName)
     }.toSet
-    def tagMethods(target: AnyRef): Map[String, java.lang.reflect.Method] =
+    assert(catalog.nonEmpty)
+    def tagMethods(target: AnyRef, requireElementReturn: Boolean): Map[String, java.lang.reflect.Method] =
       target.getClass.getMethods.iterator
         .filter: method =>
           method.getParameterCount == 1 &&
             method.getParameterTypes.head.getName.contains("Seq") &&
-            classOf[Xml.Element].isAssignableFrom(method.getReturnType)
+            (!requireElementReturn || classOf[Xml.Element].isAssignableFrom(method.getReturnType))
         .map(method => method.getName -> method)
         .toMap
-    val functions: Map[String, java.lang.reflect.Method] = tagMethods(Xml)
-    val exports: Map[String, java.lang.reflect.Method] = tagMethods(dsl)
-    assert(functions.keySet == catalog, s"Xml extra ${functions.keySet.diff(catalog)} missing ${catalog.diff(functions.keySet)}")
+    // `Xml` erases the `XmlAst.Element` result to `Object`. `dsl` exports keep `Xml.Element`.
+    val functions: Map[String, java.lang.reflect.Method] =
+      tagMethods(Xml, requireElementReturn = false).filter((name, _) => catalog.contains(name))
+    val exports: Map[String, java.lang.reflect.Method] = tagMethods(dsl, requireElementReturn = true)
+    assert(functions.keySet == catalog, s"Xml missing ${catalog.diff(functions.keySet)}")
     assert(exports.keySet == catalog, s"dsl extra ${exports.keySet.diff(catalog)} missing ${catalog.diff(exports.keySet)}")
     catalog.foreach { localName =>
+      val fromXml: Xml.Element = functions(localName).invoke(Xml, Seq.empty).asInstanceOf[Xml.Element]
       val built: Xml.Element = exports(localName).invoke(dsl, Seq.empty).asInstanceOf[Xml.Element]
+      assert(fromXml.getName.localName == localName)
       assert(built.getName.localName == localName)
       assert(built.getChildren.isEmpty)
     }
