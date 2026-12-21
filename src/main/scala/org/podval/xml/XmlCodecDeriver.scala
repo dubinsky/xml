@@ -10,17 +10,18 @@ import zio.blocks.schema.derive.{BindingInstance, Deriver, InstanceOverride, Ins
 import zio.blocks.typeid.TypeId
 import scala.reflect.ClassTag
 
-object XmlCodecDeriver extends XmlCodecDeriver(Seq.empty, None):
+object XmlCodecDeriver extends XmlCodecDeriver(Seq.empty, None, registerName = true):
   def tagged[A, K](tagField: String, tag: XmlTag[K])(using typeId: TypeId[A]): XmlCodecDeriver =
     val target: String = typeId.fullName
     val xmlTag: XmlTag[Any] = tag.erased
-    new XmlCodecDeriver(Seq.empty, None):
+    new XmlCodecDeriver(Seq.empty, None, registerName = true):
       override protected def tagBinding(id: TypeId[?]): Option[(String, XmlTag[Any])] =
         Option.when(id.fullName == target)((tagField, xmlTag))
 
 class XmlCodecDeriver(
   val localCodecs: Seq[(TypeId[?], XmlCodec[?])] = Seq.empty,
-  val rootElementName: Option[(String, String)] = None
+  val rootElementName: Option[(String, String)] = None,
+  val registerName: Boolean = true
 ) extends Deriver[XmlCodec], XmlCodecRecord:
   protected def tagBinding(typeId: TypeId[?]): Option[(String, XmlTag[Any])] = None
 
@@ -242,10 +243,9 @@ class XmlCodecDeriver(
   override def instanceOverrides: IndexedSeq[InstanceOverride] =
     recursiveRecordCache.remove()
     // `Schema[Name]` is inlined unless this override is present before the snapshot.
-    val builtin: Seq[InstanceOverride] = Seq(
-      InstanceOverrideByType(TypeId.of[XmlNode.Element], Lazy(XmlCodec.elementCodec)),
-      InstanceOverrideByType(TypeId.of[Name], Lazy(Name.codec))
-    )
+    val builtin: Seq[InstanceOverride] =
+      Seq(InstanceOverrideByType(TypeId.of[XmlNode.Element], Lazy(XmlCodec.elementCodec))) ++
+        Option.when(registerName)(InstanceOverrideByType(TypeId.of[Name], Lazy(Name.codec)))
     val passed: Seq[InstanceOverride] = localCodecs.map: (id, codec) =>
       InstanceOverrideByType(id.asInstanceOf[TypeId[Any]], Lazy(codec.asInstanceOf[XmlCodec[Any]]))
     Chunk.from(builtin ++ passed)

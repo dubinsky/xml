@@ -1,7 +1,8 @@
 package org.podval.metadata
 
-import org.podval.xml.{Xml, XmlCodec, XmlError}
+import org.podval.xml.{XmlCodec, XmlError}
 import zio.blocks.schema.Schema
+import zio.blocks.typeid.TypeId
 
 final case class Term(
   id: String,
@@ -33,28 +34,25 @@ object Term:
 
   private object Data:
     given schema: Schema[Data] = Schema.derived
-    val codec: XmlCodec[Data] = XmlCodec.derived
 
-  val codec: XmlCodec[Term] = new XmlCodec[Term]:
-    override def elementName: String = "term"
-    override def isRecordLike: Boolean = true
+  private def fromData(data: Data): Term =
+    val id: String = data.id.trim
+    if id.isEmpty then throw XmlError("Blank 'id'")
+    if data.names.isEmpty then throw XmlError("No names")
+    checkGrammatical(id, data.names)
+    val term: Term = Term(id, Names(data.names), data.selector.getOrElse(false))
+    term.requireSelectorEnglish()
+    term
 
-    override def unsafeDecode(element: Xml.Element): Term =
-      val data: Data = Data.codec.unsafeDecode(element)
-      val id: String = data.id.trim
-      if id.isEmpty then throw XmlError("Blank 'id'")
-      if data.names.isEmpty then throw XmlError("No names")
-      checkGrammatical(id, data.names)
-      val term: Term = Term(id, Names(data.names), data.selector.getOrElse(false))
-      term.requireSelectorEnglish()
-      term
+  private def toData(value: Term): Data = Data(
+    id = value.id,
+    selector = if value.selector then Some(true) else None,
+    names = value.names.names
+  )
 
-    override def encodeNamed(elName: String, value: Term): Xml.Element =
-      Data.codec.encodeNamed(elName, Data(
-        id = value.id,
-        selector = if value.selector then Some(true) else None,
-        names = value.names.names
-      ))
+  given schema: Schema[Term] = Data.schema.transform(fromData, toData)(using TypeId.of[Term])
+
+  val codec: XmlCodec[Term] = XmlCodec.derived
 
   private def checkGrammatical(id: String, names: Seq[Name]): Unit =
     val _: Set[Language.Spec] = names.foldLeft(Set.empty[Language.Spec]): (seen, name) =>

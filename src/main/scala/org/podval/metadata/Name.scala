@@ -1,6 +1,6 @@
 package org.podval.metadata
 
-import org.podval.xml.{Xml, XmlCodec, XmlError}
+import org.podval.xml.{XmlCodec, XmlError}
 import zio.blocks.schema.{Modifier, Schema}
 import zio.blocks.typeid.TypeId
 
@@ -40,7 +40,6 @@ object Name:
 
   private object Data:
     given schema: Schema[Data] = Schema.derived
-    val codec: XmlCodec[Data] = XmlCodec.derived
 
   private def fromData(data: Data): Name =
     val fromN: Option[String] = data.n.map(_.trim)
@@ -83,12 +82,4 @@ object Name:
 
   given schema: Schema[Name] = Data.schema.transform(fromData, toData)(using TypeId.of[Name])
 
-  val codec: XmlCodec[Name] = new XmlCodec[Name]:
-    override def elementName: String = "name"
-    override def isRecordLike: Boolean = true
-
-    override def unsafeDecode(element: Xml.Element): Name =
-      fromData(Data.codec.unsafeDecode(element))
-
-    override def encodeNamed(elName: String, value: Name): Xml.Element =
-      Data.codec.encodeNamed(elName, toData(value))
+  val codec: XmlCodec[Name] = XmlCodec.derived

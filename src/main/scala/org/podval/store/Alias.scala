@@ -1,8 +1,9 @@
 package org.podval.store
 
 import org.podval.metadata.{Name, Names}
-import org.podval.xml.{Xml, XmlCodec}
+import org.podval.xml.XmlCodec
 import zio.blocks.schema.Schema
+import zio.blocks.typeid.TypeId
 
 final case class Alias(override val names: Names, to: Seq[String]) extends Store derives CanEqual:
   require(to.nonEmpty, "Alias target must not be empty (\"/\" is not legal)")
@@ -20,20 +21,18 @@ object Alias:
 
   private object Data:
     given schema: Schema[Data] = Schema.derived
-    val codec: XmlCodec[Data] = XmlCodec.derived
 
-  val codec: XmlCodec[Alias] = new XmlCodec[Alias]:
-    override def elementName: String = "alias"
-    override def isRecordLike: Boolean = true
+  private def fromData(data: Data): Alias =
+    Alias(Names.fromDefaultName(data.n, data.names), data.to)
 
-    override def unsafeDecode(element: Xml.Element): Alias =
-      val data: Data = Data.codec.unsafeDecode(element)
-      Alias(Names.fromDefaultName(data.n, data.names), data.to)
+  private def toData(value: Alias): Data =
+    val default: Option[String] = value.names.getDefaultName
+    Data(
+      n = default,
+      names = if default.isDefined then Seq.empty else value.names.names,
+      to = "/" + value.to.map(Path.encodeSegment).mkString("/")
+    )
 
-    override def encodeNamed(elName: String, value: Alias): Xml.Element =
-      val default: Option[String] = value.names.getDefaultName
-      Data.codec.encodeNamed(elName, Data(
-        n = default,
-        names = if default.isDefined then Seq.empty else value.names.names,
-        to = "/" + value.to.map(Path.encodeSegment).mkString("/")
-      ))
+  given schema: Schema[Alias] = Data.schema.transform(fromData, toData)(using TypeId.of[Alias])
+
+  val codec: XmlCodec[Alias] = XmlCodec.derived
