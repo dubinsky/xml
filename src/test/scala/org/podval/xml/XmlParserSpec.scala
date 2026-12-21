@@ -2,10 +2,12 @@ package org.podval.xml
 
 import ZioBlocksHtml.given
 import ScalaXml.given
+import org.ccil.cowan.tagsoup.Parser as TagSoupParser
 import org.scalatest.funsuite.AnyFunSuite
-import org.xml.sax.SAXParseException
+import org.xml.sax.{SAXNotRecognizedException, SAXParseException}
 import java.nio.charset.{Charset, StandardCharsets}
 import java.nio.file.Files
+import javax.xml.XMLConstants
 
 final class XmlParserSpec extends AnyFunSuite:
   private def children(element: Xml.Element): Seq[Xml.Element] =
@@ -361,6 +363,99 @@ final class XmlParserSpec extends AnyFunSuite:
     val document: Xml.Element = XmlParser.parseHtml("<!DOCTYPE html><div>a</div>").toOption.get
     assert(document.isElement(XmlElement.Div))
     assert(document.getText == "a")
+  }
+
+  test("parseHtml rejects empty, whitespace, text, comment, and PI input") {
+    Seq("", "   ", "\n\t", "hello", "<!--c-->", "<?pi d?>").foreach: content =>
+      val result: Either[XmlError, Xml.Element] = XmlParser.parseHtml(content)
+      assert(result.isLeft, content)
+      assert(result.swap.toOption.get.getMessage == "HTML has no element", content)
+      assert(!result.swap.toOption.get.getMessage.contains("XmlBuilder"), content)
+  }
+
+  test("parseHtml unwraps a synthesized head and keeps an explicit head document") {
+    val style: Xml.Element = XmlParser.parseHtml("<style>x</style>").toOption.get
+    assert(style.isElement(XmlElement.Style))
+    assert(style.getText == "x")
+    val title: Xml.Element = XmlParser.parseHtml("<title>t</title>").toOption.get
+    assert(title.isElement(XmlElement.Title))
+    val meta: Xml.Element = XmlParser.parseHtml("""<meta charset="utf-8">""").toOption.get
+    assert(meta.isElement(XmlElement.Meta))
+    val link: Xml.Element = XmlParser.parseHtml("""<link rel="stylesheet" href="a.css">""").toOption.get
+    assert(link.isElement(XmlElement.Link))
+    val base: Xml.Element = XmlParser.parseHtml("""<base href="/">""").toOption.get
+    assert(base.isElement(XmlElement.Base))
+
+    val explicitHead: Xml.Element = XmlParser.parseHtml("<head><title>t</title></head>").toOption.get
+    assert(explicitHead.isElement(XmlElement.Html))
+    val explicitBody: Xml.Element = XmlParser.parseHtml("<body><p>a</p></body>").toOption.get
+    assert(explicitBody.isElement(XmlElement.P))
+    val emptyHtml: Xml.Element = XmlParser.parseHtml("<html></html>").toOption.get
+    assert(emptyHtml.isElement(XmlElement.Html))
+    assert(emptyHtml.getChildren.isEmpty)
+    val authored: Xml.Element =
+      XmlParser.parseHtml("<html><head></head><body><p>a</p></body></html>").toOption.get
+    assert(authored.isElement(XmlElement.Html))
+  }
+
+  test("parseHtml accepts surrounding whitespace and comments and rejects mixed text") {
+    val spaced: Xml.Element = XmlParser.parseHtml("  <p>a</p>  ").toOption.get
+    assert(spaced.isElement(XmlElement.P))
+    val commented: Xml.Element = XmlParser.parseHtml("<!--c--><p>a</p>").toOption.get
+    assert(commented.isElement(XmlElement.P))
+
+    val mixed: Either[XmlError, Xml.Element] = XmlParser.parseHtml("hello<p>a</p>")
+    assert(mixed.isLeft)
+    assert(mixed.swap.toOption.get.getMessage == "HTML fragment is not a single element")
+    val trailing: Either[XmlError, Xml.Element] = XmlParser.parseHtml("<p>a</p>hello")
+    assert(trailing.isLeft)
+    assert(trailing.swap.toOption.get.getMessage == "HTML fragment is not a single element")
+  }
+
+  test("parseHtmlFragment keeps text, comments, PIs, and several roots") {
+    assert(XmlParser.parseHtmlFragment("").toOption.get.isEmpty)
+    assert(XmlParser.parseHtmlFragment("  \n").toOption.get.isEmpty)
+
+    val text: Xml.Nodes = XmlParser.parseHtmlFragment("hello").toOption.get
+    assert(text.flatMap(_.asText) == Seq("hello"))
+
+    val comment: Xml.Nodes = XmlParser.parseHtmlFragment("<!--c-->").toOption.get
+    assert(comment.flatMap(_.asComment) == Seq("c"))
+
+    val pi: Xml.Nodes = XmlParser.parseHtmlFragment("<?pi d?>").toOption.get
+    assert(pi.flatMap(_.asProcessingInstruction) == Seq(("pi", "d")))
+
+    val two: Xml.Nodes = XmlParser.parseHtmlFragment("<p>a</p><p>b</p>").toOption.get
+    assert(two.flatMap(_.asElement).map(_.getName.localName) == Seq("p", "p"))
+    assert(two.flatMap(_.asElement).map(_.getText) == Seq("a", "b"))
+
+    val mixed: Xml.Nodes = XmlParser.parseHtmlFragment("a <b>c</b> d").toOption.get
+    assert(mixed.flatMap(_.asText) == Seq("a ", " d"))
+    assert(mixed.flatMap(_.asElement).map(_.getName.localName) == Seq("b"))
+
+    val styleAndP: Xml.Nodes = XmlParser.parseHtmlFragment("<style>x</style><p>a</p>").toOption.get
+    assert(styleAndP.flatMap(_.asElement).map(_.getName.localName) == Seq("style", "p"))
+
+    val document: Xml.Nodes =
+      XmlParser.parseHtmlFragment("<html><head><title>t</title></head><body><p>a</p></body></html>").toOption.get
+    assert(document.flatMap(_.asElement).map(_.getName.localName) == Seq("html"))
+
+    val template: Xml.Nodes = XmlParser.parseHtmlFragment("<template>x</template>").toOption.get
+    assert(template.flatMap(_.asElement).map(_.getName.localName) == Seq("template"))
+    assert(template.flatMap(_.asElement).map(_.getText) == Seq("x"))
+  }
+
+  test("TagSoup rejects FEATURE_SECURE_PROCESSING and HtmlTagSoup leaves entity features off") {
+    val parser: TagSoupParser = TagSoupParser()
+    val thrown: SAXNotRecognizedException = intercept[SAXNotRecognizedException]:
+      parser.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+    assert(thrown.getMessage.contains("secure-processing") || thrown.getMessage.contains("Unknown feature"))
+
+    val reader = HtmlTagSoup.reader
+    assert(!reader.getFeature(TagSoupParser.externalGeneralEntitiesFeature))
+    assert(!reader.getFeature(TagSoupParser.externalParameterEntitiesFeature))
+    assert(!reader.getFeature(TagSoupParser.validationFeature))
+    assert(XmlParser.parseHtml("<p>a</p>").toOption.get.isElement(XmlElement.P))
   }
 
   test("SAX parse rejects an internal subset from a systemId-only InputSource") {

@@ -14,6 +14,11 @@ object HtmlTagSoup:
     tagSoup.setFeature(TagSoupParser.rootBogonsFeature, true)
     // Do not invent HTML default attributes (e.g. <br clear="none">).
     tagSoup.setFeature(TagSoupParser.defaultAttributesFeature, false)
+    tagSoup.setFeature(TagSoupParser.externalGeneralEntitiesFeature, false)
+    tagSoup.setFeature(TagSoupParser.externalParameterEntitiesFeature, false)
+    tagSoup.setFeature(TagSoupParser.validationFeature, false)
+    // TagSoup 1.2.1 throws SAXNotRecognizedException for FEATURE_SECURE_PROCESSING.
+    // Leave it unset; do not catch-and-ignore.
 
     val filter: XMLFilter = TagSoupFilter()
     filter.setParent(tagSoup)
@@ -26,39 +31,99 @@ object HtmlTagSoup:
     case other => other.getClass.getName == "org.ccil.cowan.tagsoup.Parser"
 
   /** TagSoup always wraps the parse in `html`.
-    * A document with `head`, a nested `html`, or `html`/`body` attributes stays `html`.
-    * Otherwise the invented `html`/`body` wrappers unwrap.
-    * One remaining element is the fragment root.
-    * Two fragment roots stay an error.
+    * A real document stays `html`: `html` attributes, a nested `html`, `body`
+    * attributes, an explicit `<head` start tag, authored `html` with both
+    * `head` and `body`, or empty `<html></html>`.
+    * A synthesized `head` (`<style>`, `<title>`, `<meta>`, `<link>`, `<base>`)
+    * is not a document.
+    * Otherwise the invented `html` and attribute-less `head`/`body` unwrap.
     * A head-less, attribute-less `<html><body>…` unwraps like a fragment:
     * TagSoup emits the same tree for both.
     */
-  private[xml] def documentRoot(root: Xml.Element): Either[XmlError, Xml.Element] =
-    if isHtmlDocument(root) then Right(root)
+  private[xml] def htmlRoot(
+    document: XmlDocument[Xml.Element],
+    source: String
+  ): Either[XmlError, Xml.Element] =
+    if isHtmlDocument(document.root, source) then Right(document.root)
     else
-      fragmentElements(root) match
-        case Seq(element) => Right(element)
-        case Seq() => Left(XmlError("XmlBuilder has no document element"))
+      val nodes: Xml.Nodes = unwrappedNodes(document)
+      val elements: Seq[Xml.Element] = nodes.flatMap(_.asElement)
+      elements match
+        case Seq() => Left(XmlError("HTML has no element"))
+        case Seq(element) =>
+          if nodes.exists(_.isCharacters) then Left(XmlError("HTML fragment is not a single element"))
+          else Right(element)
         case first +: second +: _ =>
           Left(XmlError(
             s"Multiple top-level elements: ${first.getName.localName}, ${second.getName.localName}"
           ))
 
-  private def isHtmlDocument(root: Xml.Element): Boolean =
+  /** Fragment nodes after unwrapping invented `html` and attribute-less `head`/`body`.
+    * A real document stays `Seq(html)`. Whitespace-only input is empty.
+    */
+  private[xml] def fragmentNodes(
+    document: XmlDocument[Xml.Element],
+    source: String
+  ): Xml.Nodes =
+    if isHtmlDocument(document.root, source) then Seq(document.root)
+    else
+      val nodes: Xml.Nodes = document.prolog ++ unwrappedRoot(document.root) ++ document.epilogue
+      if nodes.forall(_.isWhitespace) then Seq.empty else nodes
+
+  private def unwrappedNodes(document: XmlDocument[Xml.Element]): Xml.Nodes =
+    document.prolog ++ unwrappedRoot(document.root) ++ document.epilogue
+
+  private def isHtmlDocument(root: Xml.Element, source: String): Boolean =
     root.isElement(XmlElement.Html) && (
       root.getAttributes.nonEmpty ||
-        root.childElements.exists(_.isElement(XmlElement.Head)) ||
         root.childElements.exists(_.isElement(XmlElement.Html)) ||
-        root.childElements.exists(child => child.isElement(XmlElement.Body) && child.getAttributes.nonEmpty)
+        root.childElements.exists(child => child.isElement(XmlElement.Body) && child.getAttributes.nonEmpty) ||
+        // TagSoup invents both `head` and `body` for `<style>…</style><p>…`.
+        // That pair is a document only when the source named `html`.
+        (hasHeadAndBody(root) && hasAsciiStartTag(source, "html")) ||
+        hasAsciiStartTag(source, "head") ||
+        (isEmptyHtml(root) && hasAsciiStartTag(source, "html"))
     )
 
-  // TagSoup puts phrasing under body, and root bogons such as script/frameset beside it.
-  private def fragmentElements(root: Xml.Element): Seq[Xml.Element] =
+  private def hasHeadAndBody(root: Xml.Element): Boolean =
+    root.childElements.exists(_.isElement(XmlElement.Head)) &&
+      root.childElements.exists(_.isElement(XmlElement.Body))
+
+  private def isEmptyHtml(root: Xml.Element): Boolean =
+    root.getAttributes.isEmpty && root.getChildren.isEmpty
+
+  // TagSoup puts phrasing under body, head-only content under head, and root
+  // bogons such as script/frameset beside them.
+  private def unwrappedRoot(root: Xml.Element): Xml.Nodes =
     if !root.isElement(XmlElement.Html) then Seq(root)
-    else
-      root.childElements.flatMap: child =>
-        if child.isElement(XmlElement.Body) && child.getAttributes.isEmpty then child.childElements
-        else Seq(child)
+    else root.getChildren.flatMap(unwrapHtmlChild)
+
+  private def unwrapHtmlChild(node: XmlNode): Xml.Nodes = node.asElement match
+    case Some(element) if isInventedWrapper(element) => element.getChildren
+    case _ => Seq(node)
+
+  private def isInventedWrapper(element: Xml.Element): Boolean =
+    element.getAttributes.isEmpty && (
+      element.isElement(XmlElement.Head) || element.isElement(XmlElement.Body)
+    )
+
+  /** ASCII case-insensitive start tag, scanned by consuming the suffix after `<`. */
+  private def hasAsciiStartTag(source: String, name: String): Boolean =
+    @scala.annotation.tailrec
+    def loop(rest: String): Boolean =
+      val start: Int = rest.indexOf('<')
+      if start < 0 then false
+      else
+        val afterLt: String = rest.drop(start + 1)
+        if startsWithAsciiIgnoreCase(afterLt, name) && tagNameEnds(afterLt.drop(name.length)) then true
+        else loop(afterLt)
+    loop(source)
+
+  private def startsWithAsciiIgnoreCase(text: String, name: String): Boolean =
+    text.length >= name.length && text.regionMatches(true, 0, name, 0, name.length)
+
+  private def tagNameEnds(afterName: String): Boolean =
+    afterName.headOption.forall(c => c <= ' ' || c == '>' || c == '/')
 
   // TagSoup puts the XHTML namespace on every element. This filter drops it.
   private final class TagSoupFilter extends XMLFilterImpl:

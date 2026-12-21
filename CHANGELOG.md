@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `parseHtml` returns `html` for a real document: `html` attributes, a nested `html`, `body` attributes, an explicit
+  `<head` start tag, authored `html` with both `head` and `body`, or empty `<html></html>`.
+  A synthesized `head` from `<style>`, `<title>`, `<meta>`, `<link>`, or `<base>` unwraps to that element.
+  Empty, whitespace-only, text-only, comment-only, and PI-only input is `Left(HTML has no element)`.
+  Non-whitespace text beside one fragment element is `Left(HTML fragment is not a single element)`.
+  Two fragment roots stay `Left(Multiple top-level elements)`.
+- `parseHtmlFragment` returns every top-level HTML node, including text, comments, and PIs.
+  Invented `html` and attribute-less `head`/`body` unwrap.
+  A real document is `Seq(html)`.
+  Empty or whitespace-only input is `Seq.empty`.
+- TagSoup HTML parse sets external general entities, external parameter entities, and validation to `false`.
+  TagSoup 1.2.1 does not recognise `FEATURE_SECURE_PROCESSING`, so that feature stays unset.
 - Owned `Xml` nodes reject ill-formed content at construction with `IllegalArgumentException`, matching `XmlName`,
   `XmlDoctype`, and `XmlDeclaration`. Text, CDATA, comments, processing instructions, and attribute values must be XML
   `Char`s. Comments must not contain `--` or end with `-`. Processing-instruction targets must be NCNames other than
@@ -24,10 +36,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   `xmlns:prefix` when it rebinds an ancestor prefix.
 - `ZioBlocksHtml` keeps attribute insertion order.
   A round trip through that adapter no longer sorts names.
-- `parseHtml` returns `html` for a document that has `head`, a nested `html`, or `html`/`body` attributes.
-  A fragment still unwraps TagSoup's `html`/`body`, including a root `script` or `frameset`.
-  A head-less, attribute-less `<html><body>…` unwraps the same way.
-  Two fragment roots stay `Left(Multiple top-level elements)`.
 - `parseXml` keeps an undeclared entity reference such as `&nbsp;` as text in element content and in attribute values.
   The JDK parser no longer continues after a fatal error, and the handler no longer matches that error text.
 - `XmlDslSpec` checks that every `XmlElement` catalog name is a function on `Xml` and an export on `dsl`.
