@@ -114,25 +114,27 @@ final class XmlDslSpec extends AnyFunSuite:
     assert(!dumped.contains("</span>\n</button>"), dumped)
   }
 
-  test("every catalog element is a DSL function of that local name") {
+  test("every catalog element is a DSL function and a dsl export of that local name") {
     val catalog: Set[String] = XmlElement.getClass.getDeclaredClasses.flatMap { cls =>
       if !classOf[XmlElement].isAssignableFrom(cls) then None
       else
         val module = cls.getField("MODULE$").get(null).asInstanceOf[XmlElement]
         Some(module.localName)
     }.toSet
-    val tags: Map[String, java.lang.reflect.Method] = dsl.getClass.getMethods.iterator
-      .filter(method => method.getParameterCount == 1 && classOf[Xml.Element].isAssignableFrom(method.getReturnType))
-      .map(method => method.getName -> method)
-      .toMap
-    val missing: Set[String] = catalog.diff(tags.keySet)
-    assert(missing.isEmpty, missing.mkString(", "))
+    def tagMethods(target: AnyRef): Map[String, java.lang.reflect.Method] =
+      target.getClass.getMethods.iterator
+        .filter(method => method.getParameterCount == 1 && classOf[Xml.Element].isAssignableFrom(method.getReturnType))
+        .map(method => method.getName -> method)
+        .toMap
+    val functions: Map[String, java.lang.reflect.Method] = tagMethods(Xml)
+    val exports: Map[String, java.lang.reflect.Method] = tagMethods(dsl)
+    assert(functions.keySet == catalog, s"Xml ${functions.keySet} catalog $catalog")
+    assert(exports.keySet == catalog, s"dsl ${exports.keySet} catalog $catalog")
     catalog.foreach { localName =>
-      val built: Xml.Element = tags(localName).invoke(dsl, Seq.empty).asInstanceOf[Xml.Element]
+      val built: Xml.Element = exports(localName).invoke(dsl, Seq.empty).asInstanceOf[Xml.Element]
       assert(built.getName.localName == localName)
       assert(built.getChildren.isEmpty)
     }
-    assert(s"catalog ${catalog.size}" == s"catalog ${catalog.size}")
   }
 
   test("to[ZioBlocksHtml.Element] yields Generic") {
