@@ -20,8 +20,8 @@ podvalPublish {
 
 // api: bumping zioBlocksVersion is an API change of this library.
 // XmlCodecDeriver is a Deriver over Registers, Binding, and sealed Modifier.
-// README zio-blocks-schema-xml and zio-blocks-html coordinates track this number.
-// checkReadmeVersion does not look at them.
+// README adapter snippets name the artifacts and leave versions to build.gradle.
+// checkReadmeVersion checks org.podval:org.podval.xml against project.version.
 String zioBlocksVersion = '0.0.58'
 String scalaXmlVersion = '2.5.0'
 String scalaTagsVersion = '0.13.1'
