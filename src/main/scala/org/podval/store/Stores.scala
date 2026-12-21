@@ -18,17 +18,19 @@ trait Stores[+T <: Store] extends Store:
   def findByName(name: String): Option[T] = nameIndex.get(name).asInstanceOf[Option[T]]
 
   // `T` is covariant, so the cache is stored as `Store`.
-  private var indexedStores: Seq[Store] = Seq.empty
-  private var indexedNames: Map[String, Store] = Map.empty
-  private var nameIndexBuilt: Boolean = false
+  // One volatile snapshot so a concurrent `findByName` sees a matching stores/index pair.
+  @volatile private var nameIndexSnapshot: (Seq[Store], Map[String, Store]) =
+    (Seq.empty, Map.empty)
 
   private def nameIndex: Map[String, Store] =
     val current: Seq[T] = stores
-    if !nameIndexBuilt || !Stores.sameStores(indexedStores, current) then
-      indexedNames = Stores.nameIndex(current)
-      indexedStores = current.map(store => store: Store)
-      nameIndexBuilt = true
-    indexedNames
+    val (indexedStores, indexedNames): (Seq[Store], Map[String, Store]) = nameIndexSnapshot
+    if !Stores.sameStores(indexedStores, current) then
+      val rebuilt: (Seq[Store], Map[String, Store]) =
+        (current.map(store => store: Store), Stores.nameIndex(current))
+      nameIndexSnapshot = rebuilt
+      rebuilt._2
+    else indexedNames
 
   def indexOf(store: Store): Int = stores.indexWhere(_ eq store)
 
