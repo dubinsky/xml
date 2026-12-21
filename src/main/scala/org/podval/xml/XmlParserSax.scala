@@ -101,18 +101,17 @@ private[xml] object XmlParserSax:
         decodeXmlBytes(bytes, source.getEncoding)
     // Character streams are already decoded. Byte and systemId loads detect encoding
     // and drop one leading U+FEFF before the subset scan and the entity rewrite.
-    val text: String = decoded
-    if hasInternalSubset(text) then
+    if hasInternalSubset(decoded) then
       throw XmlError("Doctype internal subset is not supported")
     if !rewriteEntities then
       if !fromCharacters then
         copy.setByteStream(null)
-        copy.setCharacterStream(StringReader(text))
+        copy.setCharacterStream(StringReader(decoded))
       (copy, None)
     else
       // The decoded text is what the subset check already scanned. Pass characters
       // so SAX sees the rewritten references, not the original bytes.
-      val rewritten: XmlUndeclaredEntities.Rewritten = XmlUndeclaredEntities.rewrite(text)
+      val rewritten: XmlUndeclaredEntities.Rewritten = XmlUndeclaredEntities.rewrite(decoded)
       copy.setByteStream(null)
       copy.setCharacterStream(StringReader(rewritten.text))
       (copy, Some(rewritten))
@@ -190,9 +189,9 @@ private[xml] object XmlParserSax:
           case Some(_) => detected.charset
           case None if detected.family == EncodingFamily.Utf16 || detected.family == EncodingFamily.Utf32 =>
             throw XmlError(s"${familyName(detected.family)} requires a byte-order mark")
-          case None if detected.charset.name.equalsIgnoreCase(Charset.forName("Cp037").name) =>
-            detected.charset
           case None =>
+            // EBCDIC first octets only choose the prolog charset. With no declaration
+            // encoding, InputSource encoding then UTF-8 still apply.
             val fallback: Charset =
               Option(inputEncoding).filter(_.nonEmpty).map(charsetForName).getOrElse(StandardCharsets.UTF_8)
             checkBomConsistency(detected, fallback)

@@ -69,9 +69,7 @@ object XmlWriter:
         // An ancestor binding must not suppress a child rebinding of the same prefix.
         val declaredHere: Boolean = (existing ++ already).exists: (decl, _) =>
           declaredPrefix(decl).contains(prefix)
-        val pending: Boolean = already.exists: (decl, value) =>
-          declaredPrefix(decl).contains(prefix) && value == uri
-        if declaredHere || scope.get(prefix).contains(uri) || pending then already
+        if declaredHere || scope.get(prefix).contains(uri) then already
         else already :+ XmlName.xmlnsAttribute(prefix, uri)
       case None => already
 
