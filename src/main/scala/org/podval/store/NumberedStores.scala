@@ -1,6 +1,6 @@
 package org.podval.store
 
-import org.podval.metadata.{HasValues, Language, Name, Names}
+import org.podval.metadata.{Language, Name, Names}
 
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -28,7 +28,8 @@ trait NumberedStores[+T <: NumberedStore] extends Stores[T]:
     stores(number - minNumber)
 
   final override def findByName(name: String): Option[T] =
-    name2number(name).filter(contains).map(get).orElse(HasValues.find(stores, name))
+    val named: Option[T] = super.findByName(name)
+    name2number(name).filter(contains).map(get).orElse(named)
 
   final override def indexOf(store: Store): Int = store match
     case numbered: NumberedStore if (numbered.oneOf eq this) && contains(numbered.number) =>

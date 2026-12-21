@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `Stores.findByName` looks up a name-to-store index. The index rebuilds when `stores` changes.
+  Duplicate names on one node throw `IllegalArgumentException`.
 - `Names.combine` keeps first-seen `Language.Spec` order: specs from `one.names`, then specs from `other.names`.
 - `XmlDoctype` construction rejects a `PUBLIC` id without a `systemId`.
   Markup no longer emits `<!DOCTYPE name PUBLIC "publicId">`.
