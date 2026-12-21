@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `ZioBlocksHtml` keeps attribute insertion order.
+  A round trip through that adapter no longer sorts names.
+- `parseHtml` returns `html` for a document that has `head`, or `html`/`body` attributes.
+  A fragment still unwraps TagSoup's `html`/`body`.
+  A head-less, attribute-less `<html><body>…` unwraps the same way.
+  Two fragment roots stay `Left(Multiple top-level elements)`.
 - `parseXml` keeps an undeclared entity reference such as `&nbsp;` as text in element content and in attribute values.
   The JDK parser no longer continues after a fatal error, and the handler no longer matches that error text.
 - `XmlDslSpec` checks that every `XmlElement` catalog name is a function on `Xml` and an export on `dsl`.

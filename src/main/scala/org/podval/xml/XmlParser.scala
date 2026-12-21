@@ -24,7 +24,10 @@ object XmlParser:
     if isXml then parseXml(content) else parseHtml(content)
 
   def parseHtml(content: String): Either[XmlError, Xml.Element] =
-    XmlParserSax.parseDocument(reader = HtmlTagSoup.reader, toInputSource(content)).map(_.root).left.map(asXmlError())
+    XmlParserSax
+      .parseDocument(reader = HtmlTagSoup.reader, toInputSource(content))
+      .left.map(asXmlError())
+      .flatMap(document => HtmlTagSoup.documentRoot(document.root))
 
   /** SAX, not StAX: JDK SAX preserves CDATA via `LexicalHandler`. */
   def parseXml(content: String): Either[XmlError, Xml.Element] =

@@ -18,6 +18,10 @@ implementation 'org.podval:org.podval.xml:0.10.0'
 `parseXml`, `parseXmlDocument`, `parseHtml`, `parse`, and `parseResource` return `Xml.Element` and need no given.
 A foreign tree converts with `element.to[Xml.Element]` (`import Xml.given`), and `element.to[TO]` goes the other way.
 `parseHtml` uses TagSoup (HTML only: no namespaces, names are lower-cased; not for TEI).
+A fragment unwraps TagSoup's `html`/`body` and returns the single element root.
+A document with `head`, or with `html`/`body` attributes, returns `html`.
+A head-less, attribute-less `<html><body>…` unwraps like a fragment.
+Two fragment roots are `Left`.
 `xi:include` is not expanded.
 The element stays in the tree.
 SAX parse enables `FEATURE_SECURE_PROCESSING`, sets `ACCESS_EXTERNAL_DTD` to `""`, and turns off external general entities, external parameter entities, and `load-external-dtd`.
