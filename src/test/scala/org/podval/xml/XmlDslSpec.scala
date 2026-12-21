@@ -123,13 +123,16 @@ final class XmlDslSpec extends AnyFunSuite:
     }.toSet
     def tagMethods(target: AnyRef): Map[String, java.lang.reflect.Method] =
       target.getClass.getMethods.iterator
-        .filter(method => method.getParameterCount == 1 && classOf[Xml.Element].isAssignableFrom(method.getReturnType))
+        .filter: method =>
+          method.getParameterCount == 1 &&
+            method.getParameterTypes.head.getName.contains("Seq") &&
+            classOf[Xml.Element].isAssignableFrom(method.getReturnType)
         .map(method => method.getName -> method)
         .toMap
     val functions: Map[String, java.lang.reflect.Method] = tagMethods(Xml)
     val exports: Map[String, java.lang.reflect.Method] = tagMethods(dsl)
-    assert(functions.keySet == catalog, s"Xml ${functions.keySet} catalog $catalog")
-    assert(exports.keySet == catalog, s"dsl ${exports.keySet} catalog $catalog")
+    assert(functions.keySet == catalog, s"Xml extra ${functions.keySet.diff(catalog)} missing ${catalog.diff(functions.keySet)}")
+    assert(exports.keySet == catalog, s"dsl extra ${exports.keySet.diff(catalog)} missing ${catalog.diff(exports.keySet)}")
     catalog.foreach { localName =>
       val built: Xml.Element = exports(localName).invoke(dsl, Seq.empty).asInstanceOf[Xml.Element]
       assert(built.getName.localName == localName)
