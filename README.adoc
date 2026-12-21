@@ -272,6 +272,11 @@ given TermCatalog = TermCatalog(Seq(
 There is no `apply(Name)`.
 `Names(id)` is not an English name and throws from `requireSelectorEnglish`.
 
+`<name>` takes `n` or text, not both.
+`n` is trimmed.
+An empty `n` is a valid catalog placeholder; whitespace-only `n` trims to empty.
+Text still requires a non-empty trimmed value.
+
 === Names catalogs
 
 `Names.Loader[Key]` loads `<names>` children and binds them to `valuesSeq` with `HasName.mapByName` (each `<names>` must

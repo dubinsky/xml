@@ -52,6 +52,7 @@ final class MetadataSpec extends AnyFunSuite:
     assert(decode("""<name n="x">y</name>""").isLeft)
     assert(decode("""<name lang="en"/>""").isLeft)
     assert(decode("""<name lang="en" n="" transliterated="yes"/>""").toOption.get.name == "")
+    assert(decode("""<name lang="en" n="   "/>""").toOption.get.name == "")
 
     val entryCodec: XmlCodec[NamedEntry] = XmlCodec.derived(using NamedEntry.schema)
     val entry = entryCodec.decode(XmlParser.parseXml(
