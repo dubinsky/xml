@@ -90,57 +90,6 @@ private[xml] object XmlUndeclaredEntities:
         emitSlice(at, at + 1)
         (rest.drop(1), at + 1)
 
-    @tailrec
-    def content(rest: String, at: Int): Unit =
-      if rest.isEmpty then ()
-      else if rest.startsWith("<!--") then
-        val (next: String, nextAt: Int) = copyThrough(rest, at, "-->")
-        content(next, nextAt)
-      else if rest.startsWith("<![CDATA[") then
-        val (next: String, nextAt: Int) = copyThrough(rest, at, "]]>")
-        content(next, nextAt)
-      else if rest.startsWith("<?") then
-        val (next: String, nextAt: Int) = copyThrough(rest, at, "?>")
-        content(next, nextAt)
-      else if rest.startsWith("<!DOCTYPE") then
-        val (next: String, nextAt: Int) = copyDoctype(rest, at)
-        content(next, nextAt)
-      else if rest.startsWith("<") then tag(rest, at)
-      else if rest.startsWith("&") then
-        val (next: String, nextAt: Int) = rewriteReference(rest, at)
-        content(next, nextAt)
-      else
-        val (plain: String, tail: String) = rest.span(char => char != '<' && char != '&')
-        emitSlice(at, at + plain.length)
-        content(tail, at + plain.length)
-
-    @tailrec
-    def tag(rest: String, at: Int, quote: Option[Char] = None): Unit =
-      rest.headOption match
-        case None => emitSlice(at, original.length)
-        case Some(char) =>
-          quote match
-            case Some(quoted) =>
-              if char == quoted then
-                emitSlice(at, at + 1)
-                tag(rest.tail, at + 1, None)
-              else if char == '&' then
-                val (next: String, nextAt: Int) = rewriteReference(rest, at)
-                tag(next, nextAt, quote)
-              else
-                emitSlice(at, at + 1)
-                tag(rest.tail, at + 1, quote)
-            case None => char match
-              case '"' | '\'' =>
-                emitSlice(at, at + 1)
-                tag(rest.tail, at + 1, Some(char))
-              case '>' =>
-                emitSlice(at, at + 1)
-                content(rest.tail, at + 1)
-              case _ =>
-                emitSlice(at, at + 1)
-                tag(rest.tail, at + 1, None)
-
     def copyDoctype(rest: String, at: Int): (String, Int) =
       val end: Int = doctypeEnd(rest, at, None)
       emitSlice(at, end)
@@ -152,13 +101,62 @@ private[xml] object XmlUndeclaredEntities:
         case None => original.length
         case Some(char) =>
           quote match
-            case Some(quoted) => doctypeEnd(rest.tail, at + 1, Option.when(char != quoted)(quoted))
+            case Some(quoted) =>
+              doctypeEnd(rest.tail, at + 1, Option.when(char != quoted)(quoted))
             case None => char match
               case '"' | '\'' => doctypeEnd(rest.tail, at + 1, Some(char))
               case '>' => at + 1
               case _ => doctypeEnd(rest.tail, at + 1, None)
 
-    content(original, 0)
+    // Tail recursion: a catalog document has more tags than the stack holds.
+    @tailrec
+    def scan(rest: String, at: Int, inTag: Boolean, quote: Option[Char]): Unit =
+      if rest.isEmpty then ()
+      else if inTag then
+        quote match
+          case Some(quoted) =>
+            if rest.head == quoted then
+              emitSlice(at, at + 1)
+              scan(rest.tail, at + 1, inTag = true, None)
+            else if rest.startsWith("&") then
+              val (next: String, nextAt: Int) = rewriteReference(rest, at)
+              scan(next, nextAt, inTag = true, quote)
+            else
+              emitSlice(at, at + 1)
+              scan(rest.tail, at + 1, inTag = true, quote)
+          case None =>
+            rest.head match
+              case char @ ('"' | '\'') =>
+                emitSlice(at, at + 1)
+                scan(rest.tail, at + 1, inTag = true, Some(char))
+              case '>' =>
+                emitSlice(at, at + 1)
+                scan(rest.tail, at + 1, inTag = false, None)
+              case _ =>
+                emitSlice(at, at + 1)
+                scan(rest.tail, at + 1, inTag = true, None)
+      else if rest.startsWith("<!--") then
+        val (next: String, nextAt: Int) = copyThrough(rest, at, "-->")
+        scan(next, nextAt, inTag = false, None)
+      else if rest.startsWith("<![CDATA[") then
+        val (next: String, nextAt: Int) = copyThrough(rest, at, "]]>")
+        scan(next, nextAt, inTag = false, None)
+      else if rest.startsWith("<?") then
+        val (next: String, nextAt: Int) = copyThrough(rest, at, "?>")
+        scan(next, nextAt, inTag = false, None)
+      else if rest.startsWith("<!DOCTYPE") then
+        val (next: String, nextAt: Int) = copyDoctype(rest, at)
+        scan(next, nextAt, inTag = false, None)
+      else if rest.startsWith("<") then scan(rest, at, inTag = true, None)
+      else if rest.startsWith("&") then
+        val (next: String, nextAt: Int) = rewriteReference(rest, at)
+        scan(next, nextAt, inTag = false, None)
+      else
+        val (plain: String, tail: String) = rest.span(char => char != '<' && char != '&')
+        emitSlice(at, at + plain.length)
+        scan(tail, at + plain.length, inTag = false, None)
+
+    scan(original, 0, inTag = false, None)
     Rewritten(out.toString, originalAt.toArray, original)
 
   private def nameStart(char: Char): Boolean =

@@ -175,6 +175,14 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(result.isLeft)
   }
 
+  test("parseXml rewrites undeclared entities in a document with many elements") {
+    val body: String = (1 to 20000).map(i => s"<n>$i&nbsp;</n>").mkString
+    val xml: Xml.Element = XmlParser.parseXml(s"<r>$body</r>").toOption.get
+    assert(xml.childElements.size == 20000)
+    assert(xml.childElements.head.getText == "1&nbsp;")
+    assert(xml.childElements.last.getText == "20000&nbsp;")
+  }
+
   test("parseXml reports a later syntax error at the original line and column") {
     val source: String = "<p>a&nbsp;b</q>"
     val result: Either[XmlError, Xml.Element] = XmlParser.parseXml(source)
