@@ -153,6 +153,10 @@ final class XmlParserSpec extends AnyFunSuite:
     val xml: Xml.Element = XmlParser.parseHtml("""<body class="x"><p>a</p></body>""").toOption.get
     assert(xml.isElement(XmlElement.Html))
     assert(xml.childElements.find(_.isElement(XmlElement.Body)).flatMap(_.get("class")).contains("x"))
+    val later: Xml.Element =
+      XmlParser.parseHtml("""<body><p>a</p></body><body class="x"><p>b</p></body>""").toOption.get
+    assert(later.isElement(XmlElement.Html))
+    assert(later.childElements.exists(body => body.isElement(XmlElement.Body) && body.get("class").contains("x")))
   }
 
   test("keeps text on both sides of a comment") {
