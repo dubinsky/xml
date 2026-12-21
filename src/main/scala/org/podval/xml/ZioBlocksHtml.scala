@@ -56,13 +56,14 @@ object ZioBlocksHtml extends XmlAst[XML.Element]:
 
   /** Merge ZIO Blocks multi-valued attrs (`className += …` is an AppendValue)
     * as Dom.render does: last `:=` is the base, then every `+=` in order.
-    * One pair per name, sorted by name. Boolean attributes pass through.
+    * One pair per name, in first-seen order. Boolean attributes pass through.
     */
   override def attributesOf(element: Element): Seq[(XmlName, String)] =
-    val strings: Seq[(String, String)] =
-      Chunk.from(element.attributes.groupBy(attributeName).view.mapValues(mergeAttribute))
-        .sortBy(_._1)
-        .map((name, value) => name -> value)
+    val grouped: Map[String, Chunk[XML.Attribute]] = element.attributes.groupBy(attributeName)
+    val names: Seq[String] = element.attributes.foldLeft(Seq.empty[String]): (seen, attribute) =>
+      val name: String = attributeName(attribute)
+      if seen.contains(name) then seen else seen :+ name
+    val strings: Seq[(String, String)] = names.map(name => name -> mergeAttribute(grouped(name)))
     strings.map((name, value) => XmlName.parse(name, strings, isAttribute = true) -> value)
 
   private def mergeAttribute(attributes: Chunk[XML.Attribute]): String =
