@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `parseXml` keeps an undeclared entity reference such as `&nbsp;` as text in element content and in attribute values.
+  The JDK parser no longer continues after a fatal error, and the handler no longer matches that error text.
 - Pushing a `v*` tag no longer starts Maven Central publication.
   `publish.yaml` (`workflow_dispatch` on `master`) is the publishing entry.
 - Breaking: `set` and `:=` keep an empty attribute value.
