@@ -120,7 +120,10 @@ object XmlWriter:
     if name.localNameIn(config.rawText) then
       Doc.text(rawTextElement(element, scope).mkString(hiddenNewline.toString))
     else if name.localNameIn(config.preformat) || space then
-      Doc.text(preformatElement(element, scope, space).mkString(hiddenNewline.toString))
+      Doc.text(
+        preformatElement(element, scope, space, dialect = name.localNameIn(config.preformat))
+          .mkString(hiddenNewline.toString)
+      )
     else
       fromMixedElement(element, canBreakLeft, canBreakRight, scope, space)
 
@@ -389,20 +392,26 @@ object XmlWriter:
   private def preformatElement(
     element: Xml.Element,
     scope: NsScope,
-    xmlSpace: Boolean
+    xmlSpace: Boolean,
+    dialect: Boolean
   )(using config: XmlWriterConfig): Seq[String] =
     val (pairs: Seq[(String, String)], childScope: NsScope) = attributesAndScope(element, scope)
-    wrapLiteral(element, attributeText(pairs), preformatChildren(element.getChildren, childScope, xmlSpace))
+    wrapLiteral(
+      element,
+      attributeText(pairs),
+      preformatChildren(element.getChildren, childScope, xmlSpace, dialect)
+    )
 
   private def preformatChildren(using config: XmlWriterConfig)(
     nodes: Seq[XmlNode],
     scope: NsScope,
-    xmlSpace: Boolean
+    xmlSpace: Boolean,
+    dialect: Boolean
   ): Seq[String] =
     coalesce(nodes, _.asText).flatMap:
       case LiteralPart.Run(text) => splitLines(XmlEncode.encodeText(text))
       case LiteralPart.Other(node) => node.fold(
-        element = el => preformatChild(el, scope, xmlSpace),
+        element = el => preformatChild(el, scope, xmlSpace, dialect),
         text = t => splitLines(XmlEncode.encodeText(t)),
         cdata = value => Seq(cdataMarkup(value)),
         comment = value => Seq(commentMarkup(value)),
@@ -410,20 +419,22 @@ object XmlWriter:
         unknown = splitLines(XmlEncode.encodeText(node.getText))
       )
 
-  /** Descendants of a preformatted element stay preformatted unless `xml:space="default"`.
-    * Dialect `preformat` and `rawText` still win over that default.
+  /** Descendants of a preformatted element stay preformatted unless inherited `xml:space` is
+    * turned off with `xml:space="default"`. Dialect `preformat` and `rawText` still win.
     */
   private def preformatChild(using config: XmlWriterConfig)(
     element: Xml.Element,
     scope: NsScope,
-    xmlSpace: Boolean
+    xmlSpace: Boolean,
+    dialect: Boolean
   ): Seq[String] =
     val name: XmlName = element.getName
     val space: Boolean = xmlSpacePreserve(element, xmlSpace)
+    val childDialect: Boolean = dialect || name.localNameIn(config.preformat)
     if name.localNameIn(config.rawText) then rawTextElement(element, scope)
-    else if name.localNameIn(config.preformat) || space then preformatElement(element, scope, space)
-    else if xmlSpaceDefault(element) then mixedLiteral(element, scope, space)
-    else preformatElement(element, scope, space)
+    else if childDialect || space then preformatElement(element, scope, space, childDialect)
+    else if xmlSpace && xmlSpaceDefault(element) then mixedLiteral(element, scope, space)
+    else preformatElement(element, scope, space, dialect)
 
   private def mixedLiteral(using config: XmlWriterConfig)(
     element: Xml.Element,

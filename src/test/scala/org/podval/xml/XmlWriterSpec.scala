@@ -542,6 +542,16 @@ final class XmlWriterSpec extends AnyFunSuite:
       XmlParser.parseXml("<pre xml:space=\"default\">a  b\nc</pre>").toOption.get
     )
     assert(dumped.contains("a  b\nc"), dumped)
+    val nested: String = XmlWriterConfig(preformat = Set("pre")).render(
+      XmlParser.parseXml("<pre><code xml:space=\"default\">a  b\nc</code></pre>").toOption.get
+    )
+    assert(nested.contains("a  b\nc"), nested)
+    val nestedPreserve: String = XmlWriterConfig(preformat = Set("pre")).render(
+      XmlParser.parseXml(
+        "<pre xml:space=\"preserve\"><code xml:space=\"default\">a  b\nc</code></pre>"
+      ).toOption.get
+    )
+    assert(nestedPreserve.contains("a  b\nc"), nestedPreserve)
   }
 
   test("an unknown xml:space value leaves the inherited flag unchanged") {
