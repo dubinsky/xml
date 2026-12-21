@@ -11,6 +11,10 @@ final case class XmlName(
   localName: String,
   namespace: Option[XmlNamespace] = None
 ) derives CanEqual:
+  require(XmlSyntax.isNcName(localName), s"XmlName localName is not an NCName: $localName")
+  prefix.filter(_.nonEmpty).foreach: p =>
+    require(XmlSyntax.isNcName(p), s"XmlName prefix is not an NCName: $p")
+
   def prefix: Option[String] = namespace.flatMap(_.prefix)
 
   def uri: Option[String] = namespace.map(_.uri).filter(_.nonEmpty)

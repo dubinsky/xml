@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `XmlName` construction requires `localName` and a present prefix to be NCNames.
+  `XmlDoctype` construction requires `name` to be a Name and `publicId` to be a PubidLiteral.
+  A `systemId` may contain `"` or `'`; markup then uses the other delimiter.
+  A `systemId` that contains both quotes is rejected.
+  `XmlDeclaration` construction requires `version` `1.0` or `1.1` and an `encoding` that is an EncName.
+  Invalid values throw `IllegalArgumentException`.
 - The writer treats `xml:space="preserve"` like `preformat`: consecutive spaces, newlines, and tabs stay, and text is still entity-encoded.
   Descendants inherit that until `xml:space="default"`.
   Matching is the expanded name (`space` in the XML namespace); a bare `space` attribute does not preserve.

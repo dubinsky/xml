@@ -1,0 +1,91 @@
+package org.podval.xml
+
+import scala.annotation.tailrec
+
+/** XML 1.0 / Namespaces productions that keep constructed markup well-formed. */
+private[xml] object XmlSyntax:
+  def isNcName(value: String): Boolean =
+    startsWith(value, isNcNameStart) && restAre(value, isNcNameChar)
+
+  def isName(value: String): Boolean =
+    startsWith(value, isNameStart) && restAre(value, isNameChar)
+
+  def isPubid(value: String): Boolean =
+    forallCodePoints(value)(isPubidChar)
+
+  def isEncName(value: String): Boolean =
+    startsWith(value, isEncNameStart) && restAre(value, isEncNameChar)
+
+  def hasBothQuotes(value: String): Boolean =
+    value.contains('"') && value.contains('\'')
+
+  private def startsWith(value: String, pred: Int => Boolean): Boolean =
+    first(value).exists((cp, _) => pred(cp))
+
+  private def restAre(value: String, pred: Int => Boolean): Boolean =
+    first(value).forall((_, rest) => forallCodePoints(rest)(pred))
+
+  @tailrec
+  private def forallCodePoints(rest: String)(pred: Int => Boolean): Boolean =
+    first(rest) match
+      case None => true
+      case Some((cp, tail)) => pred(cp) && forallCodePoints(tail)(pred)
+
+  private def first(value: String): Option[(Int, String)] =
+    if value.isEmpty then None
+    else
+      val cp: Int = value.codePointAt(0)
+      Some(cp -> value.substring(Character.charCount(cp)))
+
+  private def isNcNameStart(cp: Int): Boolean = cp != ':' && isNameStart(cp)
+
+  private def isNcNameChar(cp: Int): Boolean = cp != ':' && isNameChar(cp)
+
+  /** XML 1.0 Fifth Edition `NameStartChar`. */
+  private def isNameStart(cp: Int): Boolean =
+    cp == ':' ||
+      in(cp, 'A', 'Z') ||
+      cp == '_' ||
+      in(cp, 'a', 'z') ||
+      in(cp, 0xC0, 0xD6) ||
+      in(cp, 0xD8, 0xF6) ||
+      in(cp, 0xF8, 0x2FF) ||
+      in(cp, 0x370, 0x37D) ||
+      in(cp, 0x37F, 0x1FFF) ||
+      in(cp, 0x200C, 0x200D) ||
+      in(cp, 0x2070, 0x218F) ||
+      in(cp, 0x2C00, 0x2FEF) ||
+      in(cp, 0x3001, 0xD7FF) ||
+      in(cp, 0xF900, 0xFDCF) ||
+      in(cp, 0xFDF0, 0xFFFD) ||
+      in(cp, 0x10000, 0xEFFFF)
+
+  /** XML 1.0 Fifth Edition `NameChar`. */
+  private def isNameChar(cp: Int): Boolean =
+    isNameStart(cp) ||
+      cp == '-' ||
+      cp == '.' ||
+      in(cp, '0', '9') ||
+      cp == 0xB7 ||
+      in(cp, 0x0300, 0x036F) ||
+      in(cp, 0x203F, 0x2040)
+
+  /** XML 1.0 `PubidChar`. */
+  private def isPubidChar(cp: Int): Boolean = cp match
+    case 0x20 | 0xD | 0xA => true
+    case c if in(c, 'a', 'z') || in(c, 'A', 'Z') || in(c, '0', '9') => true
+    case '-' | '\'' | '(' | ')' | '+' | ',' | '.' | '/' | ':' | '=' | '?' | ';' | '!' | '*' | '#' | '@' | '$' | '_' |
+        '%' =>
+      true
+    case _ => false
+
+  /** XML 1.0 `EncName` start: `[A-Za-z]`. */
+  private def isEncNameStart(cp: Int): Boolean =
+    in(cp, 'A', 'Z') || in(cp, 'a', 'z')
+
+  /** XML 1.0 `EncName` continuation: `[A-Za-z0-9._-]`. */
+  private def isEncNameChar(cp: Int): Boolean =
+    isEncNameStart(cp) || in(cp, '0', '9') || cp == '.' || cp == '_' || cp == '-'
+
+  private def in(cp: Int, from: Int, to: Int): Boolean =
+    cp >= from && cp <= to
