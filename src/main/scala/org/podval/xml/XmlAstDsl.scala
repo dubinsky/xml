@@ -9,6 +9,7 @@ private[xml] trait XmlAstDsl[ELEMENT]:
 
   enum XmlMod derives CanEqual:
     case SetAttr(name: XmlName, value: String)
+    case RemoveAttr(name: XmlName)
     case AppendAttr(name: XmlName, value: String, separator: String)
     case Child(node: Node)
     case Many(mods: Seq[XmlMod])
@@ -36,7 +37,8 @@ private[xml] trait XmlAstDsl[ELEMENT]:
   final class Attr(val name: XmlName):
     def :=(value: String): XmlMod = XmlMod.SetAttr(name, value)
     def :=(value: Boolean): XmlMod =
-      XmlMod.SetAttr(name, if value then "true" else "")
+      if value then XmlMod.SetAttr(name, "true") else XmlMod.RemoveAttr(name)
+    def remove: XmlMod = XmlMod.RemoveAttr(name)
 
   final class MultiAttr(name: XmlName, separator: String = " "):
     def :=(value: String): XmlMod = XmlMod.SetAttr(name, value)
@@ -58,7 +60,7 @@ private[xml] trait XmlAstDsl[ELEMENT]:
     mod match
       case XmlMod.Empty => state
       case XmlMod.Many(inner) => inner.foldLeft(state)(applyOne)
-      case XmlMod.SetAttr(name, value) if value.isEmpty =>
+      case XmlMod.RemoveAttr(name) =>
         (as.filterNot((n, _) => n.sameAs(name)), cs)
       case XmlMod.SetAttr(name, value) =>
         (as.filterNot((n, _) => n.sameAs(name)).appended(name -> value), cs)

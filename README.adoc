@@ -33,9 +33,12 @@ SAX does not report the XML declaration, so `parseXmlDocument` stores the canoni
 standalone omitted) on every successful parse, and that is what PrettyPrint writes back.
 Every authored `*.xml` file PrettyPrint would rewrite already has that declaration, so this stays.
 Parse/decode I/O is `Either[XmlError, _]`; `XmlError` wraps the cause.
+`XmlError` extends `Exception`, so a Java caller of a throwing API such as `loadCatalog` must catch `XmlError`.
 A SAX parse error keeps the parser message and the `SAXParseException` cause, and prefixes the classpath resource name
 (or the system id) and `line:column` when those are known, as `malformed.xml:3:8: …`.
 `loadCatalog` / `loadResources` throw (programmer catalogs); `attemptCatalog` / `attemptResources` stay in `Either`.
+`XmlAst.parseBoolean` is an unsafe helper and throws `XmlError`.
+`XmlCodec.decode` catches that failure and returns `Left`.
 
 == Write
 
@@ -67,6 +70,9 @@ element("urlset", xmlns := ns, urls)
 This DSL builds `Xml.Element`.
 Another AST is `element.to[TO]`.
 Coordinates and `import …given` stay in Adapter dependencies.
+`set` and `:=` store an empty string as the attribute value, including `alt=""` and `xmlns=""`.
+`remove` drops the attribute.
+A Boolean `:= false` omits the attribute; `:= true` writes `"true"`.
 
 == Codec
 
@@ -90,6 +96,12 @@ Other packages `import XmlCodec.given` (or `import org.podval.xml.given`) for `S
 |===
 
 // XmlCodecRecord.fieldInfo, defaultElementName, configuredElementName, XmlCodec.derived, XmlCodecDeriver.instanceOverrides, XmlCodec.elementCodec, XmlTree.schema.
+
+A Boolean field accepts `true`/`yes`/`1` and `false`/`no`/`0`.
+Encode writes `true`/`false`.
+Element character data is trimmed before decode.
+A String attribute keeps leading and trailing spaces.
+A numeric or `Char` attribute is trimmed the same way as element text, so `n=" 1 "` and element text ` 1 ` both decode as `1`.
 
 Leftover parent content is an error unless `@Modifier.config(XmlCodec.IgnoreUnknown, "")`.
 `@Modifier.config(XmlCodec.Include, "")` on `Seq[String]` gathers `xi:include/@href` from the subtree and removes those includes before child fields decode.
@@ -166,7 +178,8 @@ Use `decodeCatalog(root, name)` when the tree is already in hand.
 
 `Term` (`org.podval.metadata`) is an `id`, child `<name>` elements, and optional `selector`.
 Absent `selector` is false.
-Catalogs author `selector="yes"`.
+Catalogs may author `selector="yes"`.
+Decode accepts that spelling; encode writes `selector="true"`.
 Ids keep dots and spaces (`nav.menu`, `day of the week`).
 Ends are trimmed.
 They are not slugified.

@@ -49,6 +49,12 @@ private[xml] trait XmlElementApi:
   def set(attribute: String, value: Option[String]): XmlNode.Element =
     value.fold(this)(set(attribute, _))
 
+  def remove(attribute: XmlAttribute): XmlNode.Element =
+    Xml.withoutAttribute(this, attribute.name)
+
+  def remove(attribute: String): XmlNode.Element =
+    Xml.withoutAttribute(this, attribute)
+
   def getId: Option[String] = get(XmlAttribute.Id)
 
   def setId(value: String): XmlNode.Element = set(XmlAttribute.Id, value)
