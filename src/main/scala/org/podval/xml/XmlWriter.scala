@@ -79,7 +79,8 @@ object XmlWriter:
       canBreakLeft = true,
       canBreakRight = true,
       NsScope.root,
-      xmlSpace = false
+      xmlSpace = false,
+      width
     )(using config)
       .render(width)
       .replace(hiddenNewline, '\n')
@@ -105,15 +106,19 @@ object XmlWriter:
       case Some("default") => false
       case _ => inherited
 
+  /** True only for the exact `xml:space="default"` value. */
   private def xmlSpaceDefault(element: Xml.Element): Boolean =
-    xmlSpaceValue(element).contains("default")
+    xmlSpaceValue(element) match
+      case Some("default") => true
+      case _ => false
 
   private def fromElement(
     element: Xml.Element,
     canBreakLeft: Boolean,
     canBreakRight: Boolean,
     scope: NsScope,
-    xmlSpace: Boolean
+    xmlSpace: Boolean,
+    width: Int
   )(using config: XmlWriterConfig): Doc =
     val name: XmlName = element.getName
     val space: Boolean = xmlSpacePreserve(element, xmlSpace)
@@ -121,18 +126,19 @@ object XmlWriter:
       Doc.text(rawTextElement(element, scope).mkString(hiddenNewline.toString))
     else if name.localNameIn(config.preformat) || space then
       Doc.text(
-        preformatElement(element, scope, space, dialect = name.localNameIn(config.preformat))
+        preformatElement(element, scope, space, dialect = name.localNameIn(config.preformat), width)
           .mkString(hiddenNewline.toString)
       )
     else
-      fromMixedElement(element, canBreakLeft, canBreakRight, scope, space)
+      fromMixedElement(element, canBreakLeft, canBreakRight, scope, space, width)
 
   private def fromMixedElement(
     element: Xml.Element,
     canBreakLeft: Boolean,
     canBreakRight: Boolean,
     scope: NsScope,
-    xmlSpace: Boolean
+    xmlSpace: Boolean,
+    width: Int
   )(using config: XmlWriterConfig): Doc =
     val (attributeValues: Seq[(String, String)], childScope: NsScope) = attributesAndScope(element, scope)
     val attributes: Doc =
@@ -152,10 +158,10 @@ object XmlWriter:
     val canBreakLeft1: Boolean = canBreakLeft || whitespaceLeft
     val canBreakRight1: Boolean = canBreakRight || whitespaceRight
     val children: List[Doc] = mapEnds(chunks)(
-      one = fromChunk(_, canBreakLeft1, canBreakRight1, childScope, xmlSpace),
-      first = fromChunk(_, canBreakLeft1, true, childScope, xmlSpace),
-      middle = fromChunk(_, true, true, childScope, xmlSpace),
-      last = fromChunk(_, true, canBreakRight1, childScope, xmlSpace)
+      one = fromChunk(_, canBreakLeft1, canBreakRight1, childScope, xmlSpace, width),
+      first = fromChunk(_, canBreakLeft1, true, childScope, xmlSpace, width),
+      middle = fromChunk(_, true, true, childScope, xmlSpace, width),
+      last = fromChunk(_, true, canBreakRight1, childScope, xmlSpace, width)
     )
 
     val name: XmlName = element.getName
@@ -292,12 +298,13 @@ object XmlWriter:
     canBreakLeft: Boolean,
     canBreakRight: Boolean,
     scope: NsScope,
-    xmlSpace: Boolean
+    xmlSpace: Boolean,
+    width: Int
   ): Doc = Doc.cat(mapEnds(tokens)(
-    one = token => fromToken(token, canBreakLeft, canBreakRight, scope, xmlSpace),
-    first = token => fromToken(token, canBreakLeft, canBreakRight = false, scope, xmlSpace),
-    middle = token => fromToken(token, canBreakLeft = false, canBreakRight = false, scope, xmlSpace),
-    last = token => fromToken(token, canBreakLeft = false, canBreakRight, scope, xmlSpace)
+    one = token => fromToken(token, canBreakLeft, canBreakRight, scope, xmlSpace, width),
+    first = token => fromToken(token, canBreakLeft, canBreakRight = false, scope, xmlSpace, width),
+    middle = token => fromToken(token, canBreakLeft = false, canBreakRight = false, scope, xmlSpace, width),
+    last = token => fromToken(token, canBreakLeft = false, canBreakRight, scope, xmlSpace, width)
   ))
 
   private def fromToken(using config: XmlWriterConfig)(
@@ -305,21 +312,23 @@ object XmlWriter:
     canBreakLeft: Boolean,
     canBreakRight: Boolean,
     scope: NsScope,
-    xmlSpace: Boolean
+    xmlSpace: Boolean,
+    width: Int
   ): Doc = token match
     case Token.Word(value) => Doc.text(XmlEncode.encodeText(value))
     case Token.Space() => Doc.space
-    case Token.Tree(node) => fromNode(node, canBreakLeft, canBreakRight, scope, xmlSpace)
+    case Token.Tree(node) => fromNode(node, canBreakLeft, canBreakRight, scope, xmlSpace, width)
 
   private def fromNode(using config: XmlWriterConfig)(
     node: XmlNode,
     canBreakLeft: Boolean,
     canBreakRight: Boolean,
     scope: NsScope,
-    xmlSpace: Boolean
+    xmlSpace: Boolean,
+    width: Int
   ): Doc = node.fold(
     element = (element: Xml.Element) =>
-      val result: Doc = fromElement(element, canBreakLeft, canBreakRight, scope, xmlSpace)
+      val result: Doc = fromElement(element, canBreakLeft, canBreakRight, scope, xmlSpace, width)
       // Note: suppressing extra hardLine when lb is in a stack is non-trivial - and not worth it :)
       if canBreakRight && element.getName.localNameIn(config.break) then result + Doc.hardLine else result
     ,
@@ -393,25 +402,27 @@ object XmlWriter:
     element: Xml.Element,
     scope: NsScope,
     xmlSpace: Boolean,
-    dialect: Boolean
+    dialect: Boolean,
+    width: Int
   )(using config: XmlWriterConfig): Seq[String] =
     val (pairs: Seq[(String, String)], childScope: NsScope) = attributesAndScope(element, scope)
     wrapLiteral(
       element,
       attributeText(pairs),
-      preformatChildren(element.getChildren, childScope, xmlSpace, dialect)
+      preformatChildren(element.getChildren, childScope, xmlSpace, dialect, width)
     )
 
   private def preformatChildren(using config: XmlWriterConfig)(
     nodes: Seq[XmlNode],
     scope: NsScope,
     xmlSpace: Boolean,
-    dialect: Boolean
+    dialect: Boolean,
+    width: Int
   ): Seq[String] =
     coalesce(nodes, _.asText).flatMap:
       case LiteralPart.Run(text) => splitLines(XmlEncode.encodeText(text))
       case LiteralPart.Other(node) => node.fold(
-        element = el => preformatChild(el, scope, xmlSpace, dialect),
+        element = el => preformatChild(el, scope, xmlSpace, dialect, width),
         text = t => splitLines(XmlEncode.encodeText(t)),
         cdata = value => Seq(cdataMarkup(value)),
         comment = value => Seq(commentMarkup(value)),
@@ -426,28 +437,31 @@ object XmlWriter:
     element: Xml.Element,
     scope: NsScope,
     xmlSpace: Boolean,
-    dialect: Boolean
+    dialect: Boolean,
+    width: Int
   ): Seq[String] =
     val name: XmlName = element.getName
     val space: Boolean = xmlSpacePreserve(element, xmlSpace)
     val childDialect: Boolean = dialect || name.localNameIn(config.preformat)
     if name.localNameIn(config.rawText) then rawTextElement(element, scope)
-    else if childDialect || space then preformatElement(element, scope, space, childDialect)
-    else if xmlSpace && xmlSpaceDefault(element) then mixedLiteral(element, scope, space)
-    else preformatElement(element, scope, space, dialect)
+    else if childDialect || space then preformatElement(element, scope, space, childDialect, width)
+    else if xmlSpace && xmlSpaceDefault(element) then mixedLiteral(element, scope, space, width)
+    else preformatElement(element, scope, space, dialect, width)
 
   private def mixedLiteral(using config: XmlWriterConfig)(
     element: Xml.Element,
     scope: NsScope,
-    xmlSpace: Boolean
+    xmlSpace: Boolean,
+    width: Int
   ): Seq[String] =
     val rendered: String = fromMixedElement(
       element,
       canBreakLeft = true,
       canBreakRight = true,
       scope,
-      xmlSpace
-    ).render(widthDefault).replace(hiddenNewline, '\n')
+      xmlSpace,
+      width
+    ).render(width).replace(hiddenNewline, '\n')
     splitLines(rendered).map(hideNewlines)
 
   private def commentMarkup(value: String): String =
