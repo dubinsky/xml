@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `XmlDoctype` construction rejects a `PUBLIC` id without a `systemId`.
+  Markup no longer emits `<!DOCTYPE name PUBLIC "publicId">`.
 - `XmlCodec.derived` fails at derivation time when a type is a `Map` or `DynamicValue`.
   The error names the type (`scala.collection.immutable.Map is not supported`).
   A record field prefixes that failure with the record and field name (`MapHolder.attrs: …`).
