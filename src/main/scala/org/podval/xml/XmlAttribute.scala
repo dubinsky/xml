@@ -37,6 +37,8 @@ object XmlAttribute:
 
   object XmlLang extends XmlAttribute("lang", XmlNamespace.xml)
 
+  object XmlSpace extends XmlAttribute("space", XmlNamespace.xml)
+
   /** The HTML `lang` attribute. */
   object Lang extends XmlAttribute("lang")
 

@@ -458,3 +458,101 @@ final class XmlWriterSpec extends AnyFunSuite:
     assert(dumped.contains("<?pi d?>"), dumped)
     assert(dumped.contains("<?pi?>"), dumped)
   }
+
+  test("xml:space preserve keeps consecutive spaces and newlines") {
+    val xml: Xml.Element = XmlParser.parseXml("<p xml:space=\"preserve\">a  b\nc</p>").toOption.get
+    val dumped: String = render(xml)
+    assert(dumped.contains("a  b\nc"), dumped)
+    assert(textOf(parseWritten(dumped)) == "a  b\nc", dumped)
+    val collapsed: String = render(XmlParser.parseXml("<p>a  b\nc</p>").toOption.get)
+    assert(!collapsed.contains("a  b"), collapsed)
+    assert(!collapsed.contains("a  b\nc"), collapsed)
+  }
+
+  test("xml:space preserve keeps tabs") {
+    val xml: Xml.Element = XmlParser.parseXml("<p xml:space=\"preserve\">a\tb</p>").toOption.get
+    val dumped: String = render(xml)
+    assert(dumped.contains("a\tb"), dumped)
+    assert(textOf(parseWritten(dumped)) == "a\tb", dumped)
+    val collapsed: String = render(XmlParser.parseXml("<p>a\tb</p>").toOption.get)
+    assert(!collapsed.contains("a\tb"), collapsed)
+  }
+
+  test("xml:space preserve is inherited by descendants") {
+    val xml: Xml.Element = XmlParser.parseXml(
+      "<root xml:space=\"preserve\"><p>a  b\nc</p></root>"
+    ).toOption.get
+    val dumped: String = render(xml)
+    assert(dumped.contains("a  b\nc"), dumped)
+    assert(textOf(parseWritten(dumped).childElements.head) == "a  b\nc", dumped)
+  }
+
+  test("nested xml:space default stops preservation") {
+    val xml: Xml.Element = XmlParser.parseXml(
+      "<root xml:space=\"preserve\">a  b<p xml:space=\"default\">c  d\ne</p>f  g</root>"
+    ).toOption.get
+    val dumped: String = render(xml)
+    assert(dumped.contains("a  b"), dumped)
+    assert(dumped.contains("f  g"), dumped)
+    assert(!dumped.contains("c  d"), dumped)
+    assert(!dumped.contains("c  d\ne"), dumped)
+    val round: Xml.Element = parseWritten(dumped)
+    assert(round.getChildren.flatMap(_.asText).mkString.contains("a  b"), dumped)
+    assert(round.getChildren.flatMap(_.asText).mkString.contains("f  g"), dumped)
+    val inner: String = textOf(round.childElements.head)
+    assert(inner != "c  d\ne", dumped)
+    assert(!inner.contains("  "), dumped)
+  }
+
+  test("xml:space preserve on a child of a mixed parent keeps that child's whitespace") {
+    val xml: Xml.Element = XmlParser.parseXml(
+      "<p>hello <code xml:space=\"preserve\">a  b\nc</code> world</p>"
+    ).toOption.get
+    val dumped: String = render(xml)
+    assert(dumped.contains("a  b\nc"), dumped)
+    val code: Xml.Element = parseWritten(dumped).childElements.find(_.isNamed("code")).get
+    assert(textOf(code) == "a  b\nc", dumped)
+  }
+
+  test("a bare space attribute does not preserve whitespace") {
+    val xml: Xml.Element = XmlParser.parseXml("<p space=\"preserve\">a  b\nc</p>").toOption.get
+    val dumped: String = render(xml)
+    assert(!dumped.contains("a  b"), dumped)
+    assert(!dumped.contains("\n c") && !dumped.contains("a  b\nc"), dumped)
+  }
+
+  test("xml:space preserve still entity-encodes text") {
+    val dumped: String = render(
+      XmlParser.parseXml("<p xml:space=\"preserve\">a &amp; b  c</p>").toOption.get
+    )
+    assert(dumped.contains("a &amp; b  c"), dumped)
+    assert(!dumped.contains("a & b"), dumped)
+  }
+
+  test("rawText wins over xml:space preserve") {
+    val dumped: String = XmlWriterConfig(rawText = Set("script")).render(
+      Xml.element(XmlElement.Script).set(XmlAttribute.XmlSpace, "preserve").setText("a < b && c")
+    )
+    assert(dumped.contains("a < b && c"), dumped)
+    assert(!dumped.contains("&lt;"), dumped)
+  }
+
+  test("dialect preformat wins over xml:space default") {
+    val dumped: String = XmlWriterConfig(preformat = Set("pre")).render(
+      XmlParser.parseXml("<pre xml:space=\"default\">a  b\nc</pre>").toOption.get
+    )
+    assert(dumped.contains("a  b\nc"), dumped)
+  }
+
+  test("an unknown xml:space value leaves the inherited flag unchanged") {
+    val kept: String = render(
+      XmlParser.parseXml(
+        "<root xml:space=\"preserve\"><p xml:space=\"other\">a  b\nc</p></root>"
+      ).toOption.get
+    )
+    assert(kept.contains("a  b\nc"), kept)
+    val collapsed: String = render(
+      XmlParser.parseXml("<p xml:space=\"other\">a  b\nc</p>").toOption.get
+    )
+    assert(!collapsed.contains("a  b"), collapsed)
+  }

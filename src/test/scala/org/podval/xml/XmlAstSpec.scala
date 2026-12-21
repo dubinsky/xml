@@ -128,6 +128,8 @@ final class XmlAstSpec extends AnyFunSuite:
     assert(XmlAttribute.XmlId.qName == "xml:id")
     assert(XmlAttribute.XmlId.name.uri.contains(XmlNamespace.xml.uri))
     assert(XmlAttribute.XmlLang.qName == "xml:lang")
+    assert(XmlAttribute.XmlSpace.qName == "xml:space")
+    assert(XmlAttribute.XmlSpace.name.uri.contains(XmlNamespace.xml.uri))
     assert(XmlAttribute.XmlBase.qName == "xml:base")
     assert(XmlAttribute.Xmlns.qName == "xmlns")
     assert(XmlAttribute.Xmlns.name.prefix.isEmpty)
