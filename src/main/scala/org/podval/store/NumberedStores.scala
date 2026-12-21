@@ -40,7 +40,7 @@ object NumberedStores:
   private val nextParentId: AtomicInteger = AtomicInteger()
 
   def parseNumber(name: String): Option[Int] =
-    name.toIntOption.orElse(Language.Hebrew.numberFromString(name))
+    name.toIntOption.filter(_.toString == name).orElse(Language.Hebrew.numberFromString(name))
 
   def namesForNumber(number: Int): Names = new Names(Seq(
     Name(number.toString, Language.Spec.empty),
