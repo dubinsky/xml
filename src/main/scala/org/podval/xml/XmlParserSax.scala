@@ -125,7 +125,7 @@ private[xml] object XmlParserSax:
   private def decodeXmlBytes(bytes: Array[Byte], inputEncoding: String): String =
     val detected: DetectedEncoding = detectEncoding(bytes)
     val initialText: String = stripLeadingBom(decode(bytes, detected.charset))
-    val declared: Option[String] = declarationEncoding(initialText)
+    val declared: Option[String] = declarationEncoding(bytes, detected, initialText)
     val charset: Charset = resolveCharset(detected, declared, inputEncoding)
     if charset.name.equalsIgnoreCase(detected.charset.name) then initialText
     else stripLeadingBom(decode(bytes, charset))
@@ -273,6 +273,24 @@ private[xml] object XmlParserSax:
 
   private def stripLeadingBom(text: String): String =
     if text.startsWith("\uFEFF") then text.drop(1) else text
+
+  /** Cp037 reads most EBCDIC declarations. IBM1026 uses a different `"` byte, so probe that page too. */
+  private def declarationEncoding(
+    bytes: Array[Byte],
+    detected: DetectedEncoding,
+    initialText: String
+  ): Option[String] =
+    declarationEncoding(initialText).orElse:
+      if detected.charset.name.equalsIgnoreCase(Charset.forName("Cp037").name) then
+        ebcdicDeclarationEncoding(bytes)
+      else None
+
+  private def ebcdicDeclarationEncoding(bytes: Array[Byte]): Option[String] =
+    Seq("IBM500", "IBM1026").iterator.map: name =>
+      try declarationEncoding(stripLeadingBom(decode(bytes, Charset.forName(name))))
+      catch
+        case _: XmlError => None
+    .collectFirst { case Some(encoding) => encoding }
 
   private def declarationEncoding(text: String): Option[String] =
     if !text.startsWith("<?xml") then None

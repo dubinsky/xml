@@ -503,4 +503,8 @@ final class XmlParserSpec extends AnyFunSuite:
     val unlabeled: Array[Byte] =
       """<?xml version="1.0"?><r>!</r>""".getBytes(Charset.forName("IBM500"))
     assert(parseBytes(unlabeled, "IBM500").toOption.get.getText == "!")
+
+    val ibm1026: Array[Byte] =
+      """<?xml version="1.0" encoding="IBM1026"?><r>!</r>""".getBytes(Charset.forName("IBM1026"))
+    assert(parseBytes(ibm1026).toOption.get.getText == "!")
   }
