@@ -24,7 +24,7 @@ trait Stores[+T <: Store] extends Store:
 
   private def nameIndex: Map[String, Store] =
     val current: Seq[T] = stores
-    val (indexedStores, indexedNames): (Seq[Store], Map[String, Store]) = nameIndexSnapshot
+    val (indexedStores, indexedNames) = nameIndexSnapshot
     if !Stores.sameStores(indexedStores, current) then
       val rebuilt: (Seq[Store], Map[String, Store]) =
         (current.map(store => store: Store), Stores.nameIndex(current))
