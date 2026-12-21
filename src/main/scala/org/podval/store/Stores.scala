@@ -1,12 +1,11 @@
 package org.podval.store
 
-import org.podval.metadata.HasValues
-
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 
 trait Stores[+T <: Store] extends Store:
-  // Name→store map if findByName is hot (large By("name", entities)); fail on duplicate names.
+  // Rebuild the name index when `stores` changes: a node may grow before freeze,
+  // and `stores` may allocate a fresh Seq per read.
   def stores: Seq[T]
 
   /** Widens `stores` to `Store` so a `By[?]` does not need a cast. */
@@ -16,7 +15,20 @@ trait Stores[+T <: Store] extends Store:
 
   final def storeAliases: Seq[Alias] = asStores.collect { case alias: Alias => alias }
 
-  def findByName(name: String): Option[T] = HasValues.find(stores, name)
+  def findByName(name: String): Option[T] = nameIndex.get(name).asInstanceOf[Option[T]]
+
+  // `T` is covariant, so the cache is stored as `Store`.
+  private var indexedStores: Seq[Store] = Seq.empty
+  private var indexedNames: Map[String, Store] = Map.empty
+  private var nameIndexBuilt: Boolean = false
+
+  private def nameIndex: Map[String, Store] =
+    val current: Seq[T] = stores
+    if !nameIndexBuilt || !Stores.sameStores(indexedStores, current) then
+      indexedNames = Stores.nameIndex(current)
+      indexedStores = current.map(store => store: Store)
+      nameIndexBuilt = true
+    indexedNames
 
   def indexOf(store: Store): Int = stores.indexWhere(_ eq store)
 
@@ -104,6 +116,17 @@ trait Stores[+T <: Store] extends Store:
 
 object Stores:
   trait With[+T <: Store](override val stores: Seq[T]) extends Stores[T]
+
+  private def sameStores(cached: Seq[Store], current: Seq[Store]): Boolean =
+    cached.length == current.length && cached.corresponds(current)(_ eq _)
+
+  private def nameIndex(stores: Seq[Store]): Map[String, Store] =
+    val pairs: Seq[(String, Store)] =
+      stores.flatMap(store => store.names.names.map(name => name.name -> store))
+    val duplicates: Set[String] =
+      pairs.map(_._1).groupBy(identity).filter((_, hits) => hits.length > 1).keySet
+    require(duplicates.isEmpty, s"Duplicate names: $duplicates")
+    pairs.toMap
 
   private def splitUrl(urlRaw: String): Seq[String] =
     val url: String = if urlRaw.isEmpty then "/" else urlRaw

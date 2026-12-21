@@ -56,6 +56,55 @@ final class StoreSpec extends AnyFunSuite:
     assert(Root.resolve("").last.names.hasName("Root"))
   }
 
+  test("findByName looks up every child name") {
+    assert(Root.books.findByName("Genesis").contains(Root.genesis))
+    assert(Root.books.findByName("Psalms").contains(Root.psalms))
+    assert(Root.books.findByName("Missing").isEmpty)
+    val named: Store = new Store:
+      override def names: Names = Names(Seq(
+        Name("Genesis", Language.English.toSpec),
+        Name("בראשית", Language.Hebrew.toSpec)
+      ))
+    val books: Stores[Store] = new Stores.With(Seq(named)):
+      override def names: Names = Names("NamedBooks")
+    assert(books.findByName("Genesis").contains(named))
+    assert(books.findByName("בראשית").contains(named))
+  }
+
+  test("findByName rejects duplicate names on one node") {
+    val first: Store = Leaf("Genesis")
+    val second: Store = new Store:
+      override def names: Names = Names(Seq(
+        Name("Genesis", Language.Hebrew.toSpec),
+        Name("Other", Language.English.toSpec)
+      ))
+    val books: Stores[Store] = new Stores.With(Seq(first, second)):
+      override def names: Names = Names("DupBooks")
+    val error: IllegalArgumentException = intercept[IllegalArgumentException] {
+      books.findByName("Other")
+    }
+    assert(error.getMessage.contains("Duplicate names"))
+    assert(error.getMessage.contains("Genesis"))
+  }
+
+  test("findByName rebuilds when stores grows") {
+    final class Growing extends Stores[Store]:
+      override def names: Names = Names("Growing")
+      private var kids: Seq[Store] = Seq(Leaf("A"))
+      // Fresh Seq per read, matching PageNode.stores before freeze.
+      override def stores: Seq[Store] = kids.map(identity)
+      def add(store: Store): Unit = kids = kids :+ store
+
+    val growing: Growing = Growing()
+    assert(growing.findByName("A").isDefined)
+    assert(growing.findByName("B").isEmpty)
+    growing.add(Leaf("B"))
+    assert(growing.findByName("A").isDefined)
+    assert(growing.findByName("B").isDefined)
+    growing.add(Leaf("A"))
+    intercept[IllegalArgumentException] { growing.findByName("B") }
+  }
+
   test("By unknown selector fails; Selector instance does not need a catalog") {
     assert(summon[TermCatalog].getById("book").id == "book")
     intercept[IllegalArgumentException] { By("item", Seq(Root.genesis)) }
