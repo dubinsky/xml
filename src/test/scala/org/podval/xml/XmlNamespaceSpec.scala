@@ -296,6 +296,12 @@ final class XmlNamespaceSpec extends AnyFunSuite:
     assert(reboundXi.uri.contains(other))
     assert(XmlName.parse("xi:include").isInclude)
 
+    val inherited: ZioBlocksXml.Element = parse(
+      s"""<p xmlns:xlink="$other"><c xlink:href="a"/></p>"""
+    )
+    val childHref: ZioXmlName = attrName(children(inherited).head, "xlink:href")
+    assert(childHref.namespace.contains(other))
+
     val xml: Xml.Element = XmlParser.parseXml(s"""<p xmlns:xlink="$other" xlink:href="a"/>""").toOption.get
     val zio: ZioBlocksXml.Element = xml.to[ZioBlocksXml.Element]
     assert(attrName(zio, "xlink:href").namespace.contains(other))

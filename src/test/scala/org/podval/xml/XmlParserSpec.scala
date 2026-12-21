@@ -395,6 +395,7 @@ final class XmlParserSpec extends AnyFunSuite:
     val parsed: Xml.Element =
       XmlParserSax.parseDocument(XmlParserSax.xmlReader, source).toOption.get.root
     assert(parsed.getText == "é")
+    Files.deleteIfExists(file)
   }
 
   test("UTF-8, UTF-16, and UTF-32 BOMs decode") {
@@ -464,4 +465,42 @@ final class XmlParserSpec extends AnyFunSuite:
     val parsed: Xml.Element = parseBytes(bytes, "ISO-8859-1").toOption.get
     assert(parsed.getText == "é")
     assert(parseBytes(bytes).isLeft)
+  }
+
+  test("declaration encoding wins over InputSource.setEncoding") {
+    val bytes: Array[Byte] =
+      """<?xml version="1.0" encoding="UTF-8"?><r>é</r>""".getBytes(StandardCharsets.UTF_8)
+    val parsed: Xml.Element = parseBytes(bytes, "ISO-8859-1").toOption.get
+    assert(parsed.getText == "é")
+  }
+
+  test("UTF-16 and UTF-32 BOMs accept a matching declaration encoding") {
+    val utf16: String = """<?xml version="1.0" encoding="UTF-16"?><r>é</r>"""
+    val utf16be: Array[Byte] =
+      Array[Byte](0xFE.toByte, 0xFF.toByte) ++ utf16.getBytes(StandardCharsets.UTF_16BE)
+    assert(parseBytes(utf16be).toOption.get.getText == "é")
+
+    val utf32: String = """<?xml version="1.0" encoding="UTF-32"?><r>é</r>"""
+    val utf32le: Array[Byte] =
+      Array[Byte](0xFF.toByte, 0xFE.toByte, 0x00, 0x00) ++ utf32.getBytes(Charset.forName("UTF-32LE"))
+    assert(parseBytes(utf32le).toOption.get.getText == "é")
+  }
+
+  test("BOM-less UTF-16 is Left") {
+    val bytes: Array[Byte] =
+      """<?xml version="1.0"?><r/>""".getBytes(StandardCharsets.UTF_16BE)
+    assert(parseBytes(bytes).isLeft)
+    val declared: Array[Byte] =
+      """<?xml version="1.0" encoding="UTF-16"?><r/>""".getBytes(StandardCharsets.UTF_16BE)
+    assert(parseBytes(declared).isLeft)
+  }
+
+  test("EBCDIC declaration encoding is honoured and InputSource is the fallback") {
+    val declared: Array[Byte] =
+      """<?xml version="1.0" encoding="IBM500"?><r>!</r>""".getBytes(Charset.forName("IBM500"))
+    assert(parseBytes(declared).toOption.get.getText == "!")
+
+    val unlabeled: Array[Byte] =
+      """<?xml version="1.0"?><r>!</r>""".getBytes(Charset.forName("IBM500"))
+    assert(parseBytes(unlabeled, "IBM500").toOption.get.getText == "!")
   }

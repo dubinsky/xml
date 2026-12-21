@@ -450,8 +450,8 @@ final class XmlWriterSpec extends AnyFunSuite:
       .set(XmlAttribute.Xmlns("p"), "http://example.com/one")
       .setChildren(Seq(child))
     val dumped: String = render(root)
-    assert(dumped.contains("""xmlns:p="http://example.com/one""""), dumped)
-    assert(dumped.contains("""xmlns:p="http://example.com/two""""), dumped)
+    assert(dumped.contains("""<root xmlns:p="http://example.com/one""""), dumped)
+    assert(dumped.contains("""<p:child xmlns:p="http://example.com/two""""), dumped)
   }
 
   test("prefixed names under an in-scope xmlns still write") {
