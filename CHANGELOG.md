@@ -8,8 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - `ZioBlocksHtml` keeps attribute insertion order.
   A round trip through that adapter no longer sorts names.
-- `parseHtml` returns `html` for a document that has `head`, or `html`/`body` attributes.
-  A fragment still unwraps TagSoup's `html`/`body`.
+- `parseHtml` returns `html` for a document that has `head`, a nested `html`, or `html`/`body` attributes.
+  A fragment still unwraps TagSoup's `html`/`body`, including a root `script` or `frameset`.
   A head-less, attribute-less `<html><body>…` unwraps the same way.
   Two fragment roots stay `Left(Multiple top-level elements)`.
 - `parseXml` keeps an undeclared entity reference such as `&nbsp;` as text in element content and in attribute values.

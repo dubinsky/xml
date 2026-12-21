@@ -132,6 +132,29 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(xml.getText == "a")
   }
 
+  test("parseHtml unwraps a root script or frameset fragment") {
+    val script: Xml.Element = XmlParser.parseHtml("<script>x</script>").toOption.get
+    assert(script.isElement(XmlElement.Script))
+    assert(script.getText == "x")
+    val frameset: Xml.Element = XmlParser.parseHtml("""<frameset><frame src="a"/></frameset>""").toOption.get
+    assert(frameset.isNamed("frameset"))
+  }
+
+  test("parseHtml rejects two fragment roots that TagSoup does not both put in body") {
+    val scripts: Either[XmlError, Xml.Element] = XmlParser.parseHtml("<script>a</script><script>b</script>")
+    assert(scripts.isLeft)
+    assert(scripts.swap.toOption.get.getMessage.contains("Multiple top-level elements"))
+    val mixed: Either[XmlError, Xml.Element] = XmlParser.parseHtml("<script>x</script><p>a</p>")
+    assert(mixed.isLeft)
+    assert(mixed.swap.toOption.get.getMessage.contains("Multiple top-level elements"))
+  }
+
+  test("parseHtml returns html when body has attributes and there is no head") {
+    val xml: Xml.Element = XmlParser.parseHtml("""<body class="x"><p>a</p></body>""").toOption.get
+    assert(xml.isElement(XmlElement.Html))
+    assert(xml.childElements.find(_.isElement(XmlElement.Body)).flatMap(_.get("class")).contains("x"))
+  }
+
   test("keeps text on both sides of a comment") {
     val xml: Xml.Element = XmlParser.parseXml("<p>a<!--c-->b</p>").toOption.get
     assert(xml.getChildren.flatMap(_.asText) == Seq("a", "b"))

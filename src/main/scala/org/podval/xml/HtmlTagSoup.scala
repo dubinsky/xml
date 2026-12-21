@@ -25,31 +25,40 @@ object HtmlTagSoup:
     case filter: XMLFilter => Option(filter.getParent).exists(isReader)
     case other => other.getClass.getName == "org.ccil.cowan.tagsoup.Parser"
 
-  /** TagSoup always wraps the parse in `html`/`body`.
-    * A fragment unwraps to its single element.
-    * A document with `head`, or with `html`/`body` attributes, stays `html`.
+  /** TagSoup always wraps the parse in `html`.
+    * A document with `head`, a nested `html`, or `html`/`body` attributes stays `html`.
+    * Otherwise the invented `html`/`body` wrappers unwrap.
+    * One remaining element is the fragment root.
     * Two fragment roots stay an error.
     * A head-less, attribute-less `<html><body>…` unwraps like a fragment:
     * TagSoup emits the same tree for both.
     */
   private[xml] def documentRoot(root: Xml.Element): Either[XmlError, Xml.Element] =
-    fragmentBody(root) match
-      case None => Right(root)
-      case Some(body) =>
-        body.childElements match
-          case Seq(element) => Right(element)
-          case Seq() => Left(XmlError("XmlBuilder has no document element"))
-          case first +: second +: _ =>
-            Left(XmlError(
-              s"Multiple top-level elements: ${first.getName.localName}, ${second.getName.localName}"
-            ))
+    if isHtmlDocument(root) then Right(root)
+    else
+      fragmentElements(root) match
+        case Seq(element) => Right(element)
+        case Seq() => Left(XmlError("XmlBuilder has no document element"))
+        case first +: second +: _ =>
+          Left(XmlError(
+            s"Multiple top-level elements: ${first.getName.localName}, ${second.getName.localName}"
+          ))
 
-  private def fragmentBody(root: Xml.Element): Option[Xml.Element] =
-    Option.when(
-      root.isElement(XmlElement.Html) &&
-        root.getAttributes.isEmpty &&
-        root.childElements.map(_.getName.localName) == Seq(XmlElement.Body.localName)
-    )(root.childElements.head).filter(_.getAttributes.isEmpty)
+  private def isHtmlDocument(root: Xml.Element): Boolean =
+    root.isElement(XmlElement.Html) && (
+      root.getAttributes.nonEmpty ||
+        root.childElements.exists(_.isElement(XmlElement.Head)) ||
+        root.childElements.exists(_.isElement(XmlElement.Html)) ||
+        root.childElements.find(_.isElement(XmlElement.Body)).exists(_.getAttributes.nonEmpty)
+    )
+
+  // TagSoup puts phrasing under body, and root bogons such as script/frameset beside it.
+  private def fragmentElements(root: Xml.Element): Seq[Xml.Element] =
+    if !root.isElement(XmlElement.Html) then Seq(root)
+    else
+      root.childElements.flatMap: child =>
+        if child.isElement(XmlElement.Body) && child.getAttributes.isEmpty then child.childElements
+        else Seq(child)
 
   // TagSoup puts the XHTML namespace on every element. This filter drops it.
   private final class TagSoupFilter extends XMLFilterImpl:
