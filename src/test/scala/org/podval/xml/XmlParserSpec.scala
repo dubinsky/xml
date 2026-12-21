@@ -101,8 +101,35 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(wrappedFragment.isElement(XmlElement.Div))
 
     val document: String = "<html><head><title>t</title></head><body><p>a</p><p>b</p></body></html>"
-    assert(XmlParser.parseHtml(document).isLeft)
-    assert(XmlParser.parseHtml(s"<div>$document</div>").isLeft)
+    val parsed: Xml.Element = XmlParser.parseHtml(document).toOption.get
+    assert(parsed.isElement(XmlElement.Html))
+    assert(children(parsed).map(_.getName.qName) == Seq("head", "body"))
+    assert(children(parsed).head.getText == "t")
+    assert(children(children(parsed)(1)).map(_.getText) == Seq("a", "b"))
+
+    val wrapped: Xml.Element = XmlParser.parseHtml(s"<div>$document</div>").toOption.get
+    assert(wrapped.isElement(XmlElement.Html))
+    assert(wrapped.childElements.exists(_.isElement(XmlElement.Html)))
+  }
+
+  test("parseHtml returns html for a document with head or html/body attributes") {
+    val withDoctype: Xml.Element =
+      XmlParser.parseHtml("<!DOCTYPE html><html><head><title>t</title></head><body><p>a</p></body></html>").toOption.get
+    assert(withDoctype.isElement(XmlElement.Html))
+    assert(children(withDoctype).map(_.getName.qName) == Seq("head", "body"))
+
+    val withLang: Xml.Element =
+      XmlParser.parseHtml("""<html lang="en"><head><title>t</title></head><body class="x"><p>a</p></body></html>""")
+        .toOption.get
+    assert(withLang.isElement(XmlElement.Html))
+    assert(withLang.get("lang").contains("en"))
+    assert(withLang.childElements.find(_.isElement(XmlElement.Body)).flatMap(_.get("class")).contains("x"))
+  }
+
+  test("parseHtml unwraps a head-less attribute-less html/body document") {
+    val xml: Xml.Element = XmlParser.parseHtml("<html><body><p>a</p></body></html>").toOption.get
+    assert(xml.isElement(XmlElement.P))
+    assert(xml.getText == "a")
   }
 
   test("keeps text on both sides of a comment") {

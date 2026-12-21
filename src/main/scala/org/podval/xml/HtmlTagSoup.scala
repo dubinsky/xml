@@ -25,14 +25,35 @@ object HtmlTagSoup:
     case filter: XMLFilter => Option(filter.getParent).exists(isReader)
     case other => other.getClass.getName == "org.ccil.cowan.tagsoup.Parser"
 
-  private val wrappers: Set[String] = Set(XmlElement.Html, XmlElement.Body).map(_.localName)
+  /** TagSoup always wraps the parse in `html`/`body`.
+    * A fragment unwraps to its single element.
+    * A document with `head`, or with `html`/`body` attributes, stays `html`.
+    * Two fragment roots stay an error.
+    * A head-less, attribute-less `<html><body>…` unwraps like a fragment:
+    * TagSoup emits the same tree for both.
+    */
+  private[xml] def documentRoot(root: Xml.Element): Either[XmlError, Xml.Element] =
+    fragmentBody(root) match
+      case None => Right(root)
+      case Some(body) =>
+        body.childElements match
+          case Seq(element) => Right(element)
+          case Seq() => Left(XmlError("XmlBuilder has no document element"))
+          case first +: second +: _ =>
+            Left(XmlError(
+              s"Multiple top-level elements: ${first.getName.localName}, ${second.getName.localName}"
+            ))
 
-  // TagSoup wraps fragments in <html><body>...</body></html> and puts the XHTML
-  // namespace on every element. This filter undoes both.
+  private def fragmentBody(root: Xml.Element): Option[Xml.Element] =
+    Option.when(
+      root.isElement(XmlElement.Html) &&
+        root.getAttributes.isEmpty &&
+        root.childElements.map(_.getName.localName) == Seq(XmlElement.Body.localName)
+    )(root.childElements.head).filter(_.getAttributes.isEmpty)
+
+  // TagSoup puts the XHTML namespace on every element. This filter drops it.
   private final class TagSoupFilter extends XMLFilterImpl:
     private val suppressedPrefixes: mutable.Set[String] = mutable.Set.empty
-
-    private def suppress(localName: String): Boolean = HtmlTagSoup.wrappers.contains(localName)
 
     private def dropXhtml(uri: String): String =
       if uri == XmlNamespace.xhtml.uri then "" else uri
@@ -45,10 +66,10 @@ object HtmlTagSoup:
       if !suppressedPrefixes.remove(prefix) then super.endPrefixMapping(prefix)
 
     override def startElement(uri: String, localName: String, qName: String, attributes: Attributes): Unit =
-      if !suppress(localName) then super.startElement(dropXhtml(uri), localName, qName, dropXhtml(attributes))
+      super.startElement(dropXhtml(uri), localName, qName, dropXhtml(attributes))
 
     override def endElement(uri: String, localName: String, qName: String): Unit =
-      if !suppress(localName) then super.endElement(dropXhtml(uri), localName, qName)
+      super.endElement(dropXhtml(uri), localName, qName)
 
     private def dropXhtml(attributes: Attributes): Attributes =
       val n: Int = attributes.getLength
