@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `XmlCodec.transform` maps a derived codec after decode and before encode, keeping the element name.
+  `XmlCodec.transformDecode` passes the source element to the decode map.
+- `Name`, `Term`, and `Alias` derive their codecs from the public `Schema.transform`.
+  `Names` derives from `Schema.derived`.
+- A field `@Modifier.config(XmlCodec.Element, name)` names a record or sequence child.
+  One type can be several tags without a second codec.
 - `XmlName` construction requires `localName` and a present prefix to be NCNames.
   `XmlDoctype` construction requires `name` to be a Name and `publicId` to be a PubidLiteral.
   A `systemId` may contain `"` or `'`; markup then uses the other delimiter.

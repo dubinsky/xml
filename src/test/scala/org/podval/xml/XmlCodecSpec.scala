@@ -449,6 +449,43 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(codec.decode(parse("""<chapter n="4"/>""")).toOption.get == ChapterDto(4))
   }
 
+  test("transform maps decode and encode and keeps the element name") {
+    val inner: XmlCodec[ChapterDto] = XmlCodec.derived(using ChapterDto.schema)
+    val codec: XmlCodec[String] = inner.transform(dto => s"n=${dto.n}", text => ChapterDto(text.drop(2).toInt))
+    assert(codec.elementName == "chapter")
+    assert(codec.decode(parse("""<chapter n="4"/>""")).toOption.get == "n=4")
+    val encoded: Xml.Element = codec.encode("n=4")
+    assert(encoded.getName.qName == "chapter")
+    assert(encoded.get("n").contains("4"))
+    assert(codec.registeredType.exists(_.fullName == TypeId.of[String].fullName))
+  }
+
+  test("transformDecode receives the source element") {
+    val inner: XmlCodec[ChapterDto] = XmlCodec.derived(using ChapterDto.schema)
+    val codec: XmlCodec[(ChapterDto, String)] = inner.transformDecode(
+      (element, dto) => (dto, element.getName.qName),
+      _._1
+    )
+    val decoded: (ChapterDto, String) = codec.decode(parse("""<chapter n="7"/>""")).toOption.get
+    assert(decoded == ((ChapterDto(7), "chapter")))
+    assert(codec.encode(decoded).get("n").contains("7"))
+  }
+
+  test("field Element config names one record type under several tags") {
+    val codec: XmlCodec[NumberedSpans] = XmlCodec.derived(using NumberedSpans.schema)
+    val xml: String =
+      """<NumberedSpans><day n="1" from="a"/><weekDay n="2" from="b"/></NumberedSpans>"""
+    val decoded: NumberedSpans = codec.decode(parse(xml)).toOption.get
+    assert(decoded.days == Seq(NumberedSpan(1, Some("a"))))
+    assert(decoded.weekDays == Seq(NumberedSpan(2, Some("b"))))
+    val encoded: Xml.Element = codec.encode(decoded)
+    assert(encoded.childElements.map(_.getName.qName) == Seq("day", "weekDay"))
+    val unannotated: XmlCodec[NumberedSpanBag] = XmlCodec.derived(using NumberedSpanBag.schema)
+    val missed: Either[XmlError, NumberedSpanBag] =
+      unannotated.decode(parse("""<NumberedSpanBag><day n="1"/></NumberedSpanBag>"""))
+    assert(missed.isLeft)
+  }
+
   test("unknown config key fails derivation") {
     val error: XmlError = intercept[XmlError] {
       val codec: XmlCodec[BadConfig] = XmlCodec.derived(using BadConfig.schema)
@@ -720,6 +757,26 @@ object TransientRow:
 final case class ChapterDto(n: Int) derives CanEqual
 object ChapterDto:
   given schema: Schema[ChapterDto] = Schema.derived
+
+final case class NumberedSpan(
+  n: Int,
+  from: Option[String] = None
+) derives CanEqual
+object NumberedSpan:
+  given schema: Schema[NumberedSpan] = Schema.derived
+
+final case class NumberedSpans(
+  @Modifier.config(XmlCodec.Element, "day") days: Seq[NumberedSpan] = Seq.empty,
+  @Modifier.config(XmlCodec.Element, "weekDay") weekDays: Seq[NumberedSpan] = Seq.empty
+) derives CanEqual
+object NumberedSpans:
+  given schema: Schema[NumberedSpans] = Schema.derived
+
+final case class NumberedSpanBag(
+  spans: Seq[NumberedSpan] = Seq.empty
+) derives CanEqual
+object NumberedSpanBag:
+  given schema: Schema[NumberedSpanBag] = Schema.derived
 
 final case class BadConfig(
   @Modifier.config("xml.nope", "") n: String

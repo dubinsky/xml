@@ -82,6 +82,7 @@ Other packages `import XmlCodec.given` (or `import org.podval.xml.given`) for `S
 |Unannotated primitive, or `Option` of a primitive |Attribute. An absent `Option` is `None` and is omitted on encode. A missing required attribute uses its default or fails. |Field name. `@Modifier.rename` renames it. A non-empty `@Modifier.config(XmlCodec.Attribute, qName)` wins over rename. `UseFieldName` (`""`) means rename or the field name.
 |`@Modifier.config(XmlCodec.Text, "")` |Character content of this element. Not an attribute and not a child tag. |`UseFieldName` (`""`) is the required dummy string. Witness: `Named.name` in `XmlCodecSpec`.
 |`@Modifier.config(XmlCodec.Element, name)` on a primitive |Child element |That `name`. This is how a primitive stops being an attribute.
+|`@Modifier.config(XmlCodec.Element, name)` on a record, `Option` of a record, or `Seq` of records |Child element |That `name`. Use this when one type is several tags. `@Modifier.rename` still overrides the same child name.
 |`Option` of a record, or a nested record |Child element |Same `itemNames` order as the `Seq` row.
 |Unannotated `Seq[A]` |Repeated child elements, not an attribute. `@Modifier.config(XmlCodec.Attribute, _)` is the attribute kind instead (chosen before the sequence test). `@Modifier.config(XmlCodec.Include, "")` gathers `xi:include/@href` instead of repeating the item. |If `caseNames` is non-empty, those names (`positive` / `negative`). Encode calls `codec.encode`. A field `@Modifier.rename` or a non-empty `Element` config does not override them. Otherwise: non-empty `Element` config, else rename, else the field name when `isIdentity` (so `Xml.Element` is not `<element>`), else `elementName` when record-like (`Name` is `<name>`), else the field name (a primitive: `tags` → `<tags>`).
 |`Xml.Element` (alias `XmlTree`) |One child. Mixed content is kept. The codec copies the element. |Field name, because `isIdentity` is checked before `isRecordLike`. `elementCodec.elementName` is `"element"` and is not used. Rename or a non-empty `Element` config still overrides. `Schema[Xml.Element]` does not carry the tree.
@@ -110,8 +111,13 @@ The library test of the drop is `PlainIndex` (`<taggedItem>`) versus `TaggedInde
 `Name` is the exception: `instanceOverrides` registers `Name.codec`, so `Seq[Name]` needs neither an annotation nor a
 passed codec.
 
-`NumberedSpanDto` stays on the field, via rename, because one type is several tags (`day`, `weekDay`, `book`, `aliyah`
-in opentorah `TanachDto`).
+`XmlCodec.transform` maps a decoded value and the inverse on encode.
+`XmlCodec.transformDecode` is the same wrap, and the decode map also receives the source element.
+Both keep the inner element name.
+
+`NumberedSpanDto` uses a field `@Modifier.config(XmlCodec.Element, …)` because one type is several tags (`day`, `weekDay`,
+`book`, `aliyah` in opentorah `TanachDto`).
+An unannotated `Seq[NumberedSpanDto]` binds `<numberedSpan>`.
 
 `XmlParser.loadCatalog(from, resourceName, codec, wrapperName)` when the file and root tag differ, and `loadResources`
 decodes one document per `name.xml` (see Catalogs).

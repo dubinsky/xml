@@ -1,5 +1,6 @@
 package org.podval.xml
 
+import org.podval.metadata.Name
 import zio.blocks.schema.Schema
 import zio.blocks.schema.derive.Deriver
 import zio.blocks.typeid.TypeId
@@ -37,6 +38,7 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   * An unannotated primitive is an attribute named after the field.
   * `@Modifier.rename("n")` renames that attribute, or the child tag of a record or identity field.
   * `@Modifier.config(XmlCodec.Element, "comment")` on a field forces a primitive into a child element.
+  * The same field `Element` config names a record or sequence child when one type is several tags.
   * A record's tag defaults to its class name with a trailing `Dto` removed and the first character lower-cased.
   * Two leading capitals are left as written.
   * `@Modifier.config(XmlCodec.Element, "week")` on the class overrides that default.
@@ -72,9 +74,11 @@ object XmlCodec:
     * `@Modifier.rename` is enough to rename it.
     */
   final val Attribute = "xml.attribute"
-  /** Element name on a type, or the child tag that forces a primitive into an element.
+  /** Element name on a type, or the child tag of a field.
     * `@Modifier.config(XmlCodec.Element, "week")` when the default class-name tag is wrong.
-    * A record sequence renamed to a tag it already is uses `@Modifier.rename`.
+    * On a field, a non-empty value names that child, including a record or `Seq` of records.
+    * That is how one type is several tags (`day`, `weekDay`) without a second codec.
+    * `@Modifier.rename` still overrides the same child name.
     */
   final val Element = "xml.element"
   /** Character content of this element: `@Modifier.config(XmlCodec.Text, UseFieldName)`. */
@@ -139,7 +143,9 @@ object XmlCodec:
         case None =>
           throw XmlError("XmlCodec.derived expects a codec from XmlCodec.derived")
     val rootName: Option[(String, String)] = element.map(schema.reflect.typeId.fullName -> _)
-    schema.derive(new XmlCodecDeriver(overrides, rootName))
+    // Deriving `Name` itself cannot read `Name.codec`: that value is this derivation.
+    val registerName: Boolean = schema.reflect.typeId.fullName != TypeId.of[Name].fullName
+    schema.derive(new XmlCodecDeriver(overrides, rootName, registerName))
 
   /** Derive a record whose XML tag comes from `tagField` via `tag`.
     * Pass `Child.codec` to the parent `XmlCodec.derived` so that parent uses this codec.
@@ -189,6 +195,41 @@ trait XmlCodec[A]:
   def encodeNamed(name: String, value: A): Xml.Element
 
   def unsafeDecode(element: Xml.Element): A
+
+  /** Decode, then map. Encode applies `from` first. Element name and flags stay. */
+  inline def transform[B](to: A => B, from: B => A): XmlCodec[B] =
+    transformDecode((_, value) => to(value), from, mapText = true)
+
+  /** Like [[transform]], and the decode map also receives the source element.
+    * Text decode is not supported: there is no element to pass.
+    */
+  inline def transformDecode[B](to: (Xml.Element, A) => B, from: B => A): XmlCodec[B] =
+    transformDecode(to, from, mapText = false)
+
+  private def transformDecode[B](
+    to: (Xml.Element, A) => B,
+    from: B => A,
+    mapText: Boolean
+  )(using typeId: TypeId[B]): XmlCodec[B] =
+    val inner: XmlCodec[A] = this
+    new XmlCodec[B]:
+      override def registeredType: Option[TypeId[?]] =
+        inner.registeredType.map(_ => typeId)
+      override def explicitElementName: Option[String] = inner.explicitElementName
+      override def elementName: String = inner.elementName
+      override def elementNameOf(value: B): String = inner.elementNameOf(from(value))
+      override def caseNames: Seq[String] = inner.caseNames
+      override def isEnumeration: Boolean = inner.isEnumeration
+      override def isRecordLike: Boolean = inner.isRecordLike
+      override def isIdentity: Boolean = inner.isIdentity
+      override def unsafeDecode(element: Xml.Element): B =
+        to(element, inner.unsafeDecode(element))
+      override def encodeNamed(name: String, value: B): Xml.Element =
+        inner.encodeNamed(name, from(value))
+      override def unsafeDecodeText(text: String): B =
+        if mapText then to(Xml.element(inner.elementName), inner.unsafeDecodeText(text))
+        else throw XmlError("XmlCodec.transformDecode does not decode from text")
+      override def encodeText(value: B): String = inner.encodeText(from(value))
 
   def unsafeDecodeText(text: String): A =
     throw XmlError("Type does not decode from text")

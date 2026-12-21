@@ -1,6 +1,7 @@
 package org.podval.metadata
 
-import org.podval.xml.{Xml, XmlCodec, XmlError, XmlParser}
+import org.podval.xml.{XmlCodec, XmlError, XmlParser}
+import zio.blocks.schema.Schema
 
 final case class Names(names: Seq[Name]) extends Language.ToString:
   Names.checkNoDuplicates(names.map(_.name), "names")
@@ -48,15 +49,9 @@ object Names:
         if names.exists(_.name == defaultName.name) then names else names :+ defaultName
       )
 
-  val codec: XmlCodec[Names] = new XmlCodec[Names]:
-    override def elementName: String = "names"
-    override def isRecordLike: Boolean = true
+  given schema: Schema[Names] = Schema.derived
 
-    override def unsafeDecode(element: Xml.Element): Names =
-      Names(Name.codec.decodeChildren(element).fold(error => throw error, identity))
-
-    override def encodeNamed(elName: String, value: Names): Xml.Element =
-      Xml.element(elName, Seq.empty, value.names.map(name => Name.codec.encode(name)))
+  val codec: XmlCodec[Names] = XmlCodec.derived
 
   def combine(one: Names, other: Names, combiner: (Language.Spec, String, String) => String): Names =
     val specs: Seq[Language.Spec] =
