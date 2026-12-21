@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `Names.combine` keeps first-seen `Language.Spec` order: specs from `one.names`, then specs from `other.names`.
 - `XmlDoctype` construction rejects a `PUBLIC` id without a `systemId`.
   Markup no longer emits `<!DOCTYPE name PUBLIC "publicId">`.
 - `XmlCodec.derived` fails at derivation time when a type is a `Map` or `DynamicValue`.

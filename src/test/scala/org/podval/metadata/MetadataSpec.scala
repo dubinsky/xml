@@ -469,6 +469,30 @@ final class MetadataSpec extends AnyFunSuite:
     intercept[IllegalArgumentException] { Language.Russian.pluralCategory(-1) }
   }
 
+  test("Names.combine keeps first-seen language spec order") {
+    val yi: Language.Spec = Language.Yiddish.toSpec
+    val la: Language.Spec = Language.Latin.toSpec
+    val pl: Language.Spec = Language.Polish.toSpec
+    val sv: Language.Spec = Language.Swedish.toSpec
+    val de: Language.Spec = Language.German.toSpec
+    val one: Names = Names(Seq(
+      Name("yidish", yi),
+      Name("latine", la),
+      Name("polski", pl),
+      Name("yiddish", yi)
+    ))
+    val other: Names = Names(Seq(
+      Name("svenska", sv),
+      Name("yidish", yi),
+      Name("Deutsch", de)
+    ))
+    val combined: Names = Names.combine(one, other, (_, left, right) => s"$left-$right")
+    assert(combined.names.map(_.languageSpec) == Seq(yi, la, pl, sv, de))
+    assert(combined.find(yi).get.name == "yidish-yidish")
+    val swapped: Names = Names.combine(other, one, (_, left, right) => s"$left-$right")
+    assert(swapped.names.map(_.languageSpec) == Seq(sv, yi, de, la, pl))
+  }
+
   test("doFind names an empty name list and still falls back when any name exists") {
     val missing: IllegalArgumentException = intercept[IllegalArgumentException] {
       Names(Seq.empty).doFind(ru)

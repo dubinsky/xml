@@ -59,10 +59,10 @@ object Names:
       Xml.element(elName, Seq.empty, value.names.map(name => Name.codec.encode(name)))
 
   def combine(one: Names, other: Names, combiner: (Language.Spec, String, String) => String): Names =
-    val specs: Set[Language.Spec] = one.names.map(_.languageSpec).toSet ++ other.names.map(_.languageSpec)
-    val result: Set[Name] = specs.map(spec =>
-      Name(combiner(spec, one.doFind(spec).name, other.doFind(spec).name), spec))
-    new Names(result.toSeq)
+    val specs: Seq[Language.Spec] =
+      (one.names ++ other.names).map(_.languageSpec).distinct
+    new Names(specs.map(spec =>
+      Name(combiner(spec, one.doFind(spec).name, other.doFind(spec).name), spec)))
 
   private def checkNoDuplicates[T](seq: Seq[T], what: String): Unit =
     val duplicates: Set[T] = seq.groupBy(t => t).filter((_, ts) => ts.length > 1).keySet
