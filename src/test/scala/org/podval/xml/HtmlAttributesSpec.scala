@@ -58,11 +58,22 @@ final class HtmlAttributesSpec extends AnyFunSuite:
     check(div(id := "x", hidden := true, className := "a", className += "b"))
   }
 
-  test("attributes are emitted in alphabetical name order") {
+  test("attributes stay in insertion order, not alphabetical") {
     val el = div(id := "x", hidden := true, className := "a")
     assert(qNames(el) == Seq(
-      "class" -> "a",
+      "id" -> "x",
       "hidden" -> "true",
-      "id" -> "x"
+      "class" -> "a"
     ))
+  }
+
+  test("round trip through ZioBlocksHtml keeps attribute insertion order") {
+    val xml: Xml.Element = XmlParser.parseXml("""<p id="x" class="a" title="t"/>""").toOption.get
+    val html: ZioBlocksHtml.Element = xml.to[ZioBlocksHtml.Element]
+    assert(qNames(html) == Seq("id" -> "x", "class" -> "a", "title" -> "t"))
+    val round: Xml.Element = html.to[Xml.Element]
+    assert(XmlName.asPairs(round.getAttributes) == Seq("id" -> "x", "class" -> "a", "title" -> "t"))
+    val rendered: String = HtmlXmlWriterConfig.render(round)
+    assert(rendered.indexOf("id=") < rendered.indexOf("class="), rendered)
+    assert(rendered.indexOf("class=") < rendered.indexOf("title="), rendered)
   }
