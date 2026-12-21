@@ -287,9 +287,11 @@ private[xml] object XmlParserSax:
 
   private def ebcdicDeclarationEncoding(bytes: Array[Byte]): Option[String] =
     Seq("IBM500", "IBM1026").iterator.map: name =>
-      try declarationEncoding(stripLeadingBom(decode(bytes, Charset.forName(name))))
-      catch
-        case _: XmlError => None
+      val decoded: Option[String] =
+        try Some(stripLeadingBom(decode(bytes, Charset.forName(name))))
+        catch
+          case _: XmlError => None
+      decoded.flatMap(declarationEncoding)
     .collectFirst { case Some(encoding) => encoding }
 
   private def declarationEncoding(text: String): Option[String] =
