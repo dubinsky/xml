@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- Breaking: `NumberedStores.parseNumber` accepts a decimal name only when it is the canonical `Int` spelling
+  (`"1"`, not `"01"` or `"+1"`).
+  Hebrew parsing is unchanged.
+  A path such as `/verse/01` no longer resolves as verse 1.
+- `Stores.findByName` caches the name index in one `@volatile` immutable `(stores, index)` snapshot.
+- Empty `n` on `<name>` is a valid catalog placeholder.
+  Whitespace-only `n` trims to empty.
 - `parseHtml` returns `html` for a real document: `html` attributes, a nested `html`, `body` attributes, an explicit
   `<head` start tag, authored `html` with both `head` and `body`, or empty `<html></html>`.
   A synthesized `head` from `<style>`, `<title>`, `<meta>`, `<link>`, or `<base>` unwraps to that element.
