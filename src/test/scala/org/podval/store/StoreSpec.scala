@@ -144,6 +144,21 @@ final class StoreSpec extends AnyFunSuite:
     assert(Root.resolve("/verse/ב").toUrl == "/verse/2")
   }
 
+  test("parseNumber accepts canonical decimal and Hebrew, not leading zeros") {
+    assert(NumberedStores.parseNumber("1").contains(1))
+    assert(NumberedStores.parseNumber("0").contains(0))
+    assert(NumberedStores.parseNumber("2").contains(2))
+    assert(NumberedStores.parseNumber("ב").contains(2))
+    assert(NumberedStores.parseNumber("01").isEmpty)
+    assert(NumberedStores.parseNumber("00").isEmpty)
+    assert(NumberedStores.parseNumber("+1").isEmpty)
+    assert(NumberedStores.parseNumber("+2").isEmpty)
+    intercept[IllegalArgumentException] { Root.resolve("/verse/01") }
+    intercept[IllegalArgumentException] { Root.resolve("/verse/+2") }
+    assert(Root.resolve("/verse/2").lastAs[Num].number == 2)
+    assert(Root.resolve("/verse/ב").lastAs[Num].number == 2)
+  }
+
   test("By.Numbered name overload takes name2number / number2names") {
     val days: By.Numbered[Num] = By.Numbered(
       "verse",
