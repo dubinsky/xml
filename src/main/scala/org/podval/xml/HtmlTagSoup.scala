@@ -49,7 +49,7 @@ object HtmlTagSoup:
       root.getAttributes.nonEmpty ||
         root.childElements.exists(_.isElement(XmlElement.Head)) ||
         root.childElements.exists(_.isElement(XmlElement.Html)) ||
-        root.childElements.find(_.isElement(XmlElement.Body)).exists(_.getAttributes.nonEmpty)
+        root.childElements.exists(child => child.isElement(XmlElement.Body) && child.getAttributes.nonEmpty)
     )
 
   // TagSoup puts phrasing under body, and root bogons such as script/frameset beside it.
