@@ -19,7 +19,7 @@ implementation 'org.podval:org.podval.xml:0.10.0'
 A foreign tree converts with `element.to[Xml.Element]` (`import Xml.given`), and `element.to[TO]` goes the other way.
 `parseHtml` uses TagSoup (HTML only: no namespaces, names are lower-cased; not for TEI).
 A fragment unwraps TagSoup's `html`/`body` and returns the single element root.
-A document with `head`, or with `html`/`body` attributes, returns `html`.
+A document with `head`, a nested `html`, or `html`/`body` attributes returns `html`.
 A head-less, attribute-less `<html><body>…` unwraps like a fragment.
 Two fragment roots are `Left`.
 `xi:include` is not expanded.
