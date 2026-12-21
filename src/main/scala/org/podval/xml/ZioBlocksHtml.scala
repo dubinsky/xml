@@ -6,6 +6,7 @@ import zio.blocks.html.Dom as XML
 
 // XML AST for ZIO Blocks HTML.
 // `import ZioBlocksHtml.given` to convert (`element.to[ZioBlocksHtml.Element]`).
+// HTML has no namespace scope; a URI is kept with an xmlns attribute.
 object ZioBlocksHtml extends XmlAst[XML.Element]:
   given ZioBlocksHtml.type = this
 
@@ -24,14 +25,16 @@ object ZioBlocksHtml extends XmlAst[XML.Element]:
     name: XmlName,
     attributes: Seq[(XmlName, String)],
     children: Nodes
-  ): Element = XML.Element.Generic(
-    tag = name.qName,
-    children = Chunk.from(children),
-    attributes = Chunk.from(attributes).map((name, value) => XML.Attribute.KeyValue(
-      name.qName,
-      XML.AttributeValue.StringValue(value)
-    ))
-  )
+  ): Element =
+    val stored: Seq[(XmlName, String)] = attributes ++ XmlName.xmlnsDeclarations(name, attributes)
+    XML.Element.Generic(
+      tag = name.qName,
+      children = Chunk.from(children),
+      attributes = Chunk.from(stored).map((name, value) => XML.Attribute.KeyValue(
+        name.qName,
+        XML.AttributeValue.StringValue(value)
+      ))
+    )
 
   override def foldNode[A](
     node: Node,
@@ -46,7 +49,8 @@ object ZioBlocksHtml extends XmlAst[XML.Element]:
     case XML.Text(content) => text(content)
     case _ => unknown
 
-  override def nameOf(element: Element): XmlName = XmlName.parseQName(element.tag)
+  override def nameOf(element: Element): XmlName =
+    XmlName.parseDeclared(element.tag, attributesOf(element), isAttribute = false)
 
   override def childrenOf(element: Element): Nodes = element.children
 
@@ -55,9 +59,11 @@ object ZioBlocksHtml extends XmlAst[XML.Element]:
     * One pair per name, sorted by name. Boolean attributes pass through.
     */
   override def attributesOf(element: Element): Seq[(XmlName, String)] =
-    Chunk.from(element.attributes.groupBy(attributeName).view.mapValues(mergeAttribute))
-      .sortBy(_._1)
-      .map((name, value) => (XmlName.parse(name, isAttribute = true), value))
+    val strings: Seq[(String, String)] =
+      Chunk.from(element.attributes.groupBy(attributeName).view.mapValues(mergeAttribute))
+        .sortBy(_._1)
+        .map((name, value) => name -> value)
+    strings.map((name, value) => XmlName.parse(name, strings, isAttribute = true) -> value)
 
   private def mergeAttribute(attributes: Chunk[XML.Attribute]): String =
     val base: Option[String] = attributes.collect {
