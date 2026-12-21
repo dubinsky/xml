@@ -396,6 +396,13 @@ final class XmlParserSpec extends AnyFunSuite:
     val authored: Xml.Element =
       XmlParser.parseHtml("<html><head></head><body><p>a</p></body></html>").toOption.get
     assert(authored.isElement(XmlElement.Html))
+
+    val commentedHead: Xml.Element = XmlParser.parseHtml("<!-- <head fake --><p>a</p>").toOption.get
+    assert(commentedHead.isElement(XmlElement.P))
+    val attrHead: Xml.Element = XmlParser.parseHtml("""<p title="<head>">a</p>""").toOption.get
+    assert(attrHead.isElement(XmlElement.P))
+    val upperHead: Xml.Element = XmlParser.parseHtml("<HEAD><title>t</title></HEAD>").toOption.get
+    assert(upperHead.isElement(XmlElement.Html))
   }
 
   test("parseHtml accepts surrounding whitespace and comments and rejects mixed text") {

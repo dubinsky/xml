@@ -107,7 +107,10 @@ object HtmlTagSoup:
       element.isElement(XmlElement.Head) || element.isElement(XmlElement.Body)
     )
 
-  /** ASCII case-insensitive start tag, scanned by consuming the suffix after `<`. */
+  /** ASCII case-insensitive start tag, scanned by consuming the suffix after `<`.
+    * Comments, PIs, declarations, end tags, and quoted attribute values are skipped
+    * so a `<head` inside those is not an explicit start tag.
+    */
   private def hasAsciiStartTag(source: String, name: String): Boolean =
     @scala.annotation.tailrec
     def loop(rest: String): Boolean =
@@ -115,8 +118,16 @@ object HtmlTagSoup:
       if start < 0 then false
       else
         val afterLt: String = rest.drop(start + 1)
-        if startsWithAsciiIgnoreCase(afterLt, name) && tagNameEnds(afterLt.drop(name.length)) then true
-        else loop(afterLt)
+        if afterLt.startsWith("!--") then
+          val end: Int = afterLt.indexOf("-->")
+          if end < 0 then false else loop(afterLt.drop(end + 3))
+        else if afterLt.startsWith("?") then
+          val end: Int = afterLt.indexOf("?>")
+          if end < 0 then false else loop(afterLt.drop(end + 2))
+        else if afterLt.startsWith("!") || afterLt.startsWith("/") then
+          loop(skipTag(afterLt.drop(1)))
+        else if startsWithAsciiIgnoreCase(afterLt, name) && tagNameEnds(afterLt.drop(name.length)) then true
+        else loop(skipTag(afterLt))
     loop(source)
 
   private def startsWithAsciiIgnoreCase(text: String, name: String): Boolean =
@@ -124,6 +135,26 @@ object HtmlTagSoup:
 
   private def tagNameEnds(afterName: String): Boolean =
     afterName.headOption.forall(c => c <= ' ' || c == '>' || c == '/')
+
+  /** Suffix after the next unquoted `>` of a tag, or empty if the tag does not close. */
+  private def skipTag(rest: String): String =
+    @scala.annotation.tailrec
+    def loop(remaining: String): String =
+      val gt: Int = remaining.indexOf('>')
+      if gt < 0 then ""
+      else
+        val doubleQuote: Int = remaining.indexOf('"')
+        val singleQuote: Int = remaining.indexOf('\'')
+        val quoteAt: Option[Int] =
+          Seq(doubleQuote, singleQuote).filter(index => index >= 0 && index < gt).minOption
+        quoteAt match
+          case Some(index) =>
+            val quote: String = remaining.substring(index, index + 1)
+            val afterOpen: String = remaining.drop(index + 1)
+            val close: Int = afterOpen.indexOf(quote)
+            if close < 0 then "" else loop(afterOpen.drop(close + 1))
+          case None => remaining.drop(gt + 1)
+    loop(rest)
 
   // TagSoup puts the XHTML namespace on every element. This filter drops it.
   private final class TagSoupFilter extends XMLFilterImpl:
