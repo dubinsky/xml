@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `ZioBlocksHtml` binds prefixed element and attribute names from sibling `xmlns` declarations, and writes `xmlns*`
+  for URIs that are not already declared, matching `ScalaTags`.
 - `Stores.findByName` looks up a name-to-store index. The index rebuilds when `stores` changes.
   Duplicate names on one node throw `IllegalArgumentException`.
 - `Names.combine` keeps first-seen `Language.Spec` order: specs from `one.names`, then specs from `other.names`.

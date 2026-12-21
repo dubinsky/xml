@@ -1,0 +1,68 @@
+package org.podval.xml
+
+import Xml.given
+import ZioBlocksHtml.given
+import org.scalatest.funsuite.AnyFunSuite
+
+final class ZioBlocksHtmlSpec extends AnyFunSuite:
+  private val tei: String = "http://www.tei-c.org/ns/1.0"
+
+  private def attr(element: ZioBlocksHtml.Element, attribute: XmlAttribute): Option[String] =
+    element.getAttributes.collectFirst { case (name, value) if name.is(attribute) => value }
+
+  test("qualified names keep a declared URI") {
+    val el: ZioBlocksHtml.Element = ZioBlocksHtml.element(
+      "tei:p",
+      Seq("xmlns:tei" -> tei, "xml:id" -> "n1"),
+      Seq(ZioBlocksHtml.text("a"))
+    )
+    assert(el.getName.qName == "tei:p")
+    assert(el.getName.uri.contains(tei))
+    assert(attr(el, XmlAttribute.XmlId).contains("n1"))
+    val renamed: ZioBlocksHtml.Element = ZioBlocksHtml.withName(el, "div")
+    assert(renamed.getName.qName == "div")
+    assert(renamed.getName.uri.isEmpty)
+  }
+
+  test("a custom prefixed attribute keeps its URI from a sibling xmlns declaration") {
+    val el: ZioBlocksHtml.Element = ZioBlocksHtml.element(
+      "p",
+      Seq("xmlns:tei" -> tei, "tei:n" -> "1"),
+      Seq.empty
+    )
+    val n: XmlName = el.getAttributes.collect { case (name, _) if name.qName == "tei:n" => name }.head
+    assert(n.uri.contains(tei))
+    assert(el.getAttributes.collectFirst { case (name, value) if name.qName == "tei:n" => value }.contains("1"))
+  }
+
+  test("to round-trips a prefixed element and an inherited namespace") {
+    val xml: Xml.Element = XmlParser.parseXml(
+      s"""<tei:p xmlns:tei="$tei"><tei:hi>a</tei:hi></tei:p>"""
+    ).toOption.get
+    val html: ZioBlocksHtml.Element = xml.to[ZioBlocksHtml.Element]
+    assert(html.getName.qName == "tei:p")
+    assert(html.getName.uri.contains(tei))
+    val hi: ZioBlocksHtml.Element = html.getChildren.flatMap(_.asElement).head
+    assert(hi.getName.qName == "tei:hi")
+    assert(hi.getName.uri.contains(tei))
+    val round: Xml.Element = html.to[Xml.Element]
+    assert(round.getName.qName == "tei:p")
+    assert(round.getName.uri.contains(tei))
+    assert(round.get(XmlAttribute.Xmlns("tei")).contains(tei))
+    val roundHi: Xml.Element = round.childElements.head
+    assert(roundHi.getName.qName == "tei:hi")
+    assert(roundHi.getName.uri.contains(tei))
+    assert(roundHi.getText == "a")
+  }
+
+  test("to keeps a custom prefixed attribute URI without xmlns on that element") {
+    val xml: Xml.Element = XmlParser.parseXml(
+      s"""<p xmlns:tei="$tei"><hi tei:n="1"/></p>"""
+    ).toOption.get
+    val round: Xml.Element = xml.to[ZioBlocksHtml.Element].to[Xml.Element]
+    val hi: Xml.Element = round.childElements.head
+    assert(hi.getName.qName == "hi")
+    val n: XmlName = hi.getAttributes.collect { case (name, _) if name.qName == "tei:n" => name }.head
+    assert(n.uri.contains(tei))
+    assert(hi.get("tei:n").contains("1"))
+  }
