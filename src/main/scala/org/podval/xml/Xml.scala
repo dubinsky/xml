@@ -4,27 +4,17 @@ import scala.annotation.unused
 
 /** Node of the XML tree owned by this library. */
 sealed trait XmlNode derives CanEqual:
-  def asElement: Option[XmlNode.Element] = this match
-    case element: XmlNode.Element => Some(element)
-    case _ => None
+  def asElement: Option[XmlNode.Element] = Xml.asElement(this)
 
-  def asText: Option[String] = this match
-    case XmlNode.Text(value) => Some(value)
-    case _ => None
+  def asText: Option[String] = Xml.asText(this)
 
-  def asCData: Option[String] = this match
-    case XmlNode.CData(value) => Some(value)
-    case _ => None
+  def asCData: Option[String] = Xml.asCData(this)
 
-  def asComment: Option[String] = this match
-    case XmlNode.Comment(value) => Some(value)
-    case _ => None
+  def asComment: Option[String] = Xml.asComment(this)
 
-  def asProcessingInstruction: Option[(String, String)] = this match
-    case XmlNode.ProcessingInstruction(target, data) => Some((target, data))
-    case _ => None
+  def asProcessingInstruction: Option[(String, String)] = Xml.asProcessingInstruction(this)
 
-  def asAtom: Option[String] = asText.orElse(asCData)
+  def asAtom: Option[String] = Xml.asAtom(this)
 
   def fold[A](
     element: XmlNode.Element => A,
@@ -33,15 +23,13 @@ sealed trait XmlNode derives CanEqual:
     comment: String => A,
     processingInstruction: (String, String) => A,
     @unused unknown: => A
-  ): A = XmlNode.fold(this, element, text, cdata, comment, processingInstruction)
+  ): A = Xml.fold(this)(element, text, cdata, comment, processingInstruction, unknown)
 
-  def isWhitespace: Boolean = asText.exists(_.trim.isEmpty)
+  def isWhitespace: Boolean = Xml.isWhitespace(this)
 
-  def isCharacters: Boolean = asCData.isDefined || asText.exists(_.trim.nonEmpty)
+  def isCharacters: Boolean = Xml.isCharacters(this)
 
-  def getText: String = asAtom
-    .orElse(asElement.map(el => el.getChildren.map(_.getText).mkString))
-    .getOrElse("")
+  def getText: String = Xml.getText(this)
 
 /** Comment or processing instruction outside the document element (`Misc` minus whitespace). */
 sealed trait XmlMisc extends XmlNode derives CanEqual:
