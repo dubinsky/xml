@@ -375,6 +375,19 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(withTitle.title.map(_.value).contains("Go"))
   }
 
+  test("decodeOrThrow returns the decoded value") {
+    val codec: XmlCodec[Language] = XmlCodec.derived(using Language.schema)
+    assert(codec.decodeOrThrow(parse("""<Language ident="ru"/>""")) == Language("ru"))
+  }
+
+  test("decodeOrThrow throws the decode XmlError") {
+    val codec: XmlCodec[Language] = XmlCodec.derived(using Language.schema)
+    val element: Xml.Element = parse("<Language/>")
+    val expected: String = codec.decode(element).swap.toOption.get.getMessage
+    val thrown: XmlError = intercept[XmlError](codec.decodeOrThrow(element))
+    assert(thrown.getMessage == expected, thrown.getMessage)
+  }
+
   test("decodeCatalog reads wrapper children") {
     val codec: XmlCodec[Language] = XmlCodec.derived(using Language.schema)
     val xml: String = """<Languages>
@@ -385,12 +398,30 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(decoded.map(_.ident) == Seq("ru", "he"))
   }
 
+  test("decodeCatalogOrThrow returns wrapper children") {
+    val codec: XmlCodec[Language] = XmlCodec.derived(using Language.schema)
+    val xml: String = """<Languages>
+      |  <Language ident="ru"/>
+      |  <Language ident="he"/>
+      |</Languages>""".stripMargin
+    assert(codec.decodeCatalogOrThrow(parse(xml), "Languages").map(_.ident) == Seq("ru", "he"))
+  }
+
   test("decodeCatalog rejects the wrong wrapper name") {
     val codec: XmlCodec[Language] = XmlCodec.derived(using Language.schema)
     val result: Either[XmlError, Seq[Language]] =
       codec.decodeCatalog(parse("""<No><Language ident="ru"/></No>"""), "Languages")
     assert(result.isLeft)
     assert(result.swap.toOption.get.getMessage.contains("Expected catalog 'Languages'"))
+  }
+
+  test("decodeCatalogOrThrow throws on the wrong wrapper name") {
+    val codec: XmlCodec[Language] = XmlCodec.derived(using Language.schema)
+    val root: Xml.Element = parse("""<No><Language ident="ru"/></No>""")
+    val expected: String = codec.decodeCatalog(root, "Languages").swap.toOption.get.getMessage
+    val thrown: XmlError = intercept[XmlError](codec.decodeCatalogOrThrow(root, "Languages"))
+    assert(thrown.getMessage == expected, thrown.getMessage)
+    assert(thrown.getMessage.contains("Expected catalog 'Languages'"))
   }
 
   test("decodeCatalog fails on a child that does not decode") {
@@ -483,17 +514,6 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(encoded.getName.qName == "chapter")
     assert(encoded.get("n").contains("4"))
     assert(codec.decode(parse("""<chapter n="4"/>""")).toOption.get == ChapterDto(4))
-  }
-
-  test("transform maps decode and encode and keeps the element name") {
-    val inner: XmlCodec[ChapterDto] = XmlCodec.derived(using ChapterDto.schema)
-    val codec: XmlCodec[String] = inner.transform(dto => s"n=${dto.n}", text => ChapterDto(text.drop(2).toInt))
-    assert(codec.elementName == "chapter")
-    assert(codec.decode(parse("""<chapter n="4"/>""")).toOption.get == "n=4")
-    val encoded: Xml.Element = codec.encode("n=4")
-    assert(encoded.getName.qName == "chapter")
-    assert(encoded.get("n").contains("4"))
-    assert(codec.registeredType.exists(_.fullName == TypeId.of[String].fullName))
   }
 
   test("transformDecode receives the source element") {

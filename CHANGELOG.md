@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `decodeOrThrow` and `decodeCatalogOrThrow` throw the `XmlError` that `decode` and `decodeCatalog` return as `Left`.
+- `getNonEmpty` on `Xml.Element` returns the trimmed attribute value, or `None` when the attribute is missing, empty, or
+  whitespace-only. `getNonEmpty("id")` does not see `xml:id`; `getNonEmpty(XmlAttribute)` is Clark identity.
+- `set(attribute, None)` and `setId(None)` leave the current value unchanged. `remove` drops an attribute.
+- Breaking: `XmlCodec.transform` is removed. `XmlCodec.transformDecode` still maps a decoded value and receives the source
+  element.
+- Breaking: `XmlCodec.decodeChildren` is `private[xml]`. Callers use `decodeCatalog` or decode each child.
+- Breaking: `XmlBuilder` is `private[xml]`.
 - `parseXml` returns a document unchanged when it has no undeclared named entity to rewrite, copies unchanged
   slices when a rewrite is needed, and maps parse-error columns only after a rewrite.
   The rewrite scan consumes unchanged tag, attribute, and doctype spans instead of one character at a time.
@@ -82,8 +90,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   `XmlCodec.decode` returns that failure as `Left`.
 - `XmlError` extends `Exception`.
   Java callers of `loadCatalog` catch `XmlError`; `attemptCatalog` stays in `Either`.
-- `XmlCodec.transform` maps a derived codec after decode and before encode, keeping the element name.
-  `XmlCodec.transformDecode` passes the source element to the decode map.
+- `XmlCodec.transformDecode` maps a derived codec after decode and before encode, keeping the element name, and passes the
+  source element to the decode map.
 - `Name`, `Term`, and `Alias` derive their codecs from the public `Schema.transform`.
   `Names` derives from `Schema.derived`.
 - A field `@Modifier.config(XmlCodec.Element, name)` names a record or sequence child.
@@ -503,7 +511,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   XHTML has no prefix.
 - Drop `XmlParserStAX`.
   Parse is SAX only (`XmlParser`); `XmlParserSax` is package-private.
-  `XmlBuilder` stays public.
 - `XmlAst` can represent comments and processing instructions; HTML drops them.
   `element.to[TO]` copies them when both sides have them.
   `XmlWriter` emits `<!-- -->` and `<?target data?>`.

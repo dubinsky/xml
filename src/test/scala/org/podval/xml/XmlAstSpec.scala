@@ -130,6 +130,51 @@ final class XmlAstSpec extends AnyFunSuite:
     assert(removed.get(XmlAttribute.Title).isEmpty)
   }
 
+  test("set with None leaves the current attribute; remove drops it") {
+    val xml: Xml.Element = parse("""<img alt="photo" id="keep"/>""")
+    val unchanged: Xml.Element = xml.set("alt", None).set(XmlAttribute.Title, None).setId(None)
+    assert(unchanged.get("alt").contains("photo"))
+    assert(unchanged.getId.contains("keep"))
+    val written: Xml.Element = xml.set("alt", Some("")).set(XmlAttribute.Id, Some("next"))
+    assert(written.get("alt").contains(""))
+    assert(written.getId.contains("next"))
+    val removed: Xml.Element = xml.remove("alt").remove(XmlAttribute.Id)
+    assert(removed.get("alt").isEmpty)
+    assert(removed.getId.isEmpty)
+  }
+
+  test("getNonEmpty trims and treats blank as absent") {
+    val absent: Xml.Element = parse("<p/>")
+    assert(absent.getNonEmpty("n").isEmpty)
+    assert(absent.getNonEmpty(XmlAttribute.Id).isEmpty)
+
+    val empty: Xml.Element = parse("""<p n="" id=""/>""")
+    assert(empty.get("n").contains(""))
+    assert(empty.getNonEmpty("n").isEmpty)
+    assert(empty.getNonEmpty(XmlAttribute.Id).isEmpty)
+
+    val blank: Xml.Element = parse("""<p n="  " id="   "/>""")
+    assert(blank.get("n").contains("  "))
+    assert(blank.getNonEmpty("n").isEmpty)
+    assert(blank.getNonEmpty(XmlAttribute.Id).isEmpty)
+
+    val padded: Xml.Element = parse("""<p n="  keep  " id="  n1  "/>""")
+    assert(padded.get("n").contains("  keep  "))
+    assert(padded.getNonEmpty("n").contains("keep"))
+    assert(padded.getNonEmpty(XmlAttribute.Id).contains("n1"))
+
+    val ids: Xml.Element = parse("""<p xml:id="xml" id="plain"/>""")
+    assert(ids.getNonEmpty("id").contains("plain"))
+    assert(ids.getNonEmpty("xml:id").contains("xml"))
+    assert(ids.getNonEmpty(XmlAttribute.Id).contains("plain"))
+    assert(ids.getNonEmpty(XmlAttribute.XmlId).contains("xml"))
+    val xmlOnly: Xml.Element = parse("""<p xml:id="xml"/>""")
+    assert(xmlOnly.getNonEmpty("id").isEmpty)
+    assert(xmlOnly.getNonEmpty(XmlAttribute.Id).isEmpty)
+    assert(xmlOnly.getNonEmpty("xml:id").contains("xml"))
+    assert(xmlOnly.getNonEmpty(XmlAttribute.XmlId).contains("xml"))
+  }
+
   test("fold dispatches node kinds") {
     val xml: Xml.Element = parse("<p>a<!--c--><?pi d?><![CDATA[b]]><x/></p>")
     val kinds: Seq[String] = xml.getChildren.map: n =>
