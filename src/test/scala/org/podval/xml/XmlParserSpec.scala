@@ -308,6 +308,46 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(error.getMessage.startsWith(s"1:$column:"), error.getMessage)
   }
 
+  test("parseXml reports a syntax error on the original column when no entity was rewritten") {
+    val source: String = "<root>\n  <child>\n</root>"
+    val result: Either[XmlError, Xml.Element] = XmlParser.parseXml(source)
+    assert(result.isLeft)
+    val sax: SAXParseException = result.swap.toOption.get.getCause.asInstanceOf[SAXParseException]
+    assert(sax.getLineNumber == 3, sax.getLineNumber.toString)
+    assert(sax.getColumnNumber == 3, sax.getColumnNumber.toString)
+    assert(source.linesIterator.drop(2).next().startsWith("</root>"))
+  }
+
+  test("parseXml reports a later-line syntax error after an undeclared entity rewrite") {
+    val source: String = "<r>\n  <p>a&nbsp;b</p>\n  <q>c</s>\n</r>"
+    val result: Either[XmlError, Xml.Element] = XmlParser.parseXml(source)
+    assert(result.isLeft)
+    val sax: SAXParseException = result.swap.toOption.get.getCause.asInstanceOf[SAXParseException]
+    val column: Int = source.linesIterator.drop(2).next().indexOf("</s>") + 3
+    assert(sax.getLineNumber == 3, sax.getLineNumber.toString)
+    assert(sax.getColumnNumber == column, s"${sax.getColumnNumber} != $column")
+  }
+
+  test("parseXml keeps declared entities, numeric references, comments, CDATA, and PIs") {
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow(
+      "<p>a&amp;b&lt;c&#160;d&#xA0;e<!-- &nbsp; --><![CDATA[f&nbsp;g]]><?pi &nbsp; ?>h</p>"
+    )
+    assert(xml.getChildren.flatMap(_.asText).mkString == "a&b<c\u00a0d\u00a0eh")
+    assert(xml.getChildren.flatMap(_.asComment) == Seq(" &nbsp; "))
+    assert(xml.getChildren.flatMap(_.asCData) == Seq("f&nbsp;g"))
+    assert(xml.getChildren.flatMap(_.asProcessingInstruction) == Seq(("pi", "&nbsp; ")))
+  }
+
+  test("parseXml reports a syntax error after comments, CDATA, and PIs at the original column") {
+    val source: String = "<p><!-- &nbsp; --><![CDATA[x&nbsp;y]]><?pi &nbsp; ?></q>"
+    val result: Either[XmlError, Xml.Element] = XmlParser.parseXml(source)
+    assert(result.isLeft)
+    val sax: SAXParseException = result.swap.toOption.get.getCause.asInstanceOf[SAXParseException]
+    val column: Int = source.indexOf("</q>") + 3
+    assert(sax.getLineNumber == 1, sax.getLineNumber.toString)
+    assert(sax.getColumnNumber == column, s"${sax.getColumnNumber} != $column")
+  }
+
   test("parseXml does not resolve an external entity from a SYSTEM doctype") {
     val dir = Files.createTempDirectory("xxe")
     val secret = dir.resolve("secret.txt")

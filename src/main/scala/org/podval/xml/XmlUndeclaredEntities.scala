@@ -16,17 +16,16 @@ private[xml] object XmlUndeclaredEntities:
 
   final class Rewritten(
     val text: String,
-    private val originalAt: Array[Int],
+    private val rewriteAt: Array[Int],
     private val original: String
   ):
     /** SAX reports a column in the rewritten text. Map it back to `original`. */
     def relocate(error: SAXParseException): SAXParseException =
       if error.getLineNumber < 1 || error.getColumnNumber < 1 then error
+      else if rewriteAt.isEmpty then error
       else
         val rewrittenIndex: Int = indexAt(text, error.getLineNumber, error.getColumnNumber)
-        val originalIndex: Int =
-          if rewrittenIndex >= originalAt.length then original.length
-          else originalAt(rewrittenIndex)
+        val originalIndex: Int = originalIndexAt(rewrittenIndex)
         val (line: Int, column: Int) = location(original, originalIndex)
         SAXParseException(
           error.getMessage,
@@ -37,19 +36,41 @@ private[xml] object XmlUndeclaredEntities:
           error
         )
 
+    /** Each rewrite inserts `amp;` after the original `&`, so four rewritten
+      * characters share that original index. Unchanged slices keep a constant
+      * offset of four per earlier rewrite.
+      */
+    private def originalIndexAt(rewrittenIndex: Int): Int =
+      if rewrittenIndex >= text.length then original.length
+      else
+        @tailrec
+        def map(i: Int, extra: Int): Int =
+          if i >= rewriteAt.length then rewrittenIndex - extra
+          else
+            val rewrittenAmp: Int = rewriteAt(i) + extra
+            if rewrittenIndex < rewrittenAmp then rewrittenIndex - extra
+            else if rewrittenIndex < rewrittenAmp + 5 then rewriteAt(i)
+            else map(i + 1, extra + 4)
+        map(0, 0)
+
   def rewrite(original: String): Rewritten =
-    val out: StringBuilder = StringBuilder()
-    val originalAt: mutable.ArrayBuffer[Int] = mutable.ArrayBuffer.empty
+    var out: java.lang.StringBuilder = null
+    val rewriteAt: mutable.ArrayBuffer[Int] = mutable.ArrayBuffer.empty
+
+    def rewriting: Boolean = out != null
+
+    def beginRewrite(at: Int): Unit =
+      if !rewriting then
+        out = java.lang.StringBuilder(original.length + 16)
+        if at > 0 then out.append(original, 0, at)
 
     def emitSlice(start: Int, end: Int): Unit =
-      original.substring(start, end).zipWithIndex.foreach: (char, offset) =>
-        out.append(char)
-        originalAt += start + offset
+      if rewriting && start < end then out.append(original, start, end)
 
     def emitAmp(at: Int): Unit =
-      "&amp;".foreach: char =>
-        out.append(char)
-        originalAt += at
+      beginRewrite(at)
+      out.append("&amp;")
+      rewriteAt += at
 
     def copyThrough(rest: String, at: Int, marker: String): (String, Int) =
       val found: Int = rest.indexOf(marker)
@@ -157,7 +178,8 @@ private[xml] object XmlUndeclaredEntities:
         scan(tail, at + plain.length, inTag = false, None)
 
     scan(original, 0, inTag = false, None)
-    Rewritten(out.toString, originalAt.toArray, original)
+    if !rewriting then Rewritten(original, Array.empty, original)
+    else Rewritten(out.toString, rewriteAt.toArray, original)
 
   private def nameStart(char: Char): Boolean =
     char == ':' || char == '_' || char.isLetter
