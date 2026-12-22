@@ -206,7 +206,13 @@ trait XmlCodec[A]:
   /** Map a decoded value, and the inverse on encode. The decode map also receives the source element.
     * Element name and flags stay. Text decode is not supported: there is no element to pass.
     */
-  inline def transformDecode[B](to: (Xml.Element, A) => B, from: B => A)(using typeId: TypeId[B]): XmlCodec[B] =
+  inline def transformDecode[B](to: (Xml.Element, A) => B, from: B => A): XmlCodec[B] =
+    transformDecodeCodec(to, from)
+
+  private def transformDecodeCodec[B](
+    to: (Xml.Element, A) => B,
+    from: B => A
+  )(using typeId: TypeId[B]): XmlCodec[B] =
     val inner: XmlCodec[A] = this
     new XmlCodec[B]:
       override def registeredType: Option[TypeId[?]] =
