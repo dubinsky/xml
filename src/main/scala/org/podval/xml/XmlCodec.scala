@@ -156,7 +156,7 @@ object XmlCodec:
   extension [A](codec: XmlCodec[A])
     /** Decode each element child of `root`. Whitespace and comments are ignored;
       * leftover character content is an error. */
-    def decodeChildren(root: Xml.Element): Either[XmlError, Seq[A]] =
+    private[xml] def decodeChildren(root: Xml.Element): Either[XmlError, Seq[A]] =
       val nodes: Seq[XmlNode] = root.getChildren
       val leftover: Seq[String] = nodes
         .filter(_.asElement.isEmpty)
@@ -179,6 +179,10 @@ object XmlCodec:
         Left(XmlError(s"Expected catalog '$name', found '${root.getName.qName}'"))
       else codec.decodeChildren(root)
 
+    /** Decode catalog children, or throw the `XmlError` that [[decodeCatalog]] returns as `Left`. */
+    def decodeCatalogOrThrow(root: Xml.Element, name: String): Seq[A] =
+      codec.decodeCatalog(root, name).fold(throw _, identity)
+
 trait XmlCodec[A]:
   def elementName: String
 
@@ -188,6 +192,9 @@ trait XmlCodec[A]:
       case e: XmlError => Left(e)
       case e if NonFatal(e) => Left(XmlError(Option(e.getMessage).getOrElse(e.toString), e))
 
+  /** Decode, or throw the `XmlError` that [[decode]] returns as `Left`. */
+  def decodeOrThrow(element: Xml.Element): A = decode(element).fold(throw _, identity)
+
   def elementNameOf(value: A): String = elementName
 
   def encode(value: A): Xml.Element = encodeNamed(elementNameOf(value), value)
@@ -196,21 +203,10 @@ trait XmlCodec[A]:
 
   def unsafeDecode(element: Xml.Element): A
 
-  /** Decode, then map. Encode applies `from` first. Element name and flags stay. */
-  inline def transform[B](to: A => B, from: B => A): XmlCodec[B] =
-    transformDecode((_, value) => to(value), from, mapText = true)
-
-  /** Like [[transform]], and the decode map also receives the source element.
-    * Text decode is not supported: there is no element to pass.
+  /** Map a decoded value, and the inverse on encode. The decode map also receives the source element.
+    * Element name and flags stay. Text decode is not supported: there is no element to pass.
     */
-  inline def transformDecode[B](to: (Xml.Element, A) => B, from: B => A): XmlCodec[B] =
-    transformDecode(to, from, mapText = false)
-
-  private def transformDecode[B](
-    to: (Xml.Element, A) => B,
-    from: B => A,
-    mapText: Boolean
-  )(using typeId: TypeId[B]): XmlCodec[B] =
+  inline def transformDecode[B](to: (Xml.Element, A) => B, from: B => A)(using typeId: TypeId[B]): XmlCodec[B] =
     val inner: XmlCodec[A] = this
     new XmlCodec[B]:
       override def registeredType: Option[TypeId[?]] =
@@ -227,8 +223,7 @@ trait XmlCodec[A]:
       override def encodeNamed(name: String, value: B): Xml.Element =
         inner.encodeNamed(name, from(value))
       override def unsafeDecodeText(text: String): B =
-        if mapText then to(Xml.element(inner.elementName), inner.unsafeDecodeText(text))
-        else throw XmlError("XmlCodec.transformDecode does not decode from text")
+        throw XmlError("XmlCodec.transformDecode does not decode from text")
       override def encodeText(value: B): String = inner.encodeText(from(value))
 
   def unsafeDecodeText(text: String): A =

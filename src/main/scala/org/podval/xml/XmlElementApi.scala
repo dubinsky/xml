@@ -37,15 +37,33 @@ private[xml] trait XmlElementApi:
     getAttributes.collectFirst:
       case (n, v) if n.qName == attribute => v
 
+  /** Trimmed [[get]]. A missing, empty, or whitespace-only value is `None`.
+    * Clark identity: `getNonEmpty(XmlAttribute.Id)` does not see `xml:id`.
+    */
+  def getNonEmpty(attribute: XmlAttribute): Option[String] =
+    get(attribute).map(_.trim).filter(_.nonEmpty)
+
+  /** Trimmed [[get]]. A missing, empty, or whitespace-only value is `None`.
+    * Exact qualified name: `getNonEmpty("id")` does not see `xml:id`.
+    */
+  def getNonEmpty(attribute: String): Option[String] =
+    get(attribute).map(_.trim).filter(_.nonEmpty)
+
   def set(attribute: XmlAttribute, value: String): XmlNode.Element =
     Xml.withAttribute(this, attribute.name, value)
 
   def set(attribute: String, value: String): XmlNode.Element =
     Xml.withAttribute(this, attribute, value)
 
+  /** `Some` writes the value. `None` leaves the current value unchanged.
+    * Drop the attribute with [[remove]].
+    */
   def set(attribute: XmlAttribute, value: Option[String]): XmlNode.Element =
     value.fold(this)(set(attribute, _))
 
+  /** `Some` writes the value. `None` leaves the current value unchanged.
+    * Drop the attribute with [[remove]].
+    */
   def set(attribute: String, value: Option[String]): XmlNode.Element =
     value.fold(this)(set(attribute, _))
 
@@ -59,6 +77,9 @@ private[xml] trait XmlElementApi:
 
   def setId(value: String): XmlNode.Element = set(XmlAttribute.Id, value)
 
+  /** `Some` writes `id`. `None` leaves the current `id` unchanged.
+    * Drop `id` with `remove(XmlAttribute.Id)`.
+    */
   def setId(value: Option[String]): XmlNode.Element = set(XmlAttribute.Id, value)
 
   def xmlId: Option[String] =

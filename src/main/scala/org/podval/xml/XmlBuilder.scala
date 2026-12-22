@@ -3,7 +3,7 @@ package org.podval.xml
 import scala.collection.mutable
 
 /** Builds an [[Xml]] document. Consecutive text chunks merge; CDATA stays a separate child. */
-final class XmlBuilder:
+private[xml] final class XmlBuilder:
   private final class Frame(
     val name: XmlName,
     val attributes: Seq[(XmlName, String)],
