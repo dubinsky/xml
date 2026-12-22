@@ -29,8 +29,8 @@ import java.io.StringReader
   * I/O returns `Either[XmlError, _]`. `parseXmlOrThrow`,
   * `parseXmlDocumentOrThrow`, `parseResourceOrThrow`, and `parseHtmlOrThrow`
   * throw that `XmlError`. `loadCatalog` / `loadResources` throw
-  * (programmer catalogs, like `Stores.resolve`); use `attemptCatalog` /
-  * `attemptResources` to stay in `Either`.
+  * (programmer catalogs, like `Stores.resolve`). The `Either` path is
+  * `parseResource` plus `decodeCatalog` or `decode`.
   */
 object XmlParser:
   def parse(content: String, isXml: Boolean): Either[XmlError, Xml.Element] =
@@ -143,7 +143,7 @@ object XmlParser:
   /** Catalog of `codec` children. File and wrapper name come from
     * `from.getClass` (`object Terms` → `Terms.xml` / `<Terms>` next to that class).
     * Throws on a missing resource or decode error (programmer catalog).
-    * I/O without throwing is [[attemptCatalog]].
+    * The `Either` path is `parseResource` plus `decodeCatalog`.
     * Pass an explicit name when the Scala object is not named after the file
     * (`loadCatalog(from, name, codec)`). */
   def loadCatalog[A](from: AnyRef, codec: XmlCodec[A]): Seq[A] =
@@ -155,31 +155,16 @@ object XmlParser:
 
   /** Resource `name.xml` next to `from`; catalog wrapper `wrapperName`. */
   def loadCatalog[A](from: AnyRef, name: String, codec: XmlCodec[A], wrapperName: String): Seq[A] =
-    attemptCatalog(from, name, codec, wrapperName).fold(error => throw error, identity)
-
-  def attemptCatalog[A](from: AnyRef, codec: XmlCodec[A]): Either[XmlError, Seq[A]] =
-    attemptCatalog(from, className(from.getClass), codec)
-
-  def attemptCatalog[A](from: AnyRef, name: String, codec: XmlCodec[A]): Either[XmlError, Seq[A]] =
-    attemptCatalog(from, name, codec, name)
-
-  def attemptCatalog[A](
-    from: AnyRef,
-    name: String,
-    codec: XmlCodec[A],
-    wrapperName: String
-  ): Either[XmlError, Seq[A]] =
     parseResource(from.getClass, s"$name.xml")
       .flatMap(root => codec.decodeCatalog(root, wrapperName))
+      .fold(error => throw error, identity)
 
   /** Each `name.xml` next to `from` decoded as one document (the root element). Throws. */
   def loadResources[A](from: AnyRef, codec: XmlCodec[A], names: String*): Seq[A] =
-    attemptResources(from, codec, names*).fold(error => throw error, identity)
-
-  def attemptResources[A](from: AnyRef, codec: XmlCodec[A], names: String*): Either[XmlError, Seq[A]] =
     names.foldLeft(Right(Vector.empty[A]): Either[XmlError, Vector[A]]): (acc, name) =>
       for
         items <- acc
         item <- parseResource(from.getClass, s"$name.xml").flatMap(codec.decode)
       yield items :+ item
     .map(_.toSeq)
+    .fold(error => throw error, identity)

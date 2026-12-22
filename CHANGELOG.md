@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- Breaking: `XmlParser.attemptCatalog` and `attemptResources` are removed. `loadCatalog` and `loadResources` still throw.
+  The `Either` path is `parseResource` plus `decodeCatalog` or `decode`.
+- `XmlNode` node predicates (`asElement`, `asText`, `asCData`, `asComment`, `asProcessingInstruction`, `asAtom`, `fold`,
+  `isWhitespace`, `isCharacters`, `getText`) forward to the `XmlAst` node extensions.
 - `decodeOrThrow` and `decodeCatalogOrThrow` throw the `XmlError` that `decode` and `decodeCatalog` return as `Left`.
 - `getNonEmpty` on `Xml.Element` returns the trimmed attribute value, or `None` when the attribute is missing, empty, or
   whitespace-only. `getNonEmpty("id")` does not see `xml:id`; `getNonEmpty(XmlAttribute)` is Clark identity.

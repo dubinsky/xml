@@ -127,11 +127,10 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(message.startsWith(s"${sax.getLineNumber}:${sax.getColumnNumber}:"), message)
   }
 
-  test("attemptCatalog is Left on a missing resource") {
+  test("loadCatalog throws on a missing resource") {
     val codec: XmlCodec[Language] = XmlCodec.derived(using Language.schema)
-    val result: Either[XmlError, Seq[Language]] = XmlParser.attemptCatalog(this, "no-such", codec)
-    assert(result.isLeft)
-    assert(result.swap.toOption.get.getMessage ==
+    val thrown: XmlError = intercept[XmlError](XmlParser.loadCatalog(this, "no-such", codec))
+    assert(thrown.getMessage ==
       s"Resource not found: no-such.xml (${classOf[XmlParserSpec].getName})")
   }
 
