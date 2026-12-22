@@ -40,7 +40,7 @@ final class XmlWriterSpec extends AnyFunSuite:
       val xml: Xml.Element = Xml.element(XmlElement.P.qName, Seq.empty, Seq(Xml.cdata(value)))
       val dumped: String = render(xml)
       assert(dumped.contains(markup), dumped)
-      val parsed: Xml.Element = XmlParser.parseXml(dumped).toOption.get
+      val parsed: Xml.Element = XmlParser.parseXmlOrThrow(dumped)
       assert(parsed.getChildren.flatMap(_.asAtom).mkString == value)
 
     roundTrip("a]]>b", "<![CDATA[a]]]]><![CDATA[>b]]>")
@@ -55,42 +55,42 @@ final class XmlWriterSpec extends AnyFunSuite:
   }
 
   test("parseXml round-trip keeps CDATA syntax") {
-    val xml: Xml.Element = XmlParser.parseXml("<p>a<![CDATA[b<c]]>d</p>").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p>a<![CDATA[b<c]]>d</p>")
     val dumped: String = render(xml)
     assert(dumped.contains("<![CDATA[b<c]]>"), dumped)
   }
 
   test("comment is written as a comment") {
-    val xml: Xml.Element = XmlParser.parseXml("<p>a<!--c-->b</p>").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p>a<!--c-->b</p>")
     val dumped: String = render(xml)
     assert(dumped.contains("<!--c-->"), dumped)
     assert(dumped.contains("a<!--c-->b") || dumped.contains("a<!--c--> b"), dumped)
   }
 
   test("processing instruction is written as a PI") {
-    val xml: Xml.Element = XmlParser.parseXml("<p>a<?pi d?>b</p>").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p>a<?pi d?>b</p>")
     val dumped: String = render(xml)
     assert(dumped.contains("<?pi d?>"), dumped)
   }
 
   test("parseXml round-trip keeps comments and processing instructions") {
-    val xml: Xml.Element = XmlParser.parseXml("<p>a<!--c--><?pi d?>b</p>").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p>a<!--c--><?pi d?>b</p>")
     val dumped: String = render(xml)
-    val round: Xml.Element = XmlParser.parseXml(dumped).toOption.get
+    val round: Xml.Element = XmlParser.parseXmlOrThrow(dumped)
     assert(round.getChildren.flatMap(_.asComment) == Seq("c"), dumped)
     assert(round.getChildren.flatMap(_.asProcessingInstruction) == Seq(("pi", "d")), dumped)
     assert(round.getChildren.flatMap(_.asText) == Seq("a", "b"), dumped)
   }
 
   test("comment and PI inside preformat") {
-    val xml: Xml.Element = XmlParser.parseXml("<pre>a<!--c--><?pi d?>b</pre>").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("<pre>a<!--c--><?pi d?>b</pre>")
     val dumped: String = XmlWriterConfig(preformat = Set("pre")).render(xml)
     assert(dumped.contains("<!--c-->"), dumped)
     assert(dumped.contains("<?pi d?>"), dumped)
   }
 
   test("break forces a newline after the element when a right-side break is allowed") {
-    val xml: Xml.Element = XmlParser.parseXml("<l>foo<lb/>\nbar</l>").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("<l>foo<lb/>\nbar</l>")
     val dumped: String = XmlWriterConfig(break = Set("lb"), cling = Set("lb")).render(xml, 120)
     assert(dumped.contains("<lb></lb>\n"), dumped)
     assert(!dumped.contains("<lb></lb> bar"), dumped)
@@ -108,15 +108,15 @@ final class XmlWriterSpec extends AnyFunSuite:
   }
 
   test("parsed &amp; round-trips; parsed &lt; is decoded then encoded") {
-    val amp: String = render(XmlParser.parseXml("<p>a&amp;b</p>").toOption.get)
+    val amp: String = render(XmlParser.parseXmlOrThrow("<p>a&amp;b</p>"))
     assert(amp.contains("a&amp;b"), amp)
-    val lt: Xml.Element = XmlParser.parseXml("<p>a&lt;b</p>").toOption.get
+    val lt: Xml.Element = XmlParser.parseXmlOrThrow("<p>a&lt;b</p>")
     assert(lt.getChildren.flatMap(_.asText).mkString == "a<b")
     assert(render(lt).contains("a&lt;b"))
   }
 
   test("parsed undeclared &nbsp; is written as &amp;nbsp;") {
-    val dumped: String = render(XmlParser.parseXml("<p>a&nbsp;b</p>").toOption.get)
+    val dumped: String = render(XmlParser.parseXmlOrThrow("<p>a&nbsp;b</p>"))
     assert(dumped.contains("a&amp;nbsp;b"), dumped)
     assert(!dumped.contains("a&nbsp;b"), dumped)
   }
@@ -254,7 +254,7 @@ final class XmlWriterSpec extends AnyFunSuite:
   }
 
   private def parseWritten(dumped: String): Xml.Element =
-    XmlParser.parseXml(dumped).toOption.get
+    XmlParser.parseXmlOrThrow(dumped)
 
   private def textOf(element: Xml.Element): String =
     element.getChildren.flatMap(_.asAtom).mkString
@@ -263,7 +263,7 @@ final class XmlWriterSpec extends AnyFunSuite:
     val written: String = render(Xml.element(XmlElement.P).setText("&amp;"))
     assert(written.contains("&amp;amp;"), written)
     assert(textOf(parseWritten(written)) == "&amp;", written)
-    val parsed: String = render(XmlParser.parseXml("<p>&amp;amp;</p>").toOption.get)
+    val parsed: String = render(XmlParser.parseXmlOrThrow("<p>&amp;amp;</p>"))
     assert(parsed.contains("&amp;amp;"), parsed)
     assert(textOf(parseWritten(parsed)) == "&amp;", parsed)
   }
@@ -273,7 +273,7 @@ final class XmlWriterSpec extends AnyFunSuite:
     val written: String = render(xml)
     assert(written.contains("title=\"&amp;amp;\""), written)
     assert(parseWritten(written).get(XmlAttribute.Title).contains("&amp;"), written)
-    val parsed: Xml.Element = XmlParser.parseXml("<p title=\"&amp;amp;\"/>").toOption.get
+    val parsed: Xml.Element = XmlParser.parseXmlOrThrow("<p title=\"&amp;amp;\"/>")
     val round: String = render(parsed)
     assert(parseWritten(round).get(XmlAttribute.Title).contains("&amp;"), round)
   }
@@ -451,37 +451,37 @@ final class XmlWriterSpec extends AnyFunSuite:
   }
 
   test("xml:space preserve keeps consecutive spaces and newlines") {
-    val xml: Xml.Element = XmlParser.parseXml("<p xml:space=\"preserve\">a  b\nc</p>").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p xml:space=\"preserve\">a  b\nc</p>")
     val dumped: String = render(xml)
     assert(dumped.contains("a  b\nc"), dumped)
     assert(textOf(parseWritten(dumped)) == "a  b\nc", dumped)
-    val collapsed: String = render(XmlParser.parseXml("<p>a  b\nc</p>").toOption.get)
+    val collapsed: String = render(XmlParser.parseXmlOrThrow("<p>a  b\nc</p>"))
     assert(!collapsed.contains("a  b"), collapsed)
     assert(!collapsed.contains("a  b\nc"), collapsed)
   }
 
   test("xml:space preserve keeps tabs") {
-    val xml: Xml.Element = XmlParser.parseXml("<p xml:space=\"preserve\">a\tb</p>").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p xml:space=\"preserve\">a\tb</p>")
     val dumped: String = render(xml)
     assert(dumped.contains("a\tb"), dumped)
     assert(textOf(parseWritten(dumped)) == "a\tb", dumped)
-    val collapsed: String = render(XmlParser.parseXml("<p>a\tb</p>").toOption.get)
+    val collapsed: String = render(XmlParser.parseXmlOrThrow("<p>a\tb</p>"))
     assert(!collapsed.contains("a\tb"), collapsed)
   }
 
   test("xml:space preserve is inherited by descendants") {
-    val xml: Xml.Element = XmlParser.parseXml(
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow(
       "<root xml:space=\"preserve\"><p>a  b\nc</p></root>"
-    ).toOption.get
+    )
     val dumped: String = render(xml)
     assert(dumped.contains("a  b\nc"), dumped)
     assert(textOf(parseWritten(dumped).childElements.head) == "a  b\nc", dumped)
   }
 
   test("nested xml:space default stops preservation") {
-    val xml: Xml.Element = XmlParser.parseXml(
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow(
       "<root xml:space=\"preserve\">a  b<p xml:space=\"default\">c  d\ne</p>f  g</root>"
-    ).toOption.get
+    )
     val dumped: String = render(xml)
     assert(dumped.contains("a  b"), dumped)
     assert(dumped.contains("f  g"), dumped)
@@ -496,9 +496,9 @@ final class XmlWriterSpec extends AnyFunSuite:
   }
 
   test("xml:space preserve on a child of a mixed parent keeps that child's whitespace") {
-    val xml: Xml.Element = XmlParser.parseXml(
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow(
       "<p>hello <code xml:space=\"preserve\">a  b\nc</code> world</p>"
-    ).toOption.get
+    )
     val dumped: String = render(xml)
     assert(dumped.contains("a  b\nc"), dumped)
     val code: Xml.Element = parseWritten(dumped).childElements.find(_.isNamed("code")).get
@@ -506,7 +506,7 @@ final class XmlWriterSpec extends AnyFunSuite:
   }
 
   test("a bare space attribute does not preserve whitespace") {
-    val xml: Xml.Element = XmlParser.parseXml("<p space=\"preserve\">a  b\nc</p>").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p space=\"preserve\">a  b\nc</p>")
     val dumped: String = render(xml)
     assert(!dumped.contains("a  b"), dumped)
     assert(!dumped.contains("\n c") && !dumped.contains("a  b\nc"), dumped)
@@ -514,7 +514,7 @@ final class XmlWriterSpec extends AnyFunSuite:
 
   test("xml:space preserve still entity-encodes text") {
     val dumped: String = render(
-      XmlParser.parseXml("<p xml:space=\"preserve\">a &amp; b  c</p>").toOption.get
+      XmlParser.parseXmlOrThrow("<p xml:space=\"preserve\">a &amp; b  c</p>")
     )
     assert(dumped.contains("a &amp; b  c"), dumped)
     assert(!dumped.contains("a & b"), dumped)
@@ -530,60 +530,60 @@ final class XmlWriterSpec extends AnyFunSuite:
 
   test("dialect preformat wins over xml:space default") {
     val dumped: String = XmlWriterConfig(preformat = Set("pre")).render(
-      XmlParser.parseXml("<pre xml:space=\"default\">a  b\nc</pre>").toOption.get
+      XmlParser.parseXmlOrThrow("<pre xml:space=\"default\">a  b\nc</pre>")
     )
     assert(dumped.contains("a  b\nc"), dumped)
     val nested: String = XmlWriterConfig(preformat = Set("pre")).render(
-      XmlParser.parseXml("<pre><code xml:space=\"default\">a  b\nc</code></pre>").toOption.get
+      XmlParser.parseXmlOrThrow("<pre><code xml:space=\"default\">a  b\nc</code></pre>")
     )
     assert(nested.contains("a  b\nc"), nested)
     val nestedPreserve: String = XmlWriterConfig(preformat = Set("pre")).render(
-      XmlParser.parseXml(
+      XmlParser.parseXmlOrThrow(
         "<pre xml:space=\"preserve\"><code xml:space=\"default\">a  b\nc</code></pre>"
-      ).toOption.get
+      )
     )
     assert(nestedPreserve.contains("a  b\nc"), nestedPreserve)
   }
 
   test("an unknown xml:space value leaves the inherited flag unchanged") {
     val kept: String = render(
-      XmlParser.parseXml(
+      XmlParser.parseXmlOrThrow(
         "<root xml:space=\"preserve\"><p xml:space=\"other\">a  b\nc</p></root>"
-      ).toOption.get
+      )
     )
     assert(kept.contains("a  b\nc"), kept)
     val collapsed: String = render(
-      XmlParser.parseXml("<p xml:space=\"other\">a  b\nc</p>").toOption.get
+      XmlParser.parseXmlOrThrow("<p xml:space=\"other\">a  b\nc</p>")
     )
     assert(!collapsed.contains("a  b"), collapsed)
   }
 
   test("xml:space default matches only the exact value") {
     val notDefault: String = render(
-      XmlParser.parseXml(
+      XmlParser.parseXmlOrThrow(
         "<root xml:space=\"preserve\"><p xml:space=\"not-default\">a  b\nc</p></root>"
-      ).toOption.get
+      )
     )
     assert(notDefault.contains("a  b\nc"), notDefault)
     val defaultish: String = render(
-      XmlParser.parseXml(
+      XmlParser.parseXmlOrThrow(
         "<root xml:space=\"preserve\"><p xml:space=\"defaultish\">a  b\nc</p></root>"
-      ).toOption.get
+      )
     )
     assert(defaultish.contains("a  b\nc"), defaultish)
     val exact: String = render(
-      XmlParser.parseXml(
+      XmlParser.parseXmlOrThrow(
         "<root xml:space=\"preserve\"><p xml:space=\"default\">a  b\nc</p></root>"
-      ).toOption.get
+      )
     )
     assert(!exact.contains("a  b"), exact)
     assert(!exact.contains("a  b\nc"), exact)
   }
 
   test("nested xml:space default wraps at the caller width") {
-    val island: Xml.Element = XmlParser.parseXml(
+    val island: Xml.Element = XmlParser.parseXmlOrThrow(
       "<p xml:space=\"default\">one two three four five six seven eight nine ten eleven twelve</p>"
-    ).toOption.get
+    )
     val nested: Xml.Element = Xml.element("root")
       .set(XmlAttribute.XmlSpace, "preserve")
       .setChildren(Seq(island))

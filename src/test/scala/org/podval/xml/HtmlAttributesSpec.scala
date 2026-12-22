@@ -68,7 +68,7 @@ final class HtmlAttributesSpec extends AnyFunSuite:
   }
 
   test("round trip through ZioBlocksHtml keeps attribute insertion order") {
-    val xml: Xml.Element = XmlParser.parseXml("""<p id="x" class="a" title="t"/>""").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("""<p id="x" class="a" title="t"/>""")
     val html: ZioBlocksHtml.Element = xml.to[ZioBlocksHtml.Element]
     assert(qNames(html) == Seq("id" -> "x", "class" -> "a", "title" -> "t"))
     val round: Xml.Element = html.to[Xml.Element]

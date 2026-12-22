@@ -65,7 +65,7 @@ final class ScalaTagsSpec extends AnyFunSuite:
   }
 
   test("to drops comments and processing instructions and turns CDATA into text") {
-    val xml: Xml.Element = XmlParser.parseXml("<p>a<!--c--><?pi d?>b<![CDATA[a<b]]></p>").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p>a<!--c--><?pi d?>b<![CDATA[a<b]]></p>")
     val tags: ScalaTags.Element = xml.to[ScalaTags.Element]
     assert(tags.getChildren.flatMap(_.asText) == Seq("a", "b", "a<b"))
     assert(tags.getChildren.flatMap(_.asComment).isEmpty)
@@ -77,9 +77,9 @@ final class ScalaTagsSpec extends AnyFunSuite:
   }
 
   test("to round-trips mixed content, attributes, and an inherited namespace") {
-    val xml: Xml.Element = XmlParser.parseXml(
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow(
       s"""<tei:p xmlns:tei="$tei" xml:id="n1"><tei:hi>a</tei:hi>b</tei:p>"""
-    ).toOption.get
+    )
     val tags: ScalaTags.Element = xml.to[ScalaTags.Element]
     assert(tags.getName.qName == "tei:p")
     assert(tags.getName.uri.contains(tei))
@@ -99,9 +99,9 @@ final class ScalaTagsSpec extends AnyFunSuite:
   }
 
   test("to keeps a prefixed attribute URI without xmlns on that element") {
-    val xml: Xml.Element = XmlParser.parseXml(
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow(
       s"""<p xmlns:xlink="${XmlNamespace.xlink.uri}"><ref xlink:href="a.xml"/></p>"""
-    ).toOption.get
+    )
     val round: Xml.Element = xml.to[ScalaTags.Element].to[Xml.Element]
     val ref: Xml.Element = round.childElements.head
     assert(ref.getName.qName == "ref")

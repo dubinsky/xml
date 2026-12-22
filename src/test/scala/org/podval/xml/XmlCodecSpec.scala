@@ -7,7 +7,7 @@ import zio.blocks.schema.{DynamicValue, Modifier, Schema}
 import zio.blocks.typeid.TypeId
 
 final class XmlCodecSpec extends AnyFunSuite:
-  private def parse(xml: String): Xml.Element = XmlParser.parseXml(xml).toOption.get
+  private def parse(xml: String): Xml.Element = XmlParser.parseXmlOrThrow(xml)
 
   test("leaf record keeps attributes") {
     val codec: XmlCodec[Language] = XmlCodec.derived(using Language.schema)
@@ -409,7 +409,7 @@ final class XmlCodecSpec extends AnyFunSuite:
   test("classpath catalog decodes children of the wrapper") {
     val codec: XmlCodec[Language] = XmlCodec.derived(using Language.schema)
     val root: Xml.Element =
-      XmlParser.parseResource(classOf[XmlCodecSpec], "languages.xml").toOption.get
+      XmlParser.parseResourceOrThrow(classOf[XmlCodecSpec], "languages.xml")
     val decoded: Seq[Language] = codec.decodeCatalog(root, "Languages").toOption.get
     assert(decoded.map(_.ident) == Seq("ru", "he"))
   }

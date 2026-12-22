@@ -36,9 +36,9 @@ final class ZioBlocksHtmlSpec extends AnyFunSuite:
   }
 
   test("to round-trips a prefixed element and an inherited namespace") {
-    val xml: Xml.Element = XmlParser.parseXml(
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow(
       s"""<tei:p xmlns:tei="$tei"><tei:hi>a</tei:hi></tei:p>"""
-    ).toOption.get
+    )
     val html: ZioBlocksHtml.Element = xml.to[ZioBlocksHtml.Element]
     assert(html.getName.qName == "tei:p")
     assert(html.getName.uri.contains(tei))
@@ -56,9 +56,9 @@ final class ZioBlocksHtmlSpec extends AnyFunSuite:
   }
 
   test("to keeps a custom prefixed attribute URI without xmlns on that element") {
-    val xml: Xml.Element = XmlParser.parseXml(
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow(
       s"""<p xmlns:tei="$tei"><hi tei:n="1"/></p>"""
-    ).toOption.get
+    )
     val round: Xml.Element = xml.to[ZioBlocksHtml.Element].to[Xml.Element]
     val hi: Xml.Element = round.childElements.head
     assert(hi.getName.qName == "hi")

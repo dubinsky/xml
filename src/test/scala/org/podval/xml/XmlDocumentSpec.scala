@@ -4,18 +4,18 @@ import org.scalatest.funsuite.AnyFunSuite
 
 final class XmlDocumentSpec extends AnyFunSuite:
   private def parseDoc(content: String): XmlDocument[Xml.Element] =
-    XmlParser.parseXmlDocument(content).toOption.get
+    XmlParser.parseXmlDocumentOrThrow(content)
 
   private def render(document: XmlDocument[Xml.Element]): String =
     XmlWriterConfig.Plain.render(document)
 
   test("parseXml still returns only the document element") {
-    val xml: Xml.Element = XmlParser.parseXml(
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow(
       """<?xml version="1.0"?>
         |<!-- prologue -->
         |<Day><names/></Day>
         |<!-- epilogue -->""".stripMargin
-    ).toOption.get
+    )
     assert(xml.isNamed("Day"))
     assert(xml.getChildren.flatMap(_.asComment).isEmpty)
     assert(xml.childElements.map(_.getName.qName) == Seq("names"))
@@ -129,7 +129,7 @@ final class XmlDocumentSpec extends AnyFunSuite:
   }
 
   test("document parse keeps a prolog comment off the root") {
-    val doc: XmlDocument[Xml.Element] = XmlParser.parseXmlDocument("<!-- c --><p>a</p>").toOption.get
+    val doc: XmlDocument[Xml.Element] = XmlParser.parseXmlDocumentOrThrow("<!-- c --><p>a</p>")
     assert(doc.prolog == Seq(XmlNode.Comment(" c ")))
     assert(doc.root.getName.qName == "p")
     assert(doc.root.getChildren.flatMap(_.asComment).isEmpty)

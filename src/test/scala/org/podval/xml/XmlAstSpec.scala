@@ -8,7 +8,7 @@ import zio.blocks.chunk.Chunk
 
 final class XmlAstSpec extends AnyFunSuite:
   private def parse(input: String): Xml.Element =
-    XmlParser.parseXml(input).toOption.get
+    XmlParser.parseXmlOrThrow(input)
 
   test("convertElements keeps mixed text and elements") {
     val converted: Xml.Nodes = parse("<p>a<x/>b</p>").getChildren.convertElements(_ => None)

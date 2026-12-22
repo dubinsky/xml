@@ -62,7 +62,7 @@ final class ScalaXmlSpec extends AnyFunSuite:
   }
 
   test("to round-trips Xml through ScalaXml") {
-    val xml: Xml.Element = XmlParser.parseXml("""<p xml:id="x"><q>a</q>b</p>""").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("""<p xml:id="x"><q>a</q>b</p>""")
     val round: Xml.Element = ScalaXml.converted(xml.to[ScalaXml.Element])
     assert(round.isElement(XmlElement.P))
     assert(round.get(XmlAttribute.XmlId).contains("x"))
@@ -81,7 +81,7 @@ final class ScalaXmlSpec extends AnyFunSuite:
   test("rebound xmlns:xlink and xmlns:xi survive a ScalaXml round-trip") {
     val other: String = "http://example.com/other"
     val xlink: Xml.Element =
-      XmlParser.parseXml(s"""<p xmlns:xlink="$other" xlink:href="a"/>""").toOption.get
+      XmlParser.parseXmlOrThrow(s"""<p xmlns:xlink="$other" xlink:href="a"/>""")
     val href: XmlName = xlink.getAttributes.collectFirst { case (n, _) if n.qName == "xlink:href" => n }.get
     assert(href.uri.contains(other))
     val scalaXlink: ScalaXml.Element = xlink.to[ScalaXml.Element]
@@ -93,7 +93,7 @@ final class ScalaXmlSpec extends AnyFunSuite:
     assert(dumped.indexOf("xmlns:xlink=") == dumped.lastIndexOf("xmlns:xlink="), dumped)
 
     val xi: Xml.Element =
-      XmlParser.parseXml(s"""<p xmlns:xi="$other" xi:href="a"/>""").toOption.get
+      XmlParser.parseXmlOrThrow(s"""<p xmlns:xi="$other" xi:href="a"/>""")
     val xiHref: XmlName = xi.getAttributes.collectFirst { case (n, _) if n.qName == "xi:href" => n }.get
     assert(xiHref.uri.contains(other))
     val roundXi: Xml.Element = ScalaXml.converted(xi.to[ScalaXml.Element])
@@ -103,7 +103,7 @@ final class ScalaXmlSpec extends AnyFunSuite:
   }
 
   test("to round-trips comments and processing instructions through ScalaXml") {
-    val xml: Xml.Element = XmlParser.parseXml("<p>a<!--c--><?pi d?>b</p>").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p>a<!--c--><?pi d?>b</p>")
     val round: Xml.Element = ScalaXml.converted(xml.to[ScalaXml.Element])
     assert(round.getChildren.flatMap(_.asText) == Seq("a", "b"))
     assert(round.getChildren.flatMap(_.asComment) == Seq("c"))

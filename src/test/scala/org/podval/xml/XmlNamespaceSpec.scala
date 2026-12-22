@@ -11,7 +11,7 @@ final class XmlNamespaceSpec extends AnyFunSuite:
   private val docbook: String = "http://docbook.org/ns/docbook"
 
   private def parse(xml: String): ZioBlocksXml.Element =
-    XmlParser.parseXml(xml).toOption.get.to[ZioBlocksXml.Element]
+    XmlParser.parseXmlOrThrow(xml).to[ZioBlocksXml.Element]
 
   private def render(element: ZioBlocksXml.Element, config: XmlWriterConfig = XmlWriterConfig.Plain): String =
     config.render(element.to[Xml.Element])
@@ -119,7 +119,7 @@ final class XmlNamespaceSpec extends AnyFunSuite:
   }
 
   test("HTML parse drops the XHTML namespace") {
-    val xml: ZioBlocksXml.Element = XmlParser.parseHtml("<p id=\"x\">a</p>").toOption.get.to[ZioBlocksXml.Element]
+    val xml: ZioBlocksXml.Element = XmlParser.parseHtmlOrThrow("<p id=\"x\">a</p>").to[ZioBlocksXml.Element]
     assert(xml.getName.is(XmlElement.P))
     assert(xml.name.namespace.isEmpty)
     assert(xml.attr(XmlAttribute.Id).contains("x"))
@@ -302,7 +302,7 @@ final class XmlNamespaceSpec extends AnyFunSuite:
     val childHref: ZioXmlName = attrName(children(inherited).head, "xlink:href")
     assert(childHref.namespace.contains(other))
 
-    val xml: Xml.Element = XmlParser.parseXml(s"""<p xmlns:xlink="$other" xlink:href="a"/>""").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow(s"""<p xmlns:xlink="$other" xlink:href="a"/>""")
     val zio: ZioBlocksXml.Element = xml.to[ZioBlocksXml.Element]
     assert(attrName(zio, "xlink:href").namespace.contains(other))
     val zioRound: Xml.Element = zio.to[Xml.Element]

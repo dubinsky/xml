@@ -9,7 +9,7 @@ final class XmlCodecGivenSpec extends AnyFunSuite:
   test("import XmlCodec.given is enough to derive an identity field") {
     val codec: XmlCodec[Note] = XmlCodec.derived
     val decoded: Note = codec.decode(
-      XmlParser.parseXml("<Note><body><p>a</p></body></Note>").toOption.get
+      XmlParser.parseXmlOrThrow("<Note><body><p>a</p></body></Note>")
     ).toOption.get
     assert(decoded.body.childElements.map(_.getName.qName) == Seq("p"))
   }

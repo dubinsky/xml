@@ -93,7 +93,7 @@ final class XmlDoctypeSpec extends AnyFunSuite:
 
   test("parse keeps a systemId that contains a double quote") {
     val doc: XmlDocument[Xml.Element] =
-      XmlParser.parseXmlDocument("""<!DOCTYPE x SYSTEM 'foo"bar.dtd'><x/>""").toOption.get
+      XmlParser.parseXmlDocumentOrThrow("""<!DOCTYPE x SYSTEM 'foo"bar.dtd'><x/>""")
     assert(doc.doctype.contains(XmlDoctype(name = "x", systemId = Some("foo\"bar.dtd"))))
     assert(doc.doctype.get.markup == """<!DOCTYPE x SYSTEM 'foo"bar.dtd'>""")
   }
