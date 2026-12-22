@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `parseXmlOrThrow`, `parseXmlDocumentOrThrow`, `parseResourceOrThrow`, and `parseHtmlOrThrow` throw the `XmlError`
+  that the `Either` parse methods return as `Left`.
 - `XmlCodec.derived` fails at derivation time when a type is a Schema primitive this library does not decode
   (`java.time.Instant`, `java.time.LocalDate`, `java.util.UUID`, and the other time, currency, and calendar primitives).
   The error names the type (`java.time.Instant is not supported`).

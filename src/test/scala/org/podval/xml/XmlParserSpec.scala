@@ -13,18 +13,74 @@ final class XmlParserSpec extends AnyFunSuite:
   private def children(element: Xml.Element): Seq[Xml.Element] =
     element.childElements
 
+  test("parseXmlOrThrow returns the document element") {
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p>a</p>")
+    assert(xml.isNamed("p"))
+    assert(xml.getText == "a")
+  }
+
+  test("parseXmlOrThrow throws the parseXml XmlError") {
+    val source: String = "<root>\n  <child>\n</root>"
+    val expected: String = XmlParser.parseXml(source).swap.toOption.get.getMessage
+    val thrown: XmlError = intercept[XmlError](XmlParser.parseXmlOrThrow(source))
+    assert(thrown.getMessage == expected, thrown.getMessage)
+  }
+
+  test("parseXmlDocumentOrThrow keeps the doctype") {
+    val document: XmlDocument[Xml.Element] =
+      XmlParser.parseXmlDocumentOrThrow("""<!DOCTYPE html SYSTEM "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html/>""")
+    assert(document.root.isNamed("html"))
+    assert(document.doctype.contains(XmlDoctype(
+      name = "html",
+      systemId = Some("http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd")
+    )))
+  }
+
+  test("parseXmlDocumentOrThrow throws the parseXmlDocument XmlError") {
+    val source: String = "<root>\n  <child>\n</root>"
+    val expected: String = XmlParser.parseXmlDocument(source).swap.toOption.get.getMessage
+    val thrown: XmlError = intercept[XmlError](XmlParser.parseXmlDocumentOrThrow(source))
+    assert(thrown.getMessage == expected, thrown.getMessage)
+  }
+
+  test("parseResourceOrThrow returns the document element") {
+    val xml: Xml.Element = XmlParser.parseResourceOrThrow(classOf[XmlParserSpec], "includer.xml")
+    assert(xml.isNamed("includer"))
+  }
+
+  test("parseResourceOrThrow throws the parseResource XmlError") {
+    val expected: String =
+      XmlParser.parseResource(classOf[XmlParserSpec], "no-such.xml").swap.toOption.get.getMessage
+    val thrown: XmlError =
+      intercept[XmlError](XmlParser.parseResourceOrThrow(classOf[XmlParserSpec], "no-such.xml"))
+    assert(thrown.getMessage == expected, thrown.getMessage)
+  }
+
+  test("parseHtmlOrThrow returns the fragment root") {
+    val xml: Xml.Element = XmlParser.parseHtmlOrThrow("<p>a<b>c</b></p>")
+    assert(xml.isElement(XmlElement.P))
+    assert(xml.getText == "ac")
+  }
+
+  test("parseHtmlOrThrow throws the parseHtml XmlError") {
+    val expected: String = XmlParser.parseHtml("").swap.toOption.get.getMessage
+    val thrown: XmlError = intercept[XmlError](XmlParser.parseHtmlOrThrow(""))
+    assert(thrown.getMessage == expected, thrown.getMessage)
+    assert(thrown.getMessage == "HTML has no element")
+  }
+
   test("string parse does not expand xi:include") {
-    val xml: Xml.Element = XmlParser.parseXml(
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow(
       """<includer>
         |  <xi:include xmlns:xi="http://www.w3.org/2001/XInclude" href="includee.xml"/>
         |</includer>""".stripMargin
-    ).toOption.get
+    )
     assert(xml.isNamed("includer"))
     assert(children(xml).map(_.getName.localName) == Seq("include"))
   }
 
   test("resource parse does not expand xi:include") {
-    val xml: Xml.Element = XmlParser.parseResource(classOf[XmlParserSpec], "includer.xml").toOption.get
+    val xml: Xml.Element = XmlParser.parseResourceOrThrow(classOf[XmlParserSpec], "includer.xml")
     assert(children(xml).map(_.getName.localName) == Seq("include"))
     assert(children(xml).flatMap(_.get(XmlAttribute.Href)) == Seq("includee.xml"))
   }
@@ -80,17 +136,17 @@ final class XmlParserSpec extends AnyFunSuite:
   }
 
   test("parseXml does not attach comments outside the root element") {
-    val xml: Xml.Element = XmlParser.parseXml(
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow(
       """<?xml version="1.0"?>
         |<!-- prologue -->
         |<Day><names/></Day>""".stripMargin
-    ).toOption.get
+    )
     assert(xml.isNamed("Day"))
     assert(children(xml).map(_.getName.qName) == Seq("names"))
   }
 
   test("parseHtml parses a fragment") {
-    val xml: Xml.Element = XmlParser.parseHtml("<p>a<b>c</b></p>").toOption.get
+    val xml: Xml.Element = XmlParser.parseHtmlOrThrow("<p>a<b>c</b></p>")
     assert(xml.isElement(XmlElement.P))
     assert(children(xml).map(_.getName.qName) == Seq("b"))
     assert(xml.getText == "ac")
@@ -101,46 +157,45 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(two.isLeft)
     assert(two.swap.toOption.get.getMessage.contains("Multiple top-level elements"))
 
-    val wrappedFragment: Xml.Element = XmlParser.parseHtml("<div><p>a</p><div>b</div></div>").toOption.get
+    val wrappedFragment: Xml.Element = XmlParser.parseHtmlOrThrow("<div><p>a</p><div>b</div></div>")
     assert(wrappedFragment.isElement(XmlElement.Div))
 
     val document: String = "<html><head><title>t</title></head><body><p>a</p><p>b</p></body></html>"
-    val parsed: Xml.Element = XmlParser.parseHtml(document).toOption.get
+    val parsed: Xml.Element = XmlParser.parseHtmlOrThrow(document)
     assert(parsed.isElement(XmlElement.Html))
     assert(children(parsed).map(_.getName.qName) == Seq("head", "body"))
     assert(children(parsed).head.getText == "t")
     assert(children(children(parsed)(1)).map(_.getText) == Seq("a", "b"))
 
-    val wrapped: Xml.Element = XmlParser.parseHtml(s"<div>$document</div>").toOption.get
+    val wrapped: Xml.Element = XmlParser.parseHtmlOrThrow(s"<div>$document</div>")
     assert(wrapped.isElement(XmlElement.Html))
     assert(wrapped.childElements.exists(_.isElement(XmlElement.Html)))
   }
 
   test("parseHtml returns html for a document with head or html/body attributes") {
     val withDoctype: Xml.Element =
-      XmlParser.parseHtml("<!DOCTYPE html><html><head><title>t</title></head><body><p>a</p></body></html>").toOption.get
+      XmlParser.parseHtmlOrThrow("<!DOCTYPE html><html><head><title>t</title></head><body><p>a</p></body></html>")
     assert(withDoctype.isElement(XmlElement.Html))
     assert(children(withDoctype).map(_.getName.qName) == Seq("head", "body"))
 
     val withLang: Xml.Element =
-      XmlParser.parseHtml("""<html lang="en"><head><title>t</title></head><body class="x"><p>a</p></body></html>""")
-        .toOption.get
+      XmlParser.parseHtmlOrThrow("""<html lang="en"><head><title>t</title></head><body class="x"><p>a</p></body></html>""")
     assert(withLang.isElement(XmlElement.Html))
     assert(withLang.get("lang").contains("en"))
     assert(withLang.childElements.find(_.isElement(XmlElement.Body)).flatMap(_.get("class")).contains("x"))
   }
 
   test("parseHtml unwraps a head-less attribute-less html/body document") {
-    val xml: Xml.Element = XmlParser.parseHtml("<html><body><p>a</p></body></html>").toOption.get
+    val xml: Xml.Element = XmlParser.parseHtmlOrThrow("<html><body><p>a</p></body></html>")
     assert(xml.isElement(XmlElement.P))
     assert(xml.getText == "a")
   }
 
   test("parseHtml unwraps a root script or frameset fragment") {
-    val script: Xml.Element = XmlParser.parseHtml("<script>x</script>").toOption.get
+    val script: Xml.Element = XmlParser.parseHtmlOrThrow("<script>x</script>")
     assert(script.isElement(XmlElement.Script))
     assert(script.getText == "x")
-    val frameset: Xml.Element = XmlParser.parseHtml("""<frameset><frame src="a"/></frameset>""").toOption.get
+    val frameset: Xml.Element = XmlParser.parseHtmlOrThrow("""<frameset><frame src="a"/></frameset>""")
     assert(frameset.isNamed("frameset"))
   }
 
@@ -154,32 +209,32 @@ final class XmlParserSpec extends AnyFunSuite:
   }
 
   test("parseHtml returns html when body has attributes and there is no head") {
-    val xml: Xml.Element = XmlParser.parseHtml("""<body class="x"><p>a</p></body>""").toOption.get
+    val xml: Xml.Element = XmlParser.parseHtmlOrThrow("""<body class="x"><p>a</p></body>""")
     assert(xml.isElement(XmlElement.Html))
     assert(xml.childElements.find(_.isElement(XmlElement.Body)).flatMap(_.get("class")).contains("x"))
     val later: Xml.Element =
-      XmlParser.parseHtml("""<body><p>a</p></body><body class="x"><p>b</p></body>""").toOption.get
+      XmlParser.parseHtmlOrThrow("""<body><p>a</p></body><body class="x"><p>b</p></body>""")
     assert(later.isElement(XmlElement.Html))
     assert(later.childElements.exists(body => body.isElement(XmlElement.Body) && body.get("class").contains("x")))
   }
 
   test("keeps text on both sides of a comment") {
-    val xml: Xml.Element = XmlParser.parseXml("<p>a<!--c-->b</p>").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p>a<!--c-->b</p>")
     assert(xml.getChildren.flatMap(_.asText) == Seq("a", "b"))
     assert(xml.getChildren.flatMap(_.asComment) == Seq("c"))
     assert(xml.childElements.isEmpty)
   }
 
   test("keeps a processing instruction as a child") {
-    val xml: Xml.Element = XmlParser.parseXml("<p>a<?pi d?>b</p>").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p>a<?pi d?>b</p>")
     assert(xml.getChildren.flatMap(_.asText) == Seq("a", "b"))
     assert(xml.getChildren.flatMap(_.asProcessingInstruction) == Seq(("pi", "d")))
   }
 
   test("to ScalaXml keeps names, text, CDATA, and comments") {
-    val xml: ScalaXml.Element = XmlParser.parseXml(
+    val xml: ScalaXml.Element = XmlParser.parseXmlOrThrow(
       """<p xml:id="x">a<![CDATA[b]]><!--c--></p>"""
-    ).toOption.get.to[ScalaXml.Element]
+    ).to[ScalaXml.Element]
     assert(xml.getName.qName == "p")
     assert(ScalaXml.getAttributes(xml).collectFirst { case (n, v) if n.is(XmlAttribute.XmlId) => v }.contains("x"))
     assert(ScalaXml.getChildren(xml).flatMap(ScalaXml.asText) == Seq("a"))
@@ -189,7 +244,7 @@ final class XmlParserSpec extends AnyFunSuite:
 
   test("to ZioBlocksHtml keeps tags and text and drops comments") {
     val html: ZioBlocksHtml.Element =
-      XmlParser.parseHtml("<p>a<!--c--><b>d</b></p>").toOption.get.to[ZioBlocksHtml.Element]
+      XmlParser.parseHtmlOrThrow("<p>a<!--c--><b>d</b></p>").to[ZioBlocksHtml.Element]
     assert(html.getName.is(XmlElement.P))
     assert(html.getChildren.flatMap(_.asComment).isEmpty)
     assert(html.getChildren.flatMap(_.asElement).map(_.getName.qName) == Seq("b"))
@@ -197,34 +252,34 @@ final class XmlParserSpec extends AnyFunSuite:
   }
 
   test("parseXml keeps text and CDATA as distinct children") {
-    val xml: Xml.Element = XmlParser.parseXml("<p>a<![CDATA[b]]>c</p>").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p>a<![CDATA[b]]>c</p>")
     assert(xml.getChildren.flatMap(_.asText) == Seq("a", "c"))
     assert(xml.getChildren.flatMap(_.asCData) == Seq("b"))
   }
 
   test("parseXml keeps adjacent CDATA sections distinct") {
-    val xml: Xml.Element = XmlParser.parseXml("<p><![CDATA[a]]><![CDATA[b]]></p>").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p><![CDATA[a]]><![CDATA[b]]></p>")
     assert(xml.getChildren.flatMap(_.asCData) == Seq("a", "b"))
   }
 
   test("parseXml keeps undeclared entity references as text") {
-    val xml: Xml.Element = XmlParser.parseXml("<p>a&nbsp;b</p>").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p>a&nbsp;b</p>")
     assert(xml.getChildren.flatMap(_.asText).mkString == "a&nbsp;b")
   }
 
   test("parseXml keeps an undeclared entity reference in an attribute") {
-    val xml: Xml.Element = XmlParser.parseXml("""<p title="a&nbsp;b"/>""").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("""<p title="a&nbsp;b"/>""")
     assert(xml.get("title").contains("a&nbsp;b"))
   }
 
   test("parseXml leaves undeclared entity text in comments and CDATA") {
-    val xml: Xml.Element = XmlParser.parseXml("<p>a<!-- &nbsp; --><![CDATA[b&nbsp;c]]></p>").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p>a<!-- &nbsp; --><![CDATA[b&nbsp;c]]></p>")
     assert(xml.getChildren.flatMap(_.asComment) == Seq(" &nbsp; "))
     assert(xml.getChildren.flatMap(_.asCData) == Seq("b&nbsp;c"))
   }
 
   test("parseXml still expands predefined entities and character references") {
-    val xml: Xml.Element = XmlParser.parseXml("<p>a&amp;b&lt;c&#160;d&amp;nbsp;e</p>").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p>a&amp;b&lt;c&#160;d&amp;nbsp;e</p>")
     assert(xml.getText == "a&b<c\u00a0d&nbsp;e")
   }
 
@@ -235,7 +290,7 @@ final class XmlParserSpec extends AnyFunSuite:
 
   test("parseXml rewrites undeclared entities in a document with many elements") {
     val body: String = (1 to 20000).map(i => s"<n>$i&nbsp;</n>").mkString
-    val xml: Xml.Element = XmlParser.parseXml(s"<r>$body</r>").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow(s"<r>$body</r>")
     assert(xml.childElements.size == 20000)
     assert(xml.childElements.head.getText == "1&nbsp;")
     assert(xml.childElements.last.getText == "20000&nbsp;")
@@ -298,9 +353,9 @@ final class XmlParserSpec extends AnyFunSuite:
   }
 
   test("parseXml keeps PUBLIC and SYSTEM doctypes without an internal subset") {
-    val publicDoc: XmlDocument[Xml.Element] = XmlParser.parseXmlDocument(
+    val publicDoc: XmlDocument[Xml.Element] = XmlParser.parseXmlDocumentOrThrow(
       """<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html/>"""
-    ).toOption.get
+    )
     assert(publicDoc.doctype.contains(XmlDoctype(
       name = "html",
       publicId = Some("-//W3C//DTD XHTML 1.0 Strict//EN"),
@@ -308,9 +363,9 @@ final class XmlParserSpec extends AnyFunSuite:
     )))
     assert(publicDoc.root.isNamed("html"))
 
-    val systemDoc: XmlDocument[Xml.Element] = XmlParser.parseXmlDocument(
+    val systemDoc: XmlDocument[Xml.Element] = XmlParser.parseXmlDocumentOrThrow(
       """<!DOCTYPE html SYSTEM "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html/>"""
-    ).toOption.get
+    )
     assert(systemDoc.doctype.contains(XmlDoctype(
       name = "html",
       systemId = Some("http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd")
@@ -319,10 +374,10 @@ final class XmlParserSpec extends AnyFunSuite:
   }
 
   test("parseXml does not treat a bracket in a comment or quoted system id as an internal subset") {
-    val commented: Xml.Element = XmlParser.parseXml("<!-- [ --><!DOCTYPE x><x/>").toOption.get
+    val commented: Xml.Element = XmlParser.parseXmlOrThrow("<!-- [ --><!DOCTYPE x><x/>")
     assert(commented.isNamed("x"))
     val quoted: XmlDocument[Xml.Element] =
-      XmlParser.parseXmlDocument("""<!DOCTYPE x SYSTEM "foo[bar].dtd"><x/>""").toOption.get
+      XmlParser.parseXmlDocumentOrThrow("""<!DOCTYPE x SYSTEM "foo[bar].dtd"><x/>""")
     assert(quoted.doctype.contains(XmlDoctype(name = "x", systemId = Some("foo[bar].dtd"))))
   }
 
@@ -334,20 +389,20 @@ final class XmlParserSpec extends AnyFunSuite:
   }
 
   test("parseHtml TagSoup strips NUL and C0 controls and keeps the last duplicate attribute") {
-    val nulText: Xml.Element = XmlParser.parseHtml("<p>a\u0000b</p>").toOption.get
+    val nulText: Xml.Element = XmlParser.parseHtmlOrThrow("<p>a\u0000b</p>")
     assert(nulText.getText == "ab")
-    val c0Text: Xml.Element = XmlParser.parseHtml("<p>a\u0001b</p>").toOption.get
+    val c0Text: Xml.Element = XmlParser.parseHtmlOrThrow("<p>a\u0001b</p>")
     assert(c0Text.getText == "ab")
-    val tabText: Xml.Element = XmlParser.parseHtml("<p>a\tb</p>").toOption.get
+    val tabText: Xml.Element = XmlParser.parseHtmlOrThrow("<p>a\tb</p>")
     assert(tabText.getText == "a\tb")
-    val nulAttr: Xml.Element = XmlParser.parseHtml("<p title=\"a\u0000b\">x</p>").toOption.get
+    val nulAttr: Xml.Element = XmlParser.parseHtmlOrThrow("<p title=\"a\u0000b\">x</p>")
     assert(nulAttr.get("title").contains("ab"))
-    val c0Attr: Xml.Element = XmlParser.parseHtml("<p title=\"a\u0001b\">x</p>").toOption.get
+    val c0Attr: Xml.Element = XmlParser.parseHtmlOrThrow("<p title=\"a\u0001b\">x</p>")
     assert(c0Attr.get("title").contains("ab"))
-    val dup: Xml.Element = XmlParser.parseHtml("<p id=\"a\" id=\"b\">x</p>").toOption.get
+    val dup: Xml.Element = XmlParser.parseHtmlOrThrow("<p id=\"a\" id=\"b\">x</p>")
     assert(dup.getAttributes.map(_._1.qName) == Seq("id"))
     assert(dup.get("id").contains("b"))
-    val dupCase: Xml.Element = XmlParser.parseHtml("<p ID=\"a\" id=\"b\">x</p>").toOption.get
+    val dupCase: Xml.Element = XmlParser.parseHtmlOrThrow("<p ID=\"a\" id=\"b\">x</p>")
     assert(dupCase.get("id").contains("b"))
   }
 
@@ -355,14 +410,14 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(XmlParser.parseXml("<p>a\u0000b</p>").isLeft)
     assert(XmlParser.parseXml("<p>a\u0001b</p>").isLeft)
     assert(XmlParser.parseXml("<p id=\"a\" id=\"b\"/>").isLeft)
-    val tab: Xml.Element = XmlParser.parseXml("<p>a\tb</p>").toOption.get
+    val tab: Xml.Element = XmlParser.parseXmlOrThrow("<p>a\tb</p>")
     assert(tab.getText == "a\tb")
   }
 
   test("parseHtml still parses a fragment and an HTML doctype") {
-    val fragment: Xml.Element = XmlParser.parseHtml("<p>a<b>c</b></p>").toOption.get
+    val fragment: Xml.Element = XmlParser.parseHtmlOrThrow("<p>a<b>c</b></p>")
     assert(fragment.isElement(XmlElement.P))
-    val document: Xml.Element = XmlParser.parseHtml("<!DOCTYPE html><div>a</div>").toOption.get
+    val document: Xml.Element = XmlParser.parseHtmlOrThrow("<!DOCTYPE html><div>a</div>")
     assert(document.isElement(XmlElement.Div))
     assert(document.getText == "a")
   }
@@ -376,43 +431,43 @@ final class XmlParserSpec extends AnyFunSuite:
   }
 
   test("parseHtml unwraps a synthesized head and keeps an explicit head document") {
-    val style: Xml.Element = XmlParser.parseHtml("<style>x</style>").toOption.get
+    val style: Xml.Element = XmlParser.parseHtmlOrThrow("<style>x</style>")
     assert(style.isElement(XmlElement.Style))
     assert(style.getText == "x")
-    val title: Xml.Element = XmlParser.parseHtml("<title>t</title>").toOption.get
+    val title: Xml.Element = XmlParser.parseHtmlOrThrow("<title>t</title>")
     assert(title.isElement(XmlElement.Title))
-    val meta: Xml.Element = XmlParser.parseHtml("""<meta charset="utf-8">""").toOption.get
+    val meta: Xml.Element = XmlParser.parseHtmlOrThrow("""<meta charset="utf-8">""")
     assert(meta.isElement(XmlElement.Meta))
-    val link: Xml.Element = XmlParser.parseHtml("""<link rel="stylesheet" href="a.css">""").toOption.get
+    val link: Xml.Element = XmlParser.parseHtmlOrThrow("""<link rel="stylesheet" href="a.css">""")
     assert(link.isElement(XmlElement.Link))
-    val base: Xml.Element = XmlParser.parseHtml("""<base href="/">""").toOption.get
+    val base: Xml.Element = XmlParser.parseHtmlOrThrow("""<base href="/">""")
     assert(base.isElement(XmlElement.Base))
 
-    val explicitHead: Xml.Element = XmlParser.parseHtml("<head><title>t</title></head>").toOption.get
+    val explicitHead: Xml.Element = XmlParser.parseHtmlOrThrow("<head><title>t</title></head>")
     assert(explicitHead.isElement(XmlElement.Html))
-    val explicitBody: Xml.Element = XmlParser.parseHtml("<body><p>a</p></body>").toOption.get
+    val explicitBody: Xml.Element = XmlParser.parseHtmlOrThrow("<body><p>a</p></body>")
     assert(explicitBody.isElement(XmlElement.P))
-    val emptyHtml: Xml.Element = XmlParser.parseHtml("<html></html>").toOption.get
+    val emptyHtml: Xml.Element = XmlParser.parseHtmlOrThrow("<html></html>")
     assert(emptyHtml.isElement(XmlElement.Html))
     assert(emptyHtml.getChildren.isEmpty)
     val authored: Xml.Element =
-      XmlParser.parseHtml("<html><head></head><body><p>a</p></body></html>").toOption.get
+      XmlParser.parseHtmlOrThrow("<html><head></head><body><p>a</p></body></html>")
     assert(authored.isElement(XmlElement.Html))
 
-    val commentedHead: Xml.Element = XmlParser.parseHtml("<!-- <head fake --><p>a</p>").toOption.get
+    val commentedHead: Xml.Element = XmlParser.parseHtmlOrThrow("<!-- <head fake --><p>a</p>")
     assert(commentedHead.isElement(XmlElement.P))
-    val attrHead: Xml.Element = XmlParser.parseHtml("""<p title="<head>">a</p>""").toOption.get
+    val attrHead: Xml.Element = XmlParser.parseHtmlOrThrow("""<p title="<head>">a</p>""")
     assert(attrHead.isElement(XmlElement.P))
-    val upperHead: Xml.Element = XmlParser.parseHtml("<HEAD><title>t</title></HEAD>").toOption.get
+    val upperHead: Xml.Element = XmlParser.parseHtmlOrThrow("<HEAD><title>t</title></HEAD>")
     assert(upperHead.isElement(XmlElement.Html))
-    val scriptHead: Xml.Element = XmlParser.parseHtml("""<script>var x = '<head>';</script>""").toOption.get
+    val scriptHead: Xml.Element = XmlParser.parseHtmlOrThrow("""<script>var x = '<head>';</script>""")
     assert(scriptHead.isElement(XmlElement.Script))
   }
 
   test("parseHtml accepts surrounding whitespace and comments and rejects mixed text") {
-    val spaced: Xml.Element = XmlParser.parseHtml("  <p>a</p>  ").toOption.get
+    val spaced: Xml.Element = XmlParser.parseHtmlOrThrow("  <p>a</p>  ")
     assert(spaced.isElement(XmlElement.P))
-    val commented: Xml.Element = XmlParser.parseHtml("<!--c--><p>a</p>").toOption.get
+    val commented: Xml.Element = XmlParser.parseHtmlOrThrow("<!--c--><p>a</p>")
     assert(commented.isElement(XmlElement.P))
 
     val mixed: Either[XmlError, Xml.Element] = XmlParser.parseHtml("hello<p>a</p>")
@@ -469,7 +524,7 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(!reader.getFeature(TagSoupParser.externalGeneralEntitiesFeature))
     assert(!reader.getFeature(TagSoupParser.externalParameterEntitiesFeature))
     assert(!reader.getFeature(TagSoupParser.validationFeature))
-    assert(XmlParser.parseHtml("<p>a</p>").toOption.get.isElement(XmlElement.P))
+    assert(XmlParser.parseHtmlOrThrow("<p>a</p>").isElement(XmlElement.P))
   }
 
   test("SAX parse rejects an internal subset from a systemId-only InputSource") {
@@ -518,7 +573,7 @@ final class XmlParserSpec extends AnyFunSuite:
 
   test("parseResource honours ISO-8859-1 declaration encoding") {
     val xml: Xml.Element =
-      XmlParser.parseResource(classOf[XmlParserSpec], "iso-8859-1.xml").toOption.get
+      XmlParser.parseResourceOrThrow(classOf[XmlParserSpec], "iso-8859-1.xml")
     assert(xml.isNamed("r"))
     assert(xml.getText == "é")
   }
@@ -557,7 +612,7 @@ final class XmlParserSpec extends AnyFunSuite:
 
   test("parseXml(String) ignores declaration encoding") {
     val xml: Xml.Element =
-      XmlParser.parseXml("""<?xml version="1.0" encoding="ISO-8859-1"?><r>é</r>""").toOption.get
+      XmlParser.parseXmlOrThrow("""<?xml version="1.0" encoding="ISO-8859-1"?><r>é</r>""")
     assert(xml.getText == "é")
   }
 

@@ -26,7 +26,9 @@ import java.io.StringReader
   * `parseXmlDocument`.
   * Another tree is `element.to[TO]` after parse.
   *
-  * I/O returns `Either[XmlError, _]`. `loadCatalog` / `loadResources` throw
+  * I/O returns `Either[XmlError, _]`. `parseXmlOrThrow`,
+  * `parseXmlDocumentOrThrow`, `parseResourceOrThrow`, and `parseHtmlOrThrow`
+  * throw that `XmlError`. `loadCatalog` / `loadResources` throw
   * (programmer catalogs, like `Stores.resolve`); use `attemptCatalog` /
   * `attemptResources` to stay in `Either`.
   */
@@ -49,6 +51,9 @@ object XmlParser:
     */
   def parseHtml(content: String): Either[XmlError, Xml.Element] =
     parseHtmlDocument(content).flatMap(document => HtmlTagSoup.htmlRoot(document, content))
+
+  def parseHtmlOrThrow(content: String): Xml.Element =
+    parseHtml(content).fold(throw _, identity)
 
   /** Parse HTML as a node sequence.
     *
@@ -82,8 +87,14 @@ object XmlParser:
   def parseXml(content: String): Either[XmlError, Xml.Element] =
     parseXmlDocument(toInputSource(content)).map(_.root)
 
+  def parseXmlOrThrow(content: String): Xml.Element =
+    parseXml(content).fold(throw _, identity)
+
   def parseXmlDocument(content: String): Either[XmlError, XmlDocument[Xml.Element]] =
     parseXmlDocument(toInputSource(content))
+
+  def parseXmlDocumentOrThrow(content: String): XmlDocument[Xml.Element] =
+    parseXmlDocument(content).fold(throw _, identity)
 
   private def parseXmlDocument(
     source: InputSource,
@@ -103,6 +114,9 @@ object XmlParser:
           source.setSystemId(url.toString)
           parseXmlDocument(source, Some(name)).map(_.root)
         .fold(e => Left(asXmlError()(e)), identity)
+
+  def parseResourceOrThrow(loader: Class[?], name: String): Xml.Element =
+    parseResource(loader, name).fold(throw _, identity)
 
   private def asXmlError(resourceName: Option[String] = None)(error: Throwable): XmlError = error match
     case e: XmlError => e

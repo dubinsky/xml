@@ -42,9 +42,9 @@ final class HtmlXmlWriterConfigSpec extends AnyFunSuite:
   }
 
   test("void elements self-close by local name") {
-    val xml: Xml.Element = XmlParser.parseXml(
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow(
       """<tei:br xmlns:tei="http://www.tei-c.org/ns/1.0"/>"""
-    ).toOption.get
+    )
     val dumped: String = render(xml)
     assert(dumped.contains("<tei:br"), dumped)
     assert(dumped.contains("/>"), dumped)
@@ -52,14 +52,14 @@ final class HtmlXmlWriterConfigSpec extends AnyFunSuite:
   }
 
   test("br with following whitespace forces a newline") {
-    val xml: Xml.Element = XmlParser.parseXml("<p>foo<br/>\nbar</p>").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p>foo<br/>\nbar</p>")
     val dumped: String = render(xml, width = 120)
     assert(dumped.contains("<br/>\n"), dumped)
     assert(!dumped.contains("<br/> bar"), dumped)
   }
 
   test("br without following whitespace stays inline") {
-    val xml: Xml.Element = XmlParser.parseXml("<p>foo<br/>bar</p>").toOption.get
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p>foo<br/>bar</p>")
     val dumped: String = render(xml, width = 120)
     assert(dumped.contains("foo<br/>bar"), dumped)
   }

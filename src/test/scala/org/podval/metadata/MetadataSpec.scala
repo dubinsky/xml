@@ -39,7 +39,7 @@ final class MetadataSpec extends AnyFunSuite:
 
   test("Name codec accepts n or text but not both") {
     def decode(xml: String) =
-      Name.codec.decode(XmlParser.parseXml(xml).toOption.get)
+      Name.codec.decode(XmlParser.parseXmlOrThrow(xml))
 
     val fromN = decode("""<name lang="en" n="English"/>""").toOption.get
     assert(fromN.name == "English")
@@ -55,9 +55,9 @@ final class MetadataSpec extends AnyFunSuite:
     assert(decode("""<name lang="en" n="   "/>""").toOption.get.name == "")
 
     val entryCodec: XmlCodec[NamedEntry] = XmlCodec.derived(using NamedEntry.schema)
-    val entry = entryCodec.decode(XmlParser.parseXml(
+    val entry = entryCodec.decode(XmlParser.parseXmlOrThrow(
       """<NamedEntry><name lang="en" n="English"/></NamedEntry>"""
-    ).toOption.get).toOption.get
+    )).toOption.get
     assert(entry.names.head.name == "English")
     assert(entry.names.head.languageSpec.language.contains(Language.English))
 
@@ -509,10 +509,10 @@ final class MetadataSpec extends AnyFunSuite:
   private val he: Language.Spec = Language.Hebrew.toSpec
 
   private def decodeName(xml: String) =
-    Name.codec.decode(XmlParser.parseXml(xml).toOption.get)
+    Name.codec.decode(XmlParser.parseXmlOrThrow(xml))
 
   private def decodeTerm(xml: String) =
-    Term.codec.decode(XmlParser.parseXml(xml).toOption.get)
+    Term.codec.decode(XmlParser.parseXmlOrThrow(xml))
 
   private def assertMessage(result: Either[org.podval.xml.XmlError, Term], needle: String): Unit =
     result match
