@@ -1,0 +1,72 @@
+package org.podval.xml
+
+import org.scalatest.funsuite.AnyFunSuite
+import org.xml.sax.SAXParseException
+
+final class XmlUndeclaredEntitiesSpec extends AnyFunSuite:
+  test("rewrite returns the input when the scan finds no undeclared named entity") {
+    val original: String =
+      """<?xml version="1.0"?>
+        |<!DOCTYPE r SYSTEM "r.dtd">
+        |<r title="a&amp;b">
+        |  <!-- &nbsp; stays -->
+        |  <?pi &nbsp; ?>
+        |  <![CDATA[c&nbsp;d]]>
+        |  e&amp;f&lt;g&#160;h&#xA0;i&nbsp
+        |</r>""".stripMargin
+    val rewritten: XmlUndeclaredEntities.Rewritten = XmlUndeclaredEntities.rewrite(original)
+    assert(rewritten.text eq original)
+  }
+
+  test("rewrite copies unchanged slices around undeclared named entities") {
+    val original: String = """<p title="a&nbsp;b">c&nbsp;d&amp;e&#160;f</p>"""
+    val rewritten: XmlUndeclaredEntities.Rewritten = XmlUndeclaredEntities.rewrite(original)
+    assert(rewritten.text == """<p title="a&amp;nbsp;b">c&amp;nbsp;d&amp;e&#160;f</p>""")
+    assert(!(rewritten.text eq original))
+  }
+
+  test("relocate leaves a fast-path parse error on the original line and column") {
+    val original: String = "<root>\n  <child>\n</root>"
+    val rewritten: XmlUndeclaredEntities.Rewritten = XmlUndeclaredEntities.rewrite(original)
+    val saxColumn: Int = original.indexOf("</root>") + 3
+    val relocated: SAXParseException = rewritten.relocate(
+      SAXParseException("mismatch", null, null, 3, saxColumn)
+    )
+    assert(relocated.getLineNumber == 3)
+    assert(relocated.getColumnNumber == saxColumn)
+  }
+
+  test("relocate maps a rewritten column back to the original document") {
+    val original: String = "<p>a&nbsp;b</q>"
+    val rewritten: XmlUndeclaredEntities.Rewritten = XmlUndeclaredEntities.rewrite(original)
+    assert(rewritten.text == "<p>a&amp;nbsp;b</q>")
+    val rewrittenColumn: Int = rewritten.text.indexOf("</q>") + 3
+    val originalColumn: Int = original.indexOf("</q>") + 3
+    val relocated: SAXParseException = rewritten.relocate(
+      SAXParseException("mismatch", null, null, 1, rewrittenColumn)
+    )
+    assert(relocated.getLineNumber == 1)
+    assert(relocated.getColumnNumber == originalColumn, s"${relocated.getColumnNumber} != $originalColumn")
+  }
+
+  test("relocate maps a column inside a rewritten &amp; to the original ampersand") {
+    val original: String = "<p>&nbsp;</p>"
+    val rewritten: XmlUndeclaredEntities.Rewritten = XmlUndeclaredEntities.rewrite(original)
+    val ampColumn: Int = rewritten.text.indexOf("&amp;") + 2
+    val relocated: SAXParseException = rewritten.relocate(
+      SAXParseException("in entity", null, null, 1, ampColumn)
+    )
+    assert(relocated.getColumnNumber == original.indexOf("&nbsp;") + 1)
+  }
+
+  test("relocate maps a later-line error after a rewrite on an earlier line") {
+    val original: String = "<r>\n  <p>a&nbsp;b</p>\n  <q>c</s>\n</r>"
+    val rewritten: XmlUndeclaredEntities.Rewritten = XmlUndeclaredEntities.rewrite(original)
+    val rewrittenColumn: Int = rewritten.text.linesIterator.drop(2).next().indexOf("</s>") + 3
+    val originalColumn: Int = original.linesIterator.drop(2).next().indexOf("</s>") + 3
+    val relocated: SAXParseException = rewritten.relocate(
+      SAXParseException("mismatch", null, null, 3, rewrittenColumn)
+    )
+    assert(relocated.getLineNumber == 3)
+    assert(relocated.getColumnNumber == originalColumn, s"${relocated.getColumnNumber} != $originalColumn")
+  }
