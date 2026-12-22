@@ -168,7 +168,7 @@ private[xml] trait XmlElementApi:
     get(from).fold(this)(set(to, _))
 
   def getById(id: String): Option[XmlNode.Element] =
-    gather(el => Option.when(el.getId.contains(id))(el)).headOption
+    gather(el => Option.when(el.xmlId.contains(id))(el)).headOption
 
   def isInclude: Boolean =
     getName.isInclude && get(XmlAttribute.Href).exists(_.trim.nonEmpty)

@@ -76,6 +76,18 @@ final class XmlAstSpec extends AnyFunSuite:
     assert(xml.getById("missing").isEmpty)
   }
 
+  test("getById matches xmlId: non-empty id wins, xml:id is the fallback") {
+    val xmlIdOnly: Xml.Element = parse("""<div><p xml:id="n1">a</p></div>""")
+    assert(xmlIdOnly.getById("n1").map(_.getText).contains("a"))
+    assert(xmlIdOnly.getById("n1").flatMap(_.getId).isEmpty)
+    val emptyId: Xml.Element = parse("""<div><p id="" xml:id="n1">a</p></div>""")
+    assert(emptyId.getById("n1").map(_.getText).contains("a"))
+    val both: Xml.Element = parse("""<div><p id="keep" xml:id="other">a</p></div>""")
+    assert(both.getById("keep").map(_.getText).contains("a"))
+    assert(both.getById("other").isEmpty)
+    assert(both.getById("keep").flatMap(_.getId).contains("keep"))
+  }
+
   test("childrenNamed returns element children with that name") {
     val xml: Xml.Element = parse("""<torah><aliyah n="1"/><aliyah n="2"/></torah>""")
     assert(xml.childrenNamed("aliyah").flatMap(_.get("n")) == Seq("1", "2"))

@@ -127,16 +127,18 @@ private[xml] trait XmlCodecRecord:
       if !ignoreUnknown then
         val leftoverAttrs: Seq[String] =
           attrs.keys.iterator.filterNot(_.isXmlnsDeclaration).map(_.qName).toSeq
-        if leftoverAttrs.nonEmpty then throw XmlError(s"Unparsed attributes: ${leftoverAttrs.mkString(", ")}")
+        if leftoverAttrs.nonEmpty then
+          throw XmlError(s"$fieldErrorPrefix: Unparsed attributes: ${leftoverAttrs.mkString(", ")}")
         val leftoverElements: Seq[String] = nodes.zipWithIndex.flatMap: (node, nodeIdx) =>
-          if available.contains(nodeIdx) then node.asElement.map(_.getName.localName) else None
-        if leftoverElements.nonEmpty then throw XmlError(s"Unparsed elements: ${leftoverElements.mkString(", ")}")
+          if available.contains(nodeIdx) then node.asElement.map(_.getName.qName) else None
+        if leftoverElements.nonEmpty then
+          throw XmlError(s"$fieldErrorPrefix: Unparsed elements: ${leftoverElements.mkString(", ")}")
         val leftoverText: Boolean = nodes.zipWithIndex.exists: (node, nodeIdx) =>
           !available.contains(nodeIdx) &&
             node.asElement.isEmpty &&
             node.asAtom.exists(_.trim.nonEmpty) &&
             !fieldInfos.exists(_.kind == FieldKind.Text)
-        if leftoverText then throw XmlError("Unparsed character content")
+        if leftoverText then throw XmlError(s"$fieldErrorPrefix: Unparsed character content")
       constructor.construct(regs, 0)
 
     override def encodeNamed(name: String, value: A): Xml.Element =

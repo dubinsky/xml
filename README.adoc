@@ -166,7 +166,8 @@ name `code`, including `tei:code`).
 Pass `false` to walk into them.
 `Emit` inserts finished nodes; `Keep` and `Replace` are walked again.
 `rewrite` must leave one element.
-`getById` returns `Option`.
+`getById` returns `Option` and matches `xmlId`: a non-empty `id`, otherwise a non-empty `xml:id`.
+`getId` stays the HTML `id` only.
 `childNamed` is the first `childrenNamed`.
 `childElements` is the element children.
 `flatMapNodes` and `convertElements` are extensions on `Seq[XmlNode]` (`import XmlNode.flatMapNodes` or
