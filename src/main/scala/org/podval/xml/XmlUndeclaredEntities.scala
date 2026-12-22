@@ -118,16 +118,21 @@ private[xml] object XmlUndeclaredEntities:
 
     @tailrec
     def doctypeEnd(rest: String, at: Int, quote: Option[Char]): Int =
-      rest.headOption match
-        case None => original.length
-        case Some(char) =>
-          quote match
-            case Some(quoted) =>
-              doctypeEnd(rest.tail, at + 1, Option.when(char != quoted)(quoted))
-            case None => char match
-              case '"' | '\'' => doctypeEnd(rest.tail, at + 1, Some(char))
+      if rest.isEmpty then original.length
+      else
+        quote match
+          case Some(quoted) =>
+            if rest.head == quoted then doctypeEnd(rest.drop(1), at + 1, None)
+            else
+              val (plain: String, tail: String) = rest.span(_ != quoted)
+              doctypeEnd(tail, at + plain.length, Some(quoted))
+          case None =>
+            rest.head match
+              case char @ ('"' | '\'') => doctypeEnd(rest.drop(1), at + 1, Some(char))
               case '>' => at + 1
-              case _ => doctypeEnd(rest.tail, at + 1, None)
+              case _ =>
+                val (plain: String, tail: String) = rest.span(c => c != '"' && c != '\'' && c != '>')
+                doctypeEnd(tail, at + plain.length, None)
 
     // Tail recursion: a catalog document has more tags than the stack holds.
     @tailrec
@@ -138,24 +143,27 @@ private[xml] object XmlUndeclaredEntities:
           case Some(quoted) =>
             if rest.head == quoted then
               emitSlice(at, at + 1)
-              scan(rest.tail, at + 1, inTag = true, None)
+              scan(rest.drop(1), at + 1, inTag = true, None)
             else if rest.startsWith("&") then
               val (next: String, nextAt: Int) = rewriteReference(rest, at)
               scan(next, nextAt, inTag = true, quote)
             else
-              emitSlice(at, at + 1)
-              scan(rest.tail, at + 1, inTag = true, quote)
+              val (plain: String, tail: String) = rest.span(c => c != quoted && c != '&')
+              emitSlice(at, at + plain.length)
+              scan(tail, at + plain.length, inTag = true, quote)
           case None =>
             rest.head match
               case char @ ('"' | '\'') =>
                 emitSlice(at, at + 1)
-                scan(rest.tail, at + 1, inTag = true, Some(char))
+                scan(rest.drop(1), at + 1, inTag = true, Some(char))
               case '>' =>
                 emitSlice(at, at + 1)
-                scan(rest.tail, at + 1, inTag = false, None)
+                scan(rest.drop(1), at + 1, inTag = false, None)
               case _ =>
-                emitSlice(at, at + 1)
-                scan(rest.tail, at + 1, inTag = true, None)
+                val (plain: String, tail: String) =
+                  rest.span(c => c != '"' && c != '\'' && c != '>')
+                emitSlice(at, at + plain.length)
+                scan(tail, at + plain.length, inTag = true, None)
       else if rest.startsWith("<!--") then
         val (next: String, nextAt: Int) = copyThrough(rest, at, "-->")
         scan(next, nextAt, inTag = false, None)
