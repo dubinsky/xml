@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - `parseXml` returns a document unchanged when it has no undeclared named entity to rewrite, copies unchanged
   slices when a rewrite is needed, and maps parse-error columns only after a rewrite.
+  The rewrite scan consumes unchanged tag, attribute, and doctype spans instead of one character at a time.
 - `parseXmlOrThrow`, `parseXmlDocumentOrThrow`, `parseResourceOrThrow`, and `parseHtmlOrThrow` throw the `XmlError`
   that the `Either` parse methods return as `Left`.
 - `XmlCodec.derived` fails at derivation time when a type is a Schema primitive this library does not decode
