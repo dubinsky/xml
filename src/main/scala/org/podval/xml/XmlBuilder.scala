@@ -24,7 +24,7 @@ final class XmlBuilder:
   private def done: Boolean = root.nonEmpty
 
   def result: Xml.Element =
-    require(done, "XmlBuilder has no document element")
+    if !done then throw XmlError("XmlBuilder has no document element")
     root.get
 
   def document: XmlDocument[Xml.Element] = XmlDocument(

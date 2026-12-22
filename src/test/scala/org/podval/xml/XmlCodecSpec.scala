@@ -81,7 +81,7 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(result.isLeft)
     val message: String = result.swap.toOption.get.getMessage
     assert(message.contains("Unparsed elements"))
-    assert(message.startsWith("Unparsed elements"), message)
+    assert(message.startsWith("""Box n="1": Unparsed elements: extra"""), message)
   }
 
   test("unparsed attributes are an error") {
@@ -90,7 +90,25 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(result.isLeft)
     val message: String = result.swap.toOption.get.getMessage
     assert(message.contains("Unparsed attributes"))
-    assert(message.startsWith("Unparsed attributes"), message)
+    assert(message.startsWith("""Box n="1": Unparsed attributes: role"""), message)
+  }
+
+  test("unparsed character content is an error") {
+    val codec: XmlCodec[Box] = XmlCodec.derived(using Box.schema)
+    val result: Either[XmlError, Box] = codec.decode(parse("""<Box n="1"> leftover</Box>"""))
+    assert(result.isLeft)
+    val message: String = result.swap.toOption.get.getMessage
+    assert(message.startsWith("""Box n="1": Unparsed character content"""), message)
+  }
+
+  test("unparsed namespaced leftover elements keep the prefix") {
+    val codec: XmlCodec[Box] = XmlCodec.derived(using Box.schema)
+    val result: Either[XmlError, Box] = codec.decode(parse(
+      """<Box n="1"><ex:extra xmlns:ex="http://example.com/ns"/></Box>"""
+    ))
+    assert(result.isLeft)
+    val message: String = result.swap.toOption.get.getMessage
+    assert(message.startsWith("""Box n="1": Unparsed elements: ex:extra"""), message)
   }
 
   test("sibling record field errors name the failing element") {
@@ -385,6 +403,7 @@ final class XmlCodecSpec extends AnyFunSuite:
   test("className strips a trailing $") {
     assert(XmlParser.className(classOf[XmlCodecSpec]) == "XmlCodecSpec")
     assert(XmlParser.className(XmlParser.getClass) == "XmlParser")
+    assert(XmlParser.className(classOf[Dummy$Name]) == "Dummy$Name")
   }
 
   test("classpath catalog decodes children of the wrapper") {
@@ -542,6 +561,40 @@ final class XmlCodecSpec extends AnyFunSuite:
     val encoded: Xml.Element = codec.encode(MapHolder(Map("lang" -> "he")))
     assert(encoded.childElements.map(_.getName.qName) == Seq("attrs"))
     assert(encoded.childElements.head.get("lang").contains("he"))
+  }
+
+  test("top-level Instant, LocalDate, and UUID derivation fails eagerly") {
+    val instant: XmlError = intercept[XmlError] {
+      XmlCodec.derived[java.time.Instant]
+    }
+    assert(instant.getMessage.contains("is not supported"), instant.getMessage)
+    assert(instant.getMessage.contains("java.time.Instant"), instant.getMessage)
+    val localDate: XmlError = intercept[XmlError] {
+      XmlCodec.derived[java.time.LocalDate]
+    }
+    assert(localDate.getMessage.contains("is not supported"), localDate.getMessage)
+    assert(localDate.getMessage.contains("java.time.LocalDate"), localDate.getMessage)
+    val uuid: XmlError = intercept[XmlError] {
+      XmlCodec.derived[java.util.UUID]
+    }
+    assert(uuid.getMessage.contains("is not supported"), uuid.getMessage)
+    assert(uuid.getMessage.contains("java.util.UUID"), uuid.getMessage)
+  }
+
+  test("record with an Instant field fails derivation and names the field") {
+    val error: XmlError = intercept[XmlError] {
+      XmlCodec.derived(using InstantHolder.schema)
+    }
+    assert(error.getMessage.contains("InstantHolder.at"), error.getMessage)
+    assert(error.getMessage.contains("is not supported"), error.getMessage)
+  }
+
+  test("hand-written Instant codec passed to derived still binds the field") {
+    val codec: XmlCodec[InstantHolder] = XmlCodec.derived(InstantHolder.instantCodec)(using InstantHolder.schema)
+    val decoded: InstantHolder = codec.decode(parse("""<InstantHolder at="2026-12-22T00:00:00Z"/>""")).toOption.get
+    assert(decoded.at.equals(java.time.Instant.parse("2026-12-22T00:00:00Z")))
+    val encoded: Xml.Element = codec.encode(InstantHolder(java.time.Instant.parse("2026-12-22T00:00:00Z")))
+    assert(encoded.get("at").contains("2026-12-22T00:00:00Z"))
   }
 
 final case class Language(
@@ -833,3 +886,21 @@ final case class DynamicHolder(
 ) derives CanEqual
 object DynamicHolder:
   given schema: Schema[DynamicHolder] = Schema.derived
+
+final class Dummy$Name
+
+final case class InstantHolder(
+  at: java.time.Instant
+) derives CanEqual
+object InstantHolder:
+  given schema: Schema[InstantHolder] = Schema.derived
+  val instantCodec: XmlCodec[java.time.Instant] = new XmlCodec[java.time.Instant]:
+    override def registeredType: Option[TypeId[?]] = Some(TypeId.of[java.time.Instant])
+    override def elementName: String = "instant"
+    override def unsafeDecode(element: Xml.Element): java.time.Instant =
+      unsafeDecodeText(element.getText)
+    override def encodeNamed(name: String, value: java.time.Instant): Xml.Element =
+      Xml.element(name, Seq.empty, Seq(Xml.text(value.toString)))
+    override def unsafeDecodeText(text: String): java.time.Instant =
+      java.time.Instant.parse(text.trim)
+    override def encodeText(value: java.time.Instant): String = value.toString

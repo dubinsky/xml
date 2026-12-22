@@ -34,8 +34,9 @@ class XmlCodecDeriver(
     defaultValue: Option[A],
     examples: Seq[A]
   ): Lazy[XmlCodec[A]] =
-    if binding.isInstanceOf[Binding[?, ?]] then Lazy(primitiveCodec(primitiveType))
-    else binding.asInstanceOf[BindingInstance[XmlCodec, ?, A]].instance
+    if !binding.isInstanceOf[Binding[?, ?]] then binding.asInstanceOf[BindingInstance[XmlCodec, ?, A]].instance
+    else if isDecodedPrimitive(primitiveType) then Lazy(primitiveCodec(primitiveType))
+    else Lazy(throw XmlError(s"${primitiveType.typeId.fullName} is not supported"))
 
   override def deriveRecord[F[_, _], A](
     fields: IndexedSeq[Term[F, A, ?]],
@@ -266,6 +267,22 @@ class XmlCodecDeriver(
           throw failed
     else throw failed
 
+  private def isDecodedPrimitive(primitiveType: PrimitiveType[?]): Boolean =
+    primitiveType match
+      case _: PrimitiveType.Unit.type => true
+      case _: PrimitiveType.Boolean => true
+      case _: PrimitiveType.Byte => true
+      case _: PrimitiveType.Short => true
+      case _: PrimitiveType.Int => true
+      case _: PrimitiveType.Long => true
+      case _: PrimitiveType.Float => true
+      case _: PrimitiveType.Double => true
+      case _: PrimitiveType.Char => true
+      case _: PrimitiveType.String => true
+      case _: PrimitiveType.BigInt => true
+      case _: PrimitiveType.BigDecimal => true
+      case _ => false
+
   private def primitiveCodec[A](primitiveType: PrimitiveType[A]): XmlCodec[A] =
     primitiveType match
       case _: PrimitiveType.Unit.type => textCodec("unit", _ => (), _ => "")
@@ -293,7 +310,7 @@ class XmlCodecDeriver(
       case _: PrimitiveType.String => textCodec("string", identity, identity)
       case _: PrimitiveType.BigInt => textCodec("bigInt", trimmed(BigInt(_)), _.toString)
       case _: PrimitiveType.BigDecimal => textCodec("bigDecimal", trimmed(BigDecimal(_)), _.toString)
-      case _ => textCodec(primitiveType.typeId.name, parse => throw XmlError(s"Unsupported primitive: $parse"), _.toString)
+      case _ => throw XmlError(s"${primitiveType.typeId.fullName} is not supported")
 
   private def trimmed[A](parse: String => A): String => A = raw => parse(raw.trim)
 

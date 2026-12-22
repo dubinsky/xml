@@ -39,7 +39,8 @@ final class XmlParserSpec extends AnyFunSuite:
     val result: Either[XmlError, Xml.Element] =
       XmlParser.parseResource(classOf[XmlParserSpec], "no-such.xml")
     assert(result.isLeft)
-    assert(result.swap.toOption.get.getMessage.contains("Resource not found"))
+    assert(result.swap.toOption.get.getMessage ==
+      s"Resource not found: no-such.xml (${classOf[XmlParserSpec].getName})")
   }
 
   test("malformed resource parse error names the resource, line, and column") {
@@ -74,7 +75,8 @@ final class XmlParserSpec extends AnyFunSuite:
     val codec: XmlCodec[Language] = XmlCodec.derived(using Language.schema)
     val result: Either[XmlError, Seq[Language]] = XmlParser.attemptCatalog(this, "no-such", codec)
     assert(result.isLeft)
-    assert(result.swap.toOption.get.getMessage.contains("Resource not found"))
+    assert(result.swap.toOption.get.getMessage ==
+      s"Resource not found: no-such.xml (${classOf[XmlParserSpec].getName})")
   }
 
   test("parseXml does not attach comments outside the root element") {

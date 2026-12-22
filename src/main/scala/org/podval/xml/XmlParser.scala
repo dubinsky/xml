@@ -96,7 +96,7 @@ object XmlParser:
   /** Classpath resource next to `loader` (`Class.getResource`). */
   def parseResource(loader: Class[?], name: String): Either[XmlError, Xml.Element] =
     Option(loader.getResource(name)) match
-      case None => Left(XmlError(s"Resource not found: $name"))
+      case None => Left(XmlError(s"Resource not found: $name (${loader.getName})"))
       case Some(url) =>
         Using(url.openStream()): stream =>
           val source: InputSource = InputSource(stream)
@@ -124,7 +124,7 @@ object XmlParser:
   private def toInputSource(content: String): InputSource = InputSource(StringReader(content))
 
   /** Class simple name without a trailing `$` (`Terms$` → `Terms`). */
-  def className(loader: Class[?]): String = loader.getSimpleName.replace("$", "")
+  def className(loader: Class[?]): String = loader.getSimpleName.stripSuffix("$")
 
   /** Catalog of `codec` children. File and wrapper name come from
     * `from.getClass` (`object Terms` → `Terms.xml` / `<Terms>` next to that class).

@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `XmlCodec.derived` fails at derivation time when a type is a Schema primitive this library does not decode
+  (`java.time.Instant`, `java.time.LocalDate`, `java.util.UUID`, and the other time, currency, and calendar primitives).
+  The error names the type (`java.time.Instant is not supported`).
+  A record field prefixes that failure with the record and field name (`InstantHolder.at: …`).
+  A hand-written codec passed to `XmlCodec.derived(codec)` still overrides that type.
+- `XmlParser.className` strips only a trailing `$`.
+  An internal `$` stays (`Dummy$Name` stays `Dummy$Name`).
+- `Xml.Element.getById` matches `xmlId`: a non-empty `id`, otherwise a non-empty `xml:id`.
+  `getId` stays the HTML `id` only.
+  `TermCatalog.getById` is unchanged.
+- Empty `XmlBuilder.result` throws `XmlError` (`XmlBuilder has no document element`) instead of `IllegalArgumentException`.
+- Record codec leftover errors are prefixed with the element qName and an identifier attribute when present (`id`,
+  `xml:id`, `n`, or `ident`), matching field errors.
+  Leftover elements are reported with `qName` (`ex:extra`).
+- `parseResource` names the loader class when a resource is missing (`Resource not found: no-such.xml (org.podval.xml.XmlParserSpec)`).
 - Breaking: `NumberedStores.parseNumber` accepts a decimal name only when it is the canonical `Int` spelling
   (`"1"`, not `"01"` or `"+1"`).
   Hebrew parsing is unchanged.
@@ -114,7 +129,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   Attribute values write newline, tab, and carriage return as `&#10;`, `&#9;`, and `&#13;`.
   A comment that contains `--` or ends with `-`, and a processing instruction whose data contains `?>`, throw `XmlError` when written.
 - Apply plugin id `org.podval.tools.scala` 2.5.0.
-- Pin org.podval.tools.scalajs 2.5.0.
+- Pin org.podval.tools.scala 2.5.0.
 
 ## [0.10.0] - 2026-12-14
 

@@ -12,15 +12,15 @@ final case class XmlDoctype(
   systemId.foreach: id =>
     require(!XmlSyntax.hasBothQuotes(id), s"XmlDoctype systemId contains both quote characters: $id")
 
-  def markup: String = (publicId, systemId) match
-    case (Some(publicId), Some(systemId)) =>
-      s"<!DOCTYPE $name PUBLIC ${quote(publicId)} ${quoteSystem(systemId)}>"
-    case (None, Some(systemId)) =>
-      s"<!DOCTYPE $name SYSTEM ${quoteSystem(systemId)}>"
-    case (None, None) =>
+  def markup: String = systemId match
+    case Some(systemId) =>
+      publicId match
+        case Some(publicId) =>
+          s"<!DOCTYPE $name PUBLIC ${quote(publicId)} ${quoteSystem(systemId)}>"
+        case None =>
+          s"<!DOCTYPE $name SYSTEM ${quoteSystem(systemId)}>"
+    case None =>
       s"<!DOCTYPE $name>"
-    case (Some(_), None) =>
-      throw new IllegalStateException("XmlDoctype PUBLIC requires a systemId")
 
   private def quote(value: String): String = s""""$value""""
 

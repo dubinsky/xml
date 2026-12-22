@@ -109,7 +109,8 @@ final class XmlBuilderSpec extends AnyFunSuite:
   }
 
   test("result requires a document element") {
-    intercept[IllegalArgumentException](XmlBuilder().result)
+    val error: XmlError = intercept[XmlError](XmlBuilder().result)
+    assert(error.getMessage == "XmlBuilder has no document element")
   }
 
   test("endElement with no open element") {
