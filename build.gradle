@@ -16,6 +16,13 @@ group = 'org.podval'
 podvalPublish {
   name = 'Podval XML'
   inceptionYear = '2026'
+  orgName = 'Podval Group'
+  orgUrl = 'https://www.podval.org'
+  developerId = 'dub'
+  developerName = 'Leonid Dubinsky'
+  developerEmail = 'dub@podval.org'
+  developerUrl = 'https://dub.podval.org'
+  developerTimezone = '-5'
 }
 
 // api: bumping zioBlocksVersion is an API change of this library.
