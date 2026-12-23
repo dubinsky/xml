@@ -35,7 +35,9 @@ private[xml] trait XmlAstDsl[ELEMENT]:
       def apply(a: A): XmlMod = summon[ToXmlMod[A]].toMod(a)
 
   final class Attr(val name: XmlName):
+    /** Stores `value`, including an empty string (`alt=""`, `xmlns=""`). */
     def :=(value: String): XmlMod = XmlMod.SetAttr(name, value)
+    /** `false` omits the attribute; `true` writes `"true"`. */
     def :=(value: Boolean): XmlMod =
       if value then XmlMod.SetAttr(name, "true") else XmlMod.RemoveAttr(name)
     def remove: XmlMod = XmlMod.RemoveAttr(name)

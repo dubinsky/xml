@@ -4,6 +4,11 @@ import org.podval.xml.{XmlCodec, XmlError}
 import zio.blocks.schema.{Modifier, Schema}
 import zio.blocks.typeid.TypeId
 
+/** One catalog name. `<name>` takes `n` or text, not both. `n` is trimmed.
+  * An empty `n` is a valid catalog placeholder; whitespace-only `n` trims to
+  * empty. Text still requires a non-empty trimmed value.
+  * `plural`, `few`, `many`, and `two` are attributes of `<name>`.
+  */
 final case class Name(
   name: String,
   languageSpec: Language.Spec,

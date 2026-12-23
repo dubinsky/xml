@@ -3,6 +3,11 @@ package org.podval.metadata
 import org.podval.xml.{XmlCodec, XmlError, XmlParser}
 import zio.blocks.schema.Schema
 
+/** Sequence of [[Name]]s. `Names(name: String)` builds
+  * `Name(name, Language.Spec.empty)`. There is no `apply(Name)`.
+  * `Names(id)` is not an English name and throws from
+  * `Term.requireSelectorEnglish`.
+  */
 final case class Names(names: Seq[Name]) extends Language.ToString:
   Names.checkNoDuplicates(names.map(_.name), "names")
   // There may be multiple names for the same language (for an example, see Language),
@@ -34,6 +39,7 @@ final case class Names(names: Seq[Name]) extends Language.ToString:
   override def toLanguageString(using spec: Language.Spec): String = doFind(spec).name
 
 object Names:
+  /** Default-spec name. There is no `apply(Name)`. */
   def apply(name: String): Names = Names(Seq(Name(name, Language.Spec.empty)))
 
   /** Parent `n` as the default name, plus child `<name>` elements (Alias). */
@@ -61,8 +67,14 @@ object Names:
     val duplicates: Set[T] = seq.groupBy(t => t).filter((_, ts) => ts.length > 1).keySet
     require(duplicates.isEmpty, s"Duplicate $what: $duplicates")
 
-  /** Catalog of `<names>` bound to `valuesSeq` (`HasName.mapByName`).
-    * Default file is this loader's class name (`object Language` → `Language.xml` / `<Language>`). */
+  /** Catalog of `<names>` children bound to `valuesSeq` with
+    * `HasName.mapByName` (each `<names>` must uniquely match a key's `.name`;
+    * every key must match). Default file is this loader's class name
+    * (`object Language` → `Language.xml` / `<Language>`). Pass
+    * `resourceNameOverride` for a different file. `toNames` is lazy so a
+    * catalog can mention values of the same loader.
+    * `HasNames.ByLoader` is the per-value hook (`Language.English.names`).
+    */
   abstract class Loader[Key <: HasName](resourceNameOverride: Option[String] = None) extends HasValues[Key]:
     /** Catalog of `Names` for `valuesSeq`. Override to load names from a richer document. */
     protected def loadNames: Seq[Names] = resourceNameOverride

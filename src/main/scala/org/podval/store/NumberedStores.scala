@@ -16,7 +16,9 @@ trait NumberedStores[+T <: NumberedStore] extends Stores[T]:
   /** Digit parse for `findByName`; extra names live in `number2names`. */
   def name2number(name: String): Option[Int] = NumberedStores.parseNumber(name)
 
-  /** Names of child `number` (`toUrl` uses English). Digit names keep URLs numeric. */
+  /** Names of child `number` (`toUrl` uses English). Digit names keep URLs
+    * numeric. Extra names in `number2names` still round-trip.
+    */
   def number2names(number: Int): Names = NumberedStores.namesForNumber(number)
 
   final override lazy val stores: Seq[T] = minNumber.to(maxNumber).map(createNumberedStore)

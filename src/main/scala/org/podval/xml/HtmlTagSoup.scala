@@ -8,6 +8,8 @@ import scala.collection.mutable
 // Note: TagSoup is not suitable for case-sensitive or namespaced XML dialects such as TEI, since it:
 // - does not support namespaces at all;
 // - lower-cases element and attribute names.
+// TagSoup strips U+0000 and other C0 controls except tab, LF, and CR, and keeps
+// the last of a repeated attribute, so those inputs still parse.
 object HtmlTagSoup:
   def reader: XMLReader =
     val tagSoup: XMLReader = TagSoupParser()
@@ -17,8 +19,10 @@ object HtmlTagSoup:
     tagSoup.setFeature(TagSoupParser.externalGeneralEntitiesFeature, false)
     tagSoup.setFeature(TagSoupParser.externalParameterEntitiesFeature, false)
     tagSoup.setFeature(TagSoupParser.validationFeature, false)
-    // TagSoup 1.2.1 throws SAXNotRecognizedException for FEATURE_SECURE_PROCESSING.
-    // Leave it unset; do not catch-and-ignore.
+    // TagSoup 1.2.1 throws SAXNotRecognizedException for FEATURE_SECURE_PROCESSING,
+    // so the HTML reader leaves that feature unset. Do not catch-and-ignore.
+    // It does set TagSoup external-general-entities, external-parameter-entities,
+    // and validation to false.
 
     val filter: XMLFilter = TagSoupFilter()
     filter.setParent(tagSoup)

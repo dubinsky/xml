@@ -3,6 +3,12 @@ package org.podval.xml
 object XmlWriterConfig:
   object Plain extends XmlWriterConfig()
 
+/** How to write an XML dialect. Element-name sets match local names.
+  *
+  * `render` writes [[Xml.Element]] and needs no given.
+  * An empty element is `<e></e>` unless its local name is in `selfClose`, or
+  * `selfCloseEmpty` is set.
+  */
 // Describes how to write an XML dialect. Element-name sets match local names.
 open class XmlWriterConfig(
   val preformat: Set[String] = Set.empty,

@@ -7,6 +7,7 @@ package org.podval.xml
 private[xml] trait XmlElementApi:
   this: XmlNode.Element =>
 
+  /** Element children. */
   def childElements: Seq[XmlNode.Element] = getChildren.flatMap(_.asElement)
 
   def rename(name: String): XmlNode.Element = Xml.withName(this, name)
@@ -73,6 +74,7 @@ private[xml] trait XmlElementApi:
   def remove(attribute: String): XmlNode.Element =
     Xml.withoutAttribute(this, attribute)
 
+  /** HTML `id` only. Does not see `xml:id`. */
   def getId: Option[String] = get(XmlAttribute.Id)
 
   def setId(value: String): XmlNode.Element = set(XmlAttribute.Id, value)
@@ -186,6 +188,9 @@ private[xml] trait XmlElementApi:
   def copyAttribute(from: String, to: String): XmlNode.Element =
     get(from).fold(this)(set(to, _))
 
+  /** First descendant whose [[xmlId]] is `id`. Matches a non-empty `id`,
+    * otherwise a non-empty `xml:id`. [[getId]] stays the HTML `id` only.
+    */
   def getById(id: String): Option[XmlNode.Element] =
     gather(el => Option.when(el.xmlId.contains(id))(el)).headOption
 
@@ -194,6 +199,7 @@ private[xml] trait XmlElementApi:
 
   def childrenNamed(name: String): Seq[XmlNode.Element] = childElements.filter(_.isNamed(name))
 
+  /** First [[childrenNamed]]. */
   def childNamed(name: String): Option[XmlNode.Element] = childrenNamed(name).headOption
 
   def getClasses: Seq[String] = get(XmlAttribute.CssClass)

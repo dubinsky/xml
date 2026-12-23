@@ -1,5 +1,9 @@
 package org.podval.xml
 
+/** HTML dialect. `selfCloseEmpty` stays off, so an empty `script` stays
+  * `<script></script>` and `br` stays `<br/>`. `script` and `style` are raw
+  * text. `render` writes [[Xml.Element]] and needs no given.
+  */
 object HtmlXmlWriterConfig extends XmlWriterConfig(
   preformat = XmlElement.preformat.map(_.localName).toSet,
   rawText = XmlElement.rawText.map(_.localName).toSet,

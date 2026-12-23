@@ -9,7 +9,11 @@ object XmlEncode:
   def encodeText(string: String): String =
     encodeXmlSpecials(string).replace("]]>", "]]&gt;")
 
-  /** HTML raw-text body: no entity encoding; break `</` so the parser does not close the element. */
+  /** HTML raw-text body: no entity encoding; break `</` so the parser does not close the element.
+    * `protectHtmlRawText` only breaks `</`. Untrusted text does not belong in
+    * raw-text elements, or it must be encoded for the target language first
+    * (for example `\u003c` in JavaScript strings).
+    */
   def protectHtmlRawText(string: String): String =
     string.replace("</", "<\\/")
 

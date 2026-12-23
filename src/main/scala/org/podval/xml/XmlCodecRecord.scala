@@ -356,6 +356,10 @@ private[xml] trait XmlCodecRecord:
       .orElse(configValue(reflectModifiers, XmlCodec.Element).filter(_.nonEmpty))
       .getOrElse(defaultElementName(defaultName))
 
+  /** `@Modifier.config(XmlCodec.NamespaceUri, uri)` and optional
+    * `@Modifier.config(XmlCodec.NamespacePrefix, prefix)`. An empty prefix is
+    * the default namespace.
+    */
   protected def namespaceOf(modifiers: Seq[Modifier.Reflect]): Option[(String, String)] =
     configValue(modifiers, XmlCodec.NamespaceUri).map: uri =>
       (uri, configValue(modifiers, XmlCodec.NamespacePrefix).getOrElse(""))

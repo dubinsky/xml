@@ -4,6 +4,22 @@ import org.podval.xml.{XmlCodec, XmlError}
 import zio.blocks.schema.Schema
 import zio.blocks.typeid.TypeId
 
+/** Catalog term: an `id`, child `<name>` elements, and optional `selector`.
+  *
+  * Absent `selector` is false. Catalogs may author `selector="yes"`. Decode
+  * accepts that spelling; encode writes `selector="true"`. Ids keep dots and
+  * spaces (`nav.menu`, `day of the week`). Ends are trimmed. They are not
+  * slugified. A term with no `<name>` is an error.
+  *
+  * `plural`, `few`, `many`, and `two` are attributes of `<name>`, in lexicon
+  * case. `one` is the name itself. There is no `one` attribute. `hasName` /
+  * `forName` match `n` and text only. A grammatical attribute sits on the
+  * first `<name>` of that language spec. A later synonym of the same spec may
+  * omit it, and may not set it. Blank text in a present attribute is an error.
+  *
+  * The first English name of a selector term equals its id. That check is
+  * `requireSelectorEnglish` on decode and in the [[TermCatalog]] constructor.
+  */
 final case class Term(
   id: String,
   override val names: Names,
@@ -12,6 +28,11 @@ final case class Term(
 ) extends HasNames derives CanEqual:
   def plural(spec: Language.Spec): Option[String] = names.doFind(spec).plural
 
+  /** Plural form for `n`. A spec with no language throws
+    * `IllegalArgumentException` naming the term id
+    * (`No language for term <id> (<spec>)`). A missing form throws when
+    * `cardinal` is called; it is not checked at load.
+    */
   def cardinal(n: Int, spec: Language.Spec): String =
     val category: PluralCategory = spec.language.getOrElse(
       throw IllegalArgumentException(s"No language for term $id ($spec)")
