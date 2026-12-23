@@ -10,7 +10,7 @@ Do not publish to test them.
 Do not run a consumer task from this checkout.
 
 This library's gate is `./gradlew check`.
-It runs the tests and `checkReadmeVersion`.
+It runs the tests.
 
 Do not add another XmlAst foreign tree.
 The adapters are a closed compile-only boundary in `org.podval.xml.adapters`.
