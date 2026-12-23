@@ -9,9 +9,8 @@ import scala.reflect.TypeTest
 final case class Path(stores: Seq[Store]) derives CanEqual:
   def isEmpty: Boolean = stores.isEmpty
   def last: Store = stores.last
-  def lastAs[T <: Store](using TypeTest[Store, T]): T =
-    lastOption[T].getOrElse:
-      throw ClassCastException(s"${last.getClass.getName} is not the requested store type")
+  def lastAs[T <: Store](using TypeTest[Store, T]): T = lastOption[T].getOrElse:
+    throw ClassCastException(s"${last.getClass.getName} is not the requested store type")
   def lastOption[T <: Store](using TypeTest[Store, T]): Option[T] =
     stores.lastOption.flatMap(summon[TypeTest[Store, T]].unapply)
   def :+(store: Store): Path = Path(stores :+ store)

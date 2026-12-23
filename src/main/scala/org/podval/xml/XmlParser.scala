@@ -74,14 +74,13 @@ object XmlParser:
 
   private def parseHtmlDocumentAllowEmpty(
     content: String
-  ): Either[XmlError, Option[XmlDocument[Xml.Element]]] =
-    XmlParserSax
-      .parseDocument(reader = HtmlTagSoup.reader, toInputSource(content))
-      .left.map(asXmlError()) match
-        case Left(error) if error.getMessage == "XmlBuilder has no document element" =>
-          Right(None)
-        case Left(error) => Left(error)
-        case Right(document) => Right(Some(document))
+  ): Either[XmlError, Option[XmlDocument[Xml.Element]]] = XmlParserSax
+    .parseDocument(reader = HtmlTagSoup.reader, toInputSource(content))
+    .left.map(asXmlError()) match
+      case Left(error) if error.getMessage == "XmlBuilder has no document element" =>
+        Right(None)
+      case Left(error) => Left(error)
+      case Right(document) => Right(Some(document))
 
   /** SAX, not StAX: JDK SAX preserves CDATA via `LexicalHandler`. */
   def parseXml(content: String): Either[XmlError, Xml.Element] =
@@ -160,8 +159,8 @@ object XmlParser:
       .fold(error => throw error, identity)
 
   /** Each `name.xml` next to `from` decoded as one document (the root element). Throws. */
-  def loadResources[A](from: AnyRef, codec: XmlCodec[A], names: String*): Seq[A] =
-    names.foldLeft(Right(Vector.empty[A]): Either[XmlError, Vector[A]]): (acc, name) =>
+  def loadResources[A](from: AnyRef, codec: XmlCodec[A], names: String*): Seq[A] = names
+    .foldLeft(Right(Vector.empty[A]): Either[XmlError, Vector[A]]): (acc, name) =>
       for
         items <- acc
         item <- parseResource(from.getClass, s"$name.xml").flatMap(codec.decode)

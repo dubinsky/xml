@@ -178,24 +178,23 @@ private[xml] object XmlParserSax:
     detected: DetectedEncoding,
     declared: Option[String],
     inputEncoding: String
-  ): Charset =
-    declared match
-      case Some(name) =>
-        val charset: Charset = charsetForName(name)
-        checkBomConsistency(detected, charset)
-        charsetForBom(detected.bom, charset)
-      case None =>
-        detected.bom match
-          case Some(_) => detected.charset
-          case None if detected.family == EncodingFamily.Utf16 || detected.family == EncodingFamily.Utf32 =>
-            throw XmlError(s"${familyName(detected.family)} requires a byte-order mark")
-          case None =>
-            // EBCDIC first octets only choose the prolog charset. With no declaration
-            // encoding, InputSource encoding then UTF-8 still apply.
-            val fallback: Charset =
-              Option(inputEncoding).filter(_.nonEmpty).map(charsetForName).getOrElse(StandardCharsets.UTF_8)
-            checkBomConsistency(detected, fallback)
-            fallback
+  ): Charset = declared match
+    case Some(name) =>
+      val charset: Charset = charsetForName(name)
+      checkBomConsistency(detected, charset)
+      charsetForBom(detected.bom, charset)
+    case None =>
+      detected.bom match
+        case Some(_) => detected.charset
+        case None if detected.family == EncodingFamily.Utf16 || detected.family == EncodingFamily.Utf32 =>
+           throw XmlError(s"${familyName(detected.family)} requires a byte-order mark")
+        case None =>
+          // EBCDIC first octets only choose the prolog charset. With no declaration
+          // encoding, InputSource encoding then UTF-8 still apply.
+          val fallback: Charset =
+             Option(inputEncoding).filter(_.nonEmpty).map(charsetForName).getOrElse(StandardCharsets.UTF_8)
+          checkBomConsistency(detected, fallback)
+          fallback
 
   private def checkBomConsistency(detected: DetectedEncoding, charset: Charset): Unit =
     val charsetFamily: EncodingFamily = familyOf(charset)
@@ -233,13 +232,12 @@ private[xml] object XmlParserSax:
     if declared.name.equalsIgnoreCase(le.name) && bigEndian then
       throw XmlError("UTF-32BE BOM does not match encoding UTF-32LE")
 
-  private def charsetForBom(bom: Option[BomKind], declared: Charset): Charset =
-    bom match
-      case Some(BomKind.Utf16Be) if familyOf(declared) == EncodingFamily.Utf16 => StandardCharsets.UTF_16BE
-      case Some(BomKind.Utf16Le) if familyOf(declared) == EncodingFamily.Utf16 => StandardCharsets.UTF_16LE
-      case Some(BomKind.Utf32Be) if familyOf(declared) == EncodingFamily.Utf32 => Charset.forName("UTF-32BE")
-      case Some(BomKind.Utf32Le) if familyOf(declared) == EncodingFamily.Utf32 => Charset.forName("UTF-32LE")
-      case _ => declared
+  private def charsetForBom(bom: Option[BomKind], declared: Charset): Charset = bom match
+    case Some(BomKind.Utf16Be) if familyOf(declared) == EncodingFamily.Utf16 => StandardCharsets.UTF_16BE
+    case Some(BomKind.Utf16Le) if familyOf(declared) == EncodingFamily.Utf16 => StandardCharsets.UTF_16LE
+    case Some(BomKind.Utf32Be) if familyOf(declared) == EncodingFamily.Utf32 => Charset.forName("UTF-32BE")
+    case Some(BomKind.Utf32Le) if familyOf(declared) == EncodingFamily.Utf32 => Charset.forName("UTF-32LE")
+    case _ => declared
 
   private def familyOf(charset: Charset): EncodingFamily =
     val name: String = charset.name.toUpperCase
@@ -254,20 +252,18 @@ private[xml] object XmlParserSax:
     case EncodingFamily.Utf8 => "UTF-8"
     case EncodingFamily.Other => "This encoding"
 
-  private def charsetForName(name: String): Charset =
-    try Charset.forName(name)
-    catch
-      case e: IllegalCharsetNameException =>
-        throw XmlError(s"Unsupported XML encoding: $name", e)
-      case e: UnsupportedCharsetException =>
-        throw XmlError(s"Unsupported XML encoding: $name", e)
+  private def charsetForName(name: String): Charset = try Charset.forName(name) catch
+    case e: IllegalCharsetNameException =>
+      throw XmlError(s"Unsupported XML encoding: $name", e)
+    case e: UnsupportedCharsetException =>
+      throw XmlError(s"Unsupported XML encoding: $name", e)
 
   private def decode(bytes: Array[Byte], charset: Charset): String =
-    val decoder = charset.newDecoder()
+    val decoder = charset
+      .newDecoder()
       .onMalformedInput(CodingErrorAction.REPORT)
       .onUnmappableCharacter(CodingErrorAction.REPORT)
-    try decoder.decode(ByteBuffer.wrap(bytes)).toString
-    catch
+    try decoder.decode(ByteBuffer.wrap(bytes)).toString catch
       case e: CharacterCodingException =>
         throw XmlError(s"Malformed ${charset.name} XML bytes", e)
 
@@ -288,18 +284,15 @@ private[xml] object XmlParserSax:
   private def ebcdicDeclarationEncoding(bytes: Array[Byte]): Option[String] =
     Seq("IBM500", "IBM1026").iterator.map: name =>
       val decoded: Option[String] =
-        try Some(stripLeadingBom(decode(bytes, Charset.forName(name))))
-        catch
+        try Some(stripLeadingBom(decode(bytes, Charset.forName(name)))) catch
           case _: XmlError => None
       decoded.flatMap(declarationEncoding)
     .collectFirst { case Some(encoding) => encoding }
 
   private def declarationEncoding(text: String): Option[String] =
-    if !text.startsWith("<?xml") then None
-    else
+    if !text.startsWith("<?xml") then None else
       val afterTarget: String = text.drop(5)
-      if afterTarget.isEmpty || !isXmlWhitespace(afterTarget.head) then None
-      else
+      if afterTarget.isEmpty || !isXmlWhitespace(afterTarget.head) then None else
         val end: Int = afterTarget.indexOf("?>")
         if end < 0 then None
         else encodingPseudoAttribute(afterTarget.take(end))
@@ -308,19 +301,16 @@ private[xml] object XmlParserSax:
     @scala.annotation.tailrec
     def loop(rest: String): Option[String] =
       val trimmed: String = rest.dropWhile(isXmlWhitespace)
-      if trimmed.isEmpty then None
-      else
+      if trimmed.isEmpty then None else
         val (name: String, afterName: String) = trimmed.span(c => !isXmlWhitespace(c) && c != '=')
         val afterEq: String = afterName.dropWhile(isXmlWhitespace)
-        if !afterEq.startsWith("=") then None
-        else
+        if !afterEq.startsWith("=") then None else
           val afterEqWs: String = afterEq.drop(1).dropWhile(isXmlWhitespace)
           afterEqWs.headOption match
             case Some(quote) if quote == '"' || quote == '\'' =>
               val quoted: String = afterEqWs.drop(1)
               val close: Int = quoted.indexOf(quote)
-              if close < 0 then None
-              else
+              if close < 0 then None else
                 val value: String = quoted.take(close)
                 val next: String = quoted.drop(close + 1)
                 if name == "encoding" then

@@ -14,9 +14,8 @@ object XmlEncode:
     string.replace("</", "<\\/")
 
   // Note: maybe use single quotes if the value contains double quote?
-  def quote(value: String): String =
-    "\"" + encodeXmlSpecials(value)
-      .replace("\"", "&quot;")
-      .replace("\n", "&#10;")
-      .replace("\t", "&#9;")
-      .replace("\r", "&#13;") + "\""
+  def quote(value: String): String = "\"" + encodeXmlSpecials(value)
+    .replace("\"", "&quot;")
+    .replace("\n", "&#10;")
+    .replace("\t", "&#9;")
+    .replace("\r", "&#13;") + "\""

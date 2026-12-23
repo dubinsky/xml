@@ -99,22 +99,19 @@ object XmlWriter:
     case Tree(node: XmlNode)
 
   /** `xml:space` is local `space` in the XML namespace. A bare `space` attribute does not match. */
-  private def xmlSpaceValue(element: Xml.Element): Option[String] =
-    element.getAttributes.collectFirst:
-      case (name, value) if name.localName == XmlAttribute.XmlSpace.localName && name.isXml => value
+  private def xmlSpaceValue(element: Xml.Element): Option[String] = element.getAttributes.collectFirst:
+    case (name, value) if name.localName == XmlAttribute.XmlSpace.localName && name.isXml => value
 
   /** `"preserve"` turns the flag on; `"default"` turns it off; any other value leaves the inherited flag. */
-  private def xmlSpacePreserve(element: Xml.Element, inherited: Boolean): Boolean =
-    xmlSpaceValue(element) match
-      case Some("preserve") => true
-      case Some("default") => false
-      case _ => inherited
+  private def xmlSpacePreserve(element: Xml.Element, inherited: Boolean): Boolean = xmlSpaceValue(element) match
+    case Some("preserve") => true
+    case Some("default") => false
+    case _ => inherited
 
   /** True only for the exact `xml:space="default"` value. */
-  private def xmlSpaceDefault(element: Xml.Element): Boolean =
-    xmlSpaceValue(element) match
-      case Some("default") => true
-      case _ => false
+  private def xmlSpaceDefault(element: Xml.Element): Boolean = xmlSpaceValue(element) match
+    case Some("default") => true
+    case _ => false
 
   private def fromElement(
     element: Xml.Element,

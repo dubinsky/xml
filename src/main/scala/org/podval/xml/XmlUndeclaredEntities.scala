@@ -41,12 +41,10 @@ private[xml] object XmlUndeclaredEntities:
       * offset of four per earlier rewrite.
       */
     private def originalIndexAt(rewrittenIndex: Int): Int =
-      if rewrittenIndex >= text.length then original.length
-      else
+      if rewrittenIndex >= text.length then original.length else
         @tailrec
         def map(i: Int, extra: Int): Int =
-          if i >= rewriteAt.length then rewrittenIndex - extra
-          else
+          if i >= rewriteAt.length then rewrittenIndex - extra else
             val rewrittenAmp: Int = rewriteAt(i) + extra
             if rewrittenIndex < rewrittenAmp then rewrittenIndex - extra
             else if rewrittenIndex < rewrittenAmp + 5 then rewriteAt(i)
@@ -83,14 +81,12 @@ private[xml] object XmlUndeclaredEntities:
         (original.substring(end), end)
 
     def rewriteReference(rest: String, at: Int): (String, Int) =
-      if rest.startsWith("&#") then copyCharacterReference(rest, at)
-      else
+      if rest.startsWith("&#") then copyCharacterReference(rest, at) else
         val body: String = rest.drop(1)
         val (name: String, tail: String) = body.span(nameChar)
         if name.nonEmpty && nameStart(name.head) && tail.startsWith(";") then
           val end: Int = at + 1 + name.length + 1
-          if Predefined.contains(name) then emitSlice(at, end)
-          else
+          if Predefined.contains(name) then emitSlice(at, end) else
             emitAmp(at)
             emitSlice(at + 1, end)
           (original.substring(end), end)
@@ -118,8 +114,7 @@ private[xml] object XmlUndeclaredEntities:
 
     @tailrec
     def doctypeEnd(rest: String, at: Int, quote: Option[Char]): Int =
-      if rest.isEmpty then original.length
-      else
+      if rest.isEmpty then original.length else
         quote match
           case Some(quoted) =>
             if rest.head == quoted then doctypeEnd(rest.drop(1), at + 1, None)
@@ -204,8 +199,7 @@ private[xml] object XmlUndeclaredEntities:
 
   @tailrec
   private def startOfLine(text: String, line: Int, at: Int = 0, current: Int = 1): Int =
-    if current >= line || at >= text.length then at
-    else
+    if current >= line || at >= text.length then at else
       val next: Int = text.indexOf('\n', at)
       if next < 0 then text.length
       else startOfLine(text, line, next + 1, current + 1)

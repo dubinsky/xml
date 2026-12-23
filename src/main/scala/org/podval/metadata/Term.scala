@@ -19,11 +19,10 @@ final case class Term(
     names.doFind(spec).form(category).getOrElse:
       throw IllegalArgumentException(s"Missing $category for term $id ($spec)")
 
-  def requireSelectorEnglish(): Unit =
-    if selector then
-      val english: Name = names.find(Language.English.toSpec).getOrElse:
-        throw IllegalArgumentException(s"Selector $id has no English name")
-      require(english.name == id, s"Selector $id: first English name is '${english.name}'")
+  def requireSelectorEnglish(): Unit = if selector then
+    val english: Name = names.find(Language.English.toSpec).getOrElse:
+      throw IllegalArgumentException(s"Selector $id has no English name")
+    require(english.name == id, s"Selector $id: first English name is '${english.name}'")
 
 object Term:
   private final case class Data(
@@ -56,8 +55,7 @@ object Term:
 
   private def checkGrammatical(id: String, names: Seq[Name]): Unit =
     val _: Set[Language.Spec] = names.foldLeft(Set.empty[Language.Spec]): (seen, name) =>
-      if !seen.contains(name.languageSpec) then seen + name.languageSpec
-      else
+      if !seen.contains(name.languageSpec) then seen + name.languageSpec else
         val present: Seq[String] = Seq(
           Option.when(name.plural.isDefined)("plural"),
           Option.when(name.few.isDefined)("few"),

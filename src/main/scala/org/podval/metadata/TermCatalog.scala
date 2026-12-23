@@ -2,8 +2,7 @@ package org.podval.metadata
 
 final case class TermCatalog(terms: Seq[Term]):
   locally:
-    val duplicates: Set[String] =
-      terms.groupBy(_.id).filter((_, grouped) => grouped.length > 1).keySet
+    val duplicates: Set[String] = terms.groupBy(_.id).filter((_, grouped) => grouped.length > 1).keySet
     require(duplicates.isEmpty, s"Duplicate term ids: ${duplicates.toSeq.sorted.mkString(", ")}")
 
   terms.foreach(_.requireSelectorEnglish())

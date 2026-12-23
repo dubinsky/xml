@@ -23,18 +23,17 @@ trait Numbered[T] extends Ordered[Numbered[T]]:
 
   override def compare(that: Numbered[T]): Int = this.number - that.number
 
-  override def equals(other: Any): Boolean =
-    other.isInstanceOf[Numbered[?]] && {
-      val that: Numbered[?] = other.asInstanceOf[Numbered[?]]
-      (numberedClass eq that.numberedClass) && this.number == that.number
-    }
+  override def equals(other: Any): Boolean = other.isInstanceOf[Numbered[?]] && {
+    val that: Numbered[?] = other.asInstanceOf[Numbered[?]]
+    (numberedClass eq that.numberedClass) && this.number == that.number
+  }
 
   override def hashCode: Int = 31 * numberedClass.hashCode + number
 
   override def toString: String = number.toString
 
-  protected def numberedClass: Class[?] =
-    Iterator.iterate[Class[?]](getClass)(_.getSuperclass)
-      .takeWhile(_ != null)
-      .find(c => !c.isAnonymousClass && !c.isSynthetic)
-      .getOrElse(getClass)
+  protected def numberedClass: Class[?] = Iterator
+    .iterate[Class[?]](getClass)(_.getSuperclass)
+    .takeWhile(_ != null)
+    .find(c => !c.isAnonymousClass && !c.isSynthetic)
+    .getOrElse(getClass)

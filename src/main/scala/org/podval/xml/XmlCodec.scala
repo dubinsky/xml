@@ -163,8 +163,7 @@ object XmlCodec:
         .flatMap(_.asAtom)
         .map(_.trim)
         .filter(_.nonEmpty)
-      if leftover.nonEmpty then Left(XmlError(s"Unparsed characters: ${leftover.mkString}"))
-      else
+      if leftover.nonEmpty then Left(XmlError(s"Unparsed characters: ${leftover.mkString}")) else
         nodes.flatMap(_.asElement).foldLeft(Right(Vector.empty[A]): Either[XmlError, Vector[A]]): (acc, element) =>
           for
             items <- acc
@@ -187,8 +186,7 @@ trait XmlCodec[A]:
   def elementName: String
 
   def decode(element: Xml.Element): Either[XmlError, A] =
-    try Right(unsafeDecode(element))
-    catch
+    try Right(unsafeDecode(element)) catch
       case e: XmlError => Left(e)
       case e if NonFatal(e) => Left(XmlError(Option(e.getMessage).getOrElse(e.toString), e))
 

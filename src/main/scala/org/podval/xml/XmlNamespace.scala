@@ -60,7 +60,7 @@ object XmlNamespace:
     local: String,
     isAttribute: Boolean,
     inScopeUri: Option[String]
-  ): Option[String] =
-    reserved(prefix, local, isAttribute).map(_.uri)
-      .orElse(inScopeUri.filter(_.nonEmpty))
-      .orElse(fallback(prefix).map(_.uri))
+  ): Option[String] = reserved(prefix, local, isAttribute)
+    .map(_.uri)
+    .orElse(inScopeUri.filter(_.nonEmpty))
+    .orElse(fallback(prefix).map(_.uri))

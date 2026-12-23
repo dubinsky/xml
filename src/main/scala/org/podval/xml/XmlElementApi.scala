@@ -103,8 +103,7 @@ private[xml] trait XmlElementApi:
     stopAtCode: Boolean = true
   ): XmlNode.Element =
     def loop(element: XmlNode.Element): XmlNode.Element =
-      if stopAtCode && element.isNamed(XmlElement.Code.localName) then element
-      else
+      if stopAtCode && element.isNamed(XmlElement.Code.localName) then element else
         val result: XmlNode.Element = transformElement(element)
         result.setChildren(result.getChildren.map(xml => xml.asElement.fold(xml)(loop)))
     loop(this)
@@ -169,8 +168,7 @@ private[xml] trait XmlElementApi:
     def loop(element: XmlNode.Element, context: Option[XmlNode.Element]): Seq[A] =
       val fromElement: Option[A] = gatherElement(element, context)
       val fromChildren: Seq[A] =
-        if stopAtCode && element.isNamed(XmlElement.Code.localName) then Seq.empty
-        else
+        if stopAtCode && element.isNamed(XmlElement.Code.localName) then Seq.empty else
           val contextNew: Option[XmlNode.Element] = if isContext(element) then Some(element) else context
           element.flatMapElements(loop(_, contextNew))
       fromElement.toSeq ++ fromChildren

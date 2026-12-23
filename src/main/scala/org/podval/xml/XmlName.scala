@@ -33,7 +33,7 @@ final case class XmlName(
 
   def isInclude: Boolean =
     localName == "include" &&
-      (uri.contains(XmlNamespace.xinclude.uri) || prefix.contains("xi"))
+    (uri.contains(XmlNamespace.xinclude.uri) || prefix.contains("xi"))
 
   /** Same in-scope name: local part and URI, ignoring prefix. */
   def sameAs(other: XmlName): Boolean =
@@ -63,11 +63,10 @@ final case class XmlName(
 object XmlName:
   given schema: Schema[XmlName] = Schema.derived
 
-  def parseQName(name: String): XmlName =
-    name.span(_ != ':') match
-      case (prefix, rest) if prefix.nonEmpty && rest.nonEmpty =>
-        XmlName(localName = rest.drop(1), namespace = XmlNamespace.of(Some(prefix), None))
-      case _ => XmlName(name)
+  def parseQName(name: String): XmlName = name.span(_ != ':') match
+    case (prefix, rest) if prefix.nonEmpty && rest.nonEmpty =>
+      XmlName(localName = rest.drop(1), namespace = XmlNamespace.of(Some(prefix), None))
+    case _ => XmlName(name)
 
   def parse(
     name: String,
@@ -114,31 +113,28 @@ object XmlName:
     prefix: Option[String],
     attributes: Seq[(String, String)],
     isAttribute: Boolean
-  ): Option[String] =
-    prefix match
-      case Some(p) => attributes.collectFirst { case (n, v) if n == s"xmlns:$p" => v }
-      case None if !isAttribute => attributes.collectFirst { case (n, v) if n == "xmlns" => v }
-      case None => None
+  ): Option[String] = prefix match
+    case Some(p) => attributes.collectFirst { case (n, v) if n == s"xmlns:$p" => v }
+    case None if !isAttribute => attributes.collectFirst { case (n, v) if n == "xmlns" => v }
+    case None => None
 
   def declaredUri(
     prefix: Option[String],
     attributes: Seq[(XmlName, String)],
     isAttribute: Boolean
-  ): Option[String] =
-    prefix match
-      case Some(p) =>
-        attributes.collectFirst { case (n, v) if n.isXmlnsDeclaration && n.localName == p => v }
-      case None if !isAttribute =>
-        attributes.collectFirst { case (n, v) if n.isDefaultXmlns => v }
-      case None => None
+  ): Option[String] = prefix match
+    case Some(p) =>
+      attributes.collectFirst { case (n, v) if n.isXmlnsDeclaration && n.localName == p => v }
+    case None if !isAttribute =>
+      attributes.collectFirst { case (n, v) if n.isDefaultXmlns => v }
+    case None => None
 
   def asPairs(attributes: Seq[(XmlName, String)]): Seq[(String, String)] =
     attributes.map((name, value) => name.qName -> value)
 
-  def xmlnsAttribute(prefix: Option[String], uri: String): (XmlName, String) =
-    prefix.filter(_.nonEmpty) match
-      case Some(p) => XmlName(localName = p, namespace = Some(XmlNamespace.xmlns)) -> uri
-      case None => XmlName(localName = "xmlns", namespace = Some(XmlNamespace.xmlns.unprefixed)) -> uri
+  def xmlnsAttribute(prefix: Option[String], uri: String): (XmlName, String) = prefix.filter(_.nonEmpty) match
+    case Some(p) => XmlName(localName = p, namespace = Some(XmlNamespace.xmlns)) -> uri
+    case None => XmlName(localName = "xmlns", namespace = Some(XmlNamespace.xmlns.unprefixed)) -> uri
 
   /** `xmlns*` for URIs on `name` and attributes that are not already declared. */
   def xmlnsDeclarations(

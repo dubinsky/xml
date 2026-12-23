@@ -26,8 +26,7 @@ trait Stores[+T <: Store] extends Store:
     val current: Seq[T] = stores
     val (indexedStores, indexedNames) = nameIndexSnapshot
     if !Stores.sameStores(indexedStores, current) then
-      val rebuilt: (Seq[Store], Map[String, Store]) =
-        (current.map(store => store: Store), Stores.nameIndex(current))
+      val rebuilt: (Seq[Store], Map[String, Store]) = (current.map(store => store: Store), Stores.nameIndex(current))
       nameIndexSnapshot = rebuilt
       rebuilt._2
     else indexedNames
@@ -65,8 +64,7 @@ trait Stores[+T <: Store] extends Store:
 
   final def resolveOption(path: Seq[String]): Option[Path] = attempt(path).toOption
 
-  final def attempt(path: String): Either[ResolveError, Path] =
-    decodeUrl(path).flatMap(attempt)
+  final def attempt(path: String): Either[ResolveError, Path] = decodeUrl(path).flatMap(attempt)
 
   private def decodeUrl(path: String): Either[ResolveError, Seq[String]] =
     try Right(Stores.splitAndDecodeUrl(path))
@@ -104,8 +102,7 @@ trait Stores[+T <: Store] extends Store:
     expanding: Set[Alias]
   ): Either[ResolveError, Vector[Store]] = next match
     case alias: Alias =>
-      if expanding.contains(alias) then Left(ResolveError.Cycle(alias))
-      else
+      if expanding.contains(alias) then Left(ResolveError.Cycle(alias)) else
         root.walk(alias.to, Vector.empty, root, expanding + alias).flatMap: toPath =>
           toPath.last match
             case branch: Stores[?] if tail.nonEmpty =>

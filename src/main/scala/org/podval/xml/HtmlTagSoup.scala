@@ -44,8 +44,7 @@ object HtmlTagSoup:
     document: XmlDocument[Xml.Element],
     source: String
   ): Either[XmlError, Xml.Element] =
-    if isHtmlDocument(document.root, source) then Right(document.root)
-    else
+    if isHtmlDocument(document.root, source) then Right(document.root) else
       val nodes: Xml.Nodes = unwrappedNodes(document)
       val elements: Seq[Xml.Element] = nodes.flatMap(_.asElement)
       elements match
@@ -66,8 +65,7 @@ object HtmlTagSoup:
     document: XmlDocument[Xml.Element],
     source: String
   ): Xml.Nodes =
-    if isHtmlDocument(document.root, source) then Seq(document.root)
-    else
+    if isHtmlDocument(document.root, source) then Seq(document.root) else
       val nodes: Xml.Nodes = document.prolog ++ unwrappedRoot(document.root) ++ document.epilogue
       if nodes.forall(_.isWhitespace) then Seq.empty else nodes
 
@@ -88,7 +86,7 @@ object HtmlTagSoup:
 
   private def hasHeadAndBody(root: Xml.Element): Boolean =
     root.childElements.exists(_.isElement(XmlElement.Head)) &&
-      root.childElements.exists(_.isElement(XmlElement.Body))
+    root.childElements.exists(_.isElement(XmlElement.Body))
 
   private def isEmptyHtml(root: Xml.Element): Boolean =
     root.getAttributes.isEmpty && root.getChildren.isEmpty
@@ -116,8 +114,7 @@ object HtmlTagSoup:
     @scala.annotation.tailrec
     def loop(rest: String): Boolean =
       val start: Int = rest.indexOf('<')
-      if start < 0 then false
-      else
+      if start < 0 then false else
         val afterLt: String = rest.drop(start + 1)
         if afterLt.startsWith("!--") then
           val end: Int = afterLt.indexOf("-->")
@@ -145,8 +142,7 @@ object HtmlTagSoup:
     @scala.annotation.tailrec
     def loop(remaining: String): String =
       val start: Int = remaining.indexOf('<')
-      if start < 0 then ""
-      else
+      if start < 0 then "" else
         val afterLt: String = remaining.drop(start)
         val endTag: String = s"</$tagName"
         if afterLt.regionMatches(true, 0, endTag, 0, endTag.length) &&
@@ -166,8 +162,7 @@ object HtmlTagSoup:
     @scala.annotation.tailrec
     def loop(remaining: String): String =
       val gt: Int = remaining.indexOf('>')
-      if gt < 0 then ""
-      else
+      if gt < 0 then "" else
         val doubleQuote: Int = remaining.indexOf('"')
         val singleQuote: Int = remaining.indexOf('\'')
         val quoteAt: Option[Int] =
