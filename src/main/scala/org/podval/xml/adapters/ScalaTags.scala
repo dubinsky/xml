@@ -1,12 +1,14 @@
-package org.podval.xml
+package org.podval.xml.adapters
 
+import org.podval.xml.{XmlAst, XmlName}
 import scala.annotation.unused
 import scalatags.Text
 import scalatags.generic.{Attr, AttrPair}
 import scalatags.text.{Builder, Frag}
 
 // XML AST for ScalaTags (Li Haoyi).
-// `import ScalaTags.given` to convert (`element.to[ScalaTags.Element]`).
+// `import org.podval.xml.adapters.ScalaTags` and `import ScalaTags.given` to convert
+// (`element.to[ScalaTags.Element]`).
 // Text has no comment, CDATA, or processing instruction. CDATA becomes text.
 // `raw` is unparsed markup and is dropped.
 // Text has no namespace scope; a URI is kept with an xmlns attribute.

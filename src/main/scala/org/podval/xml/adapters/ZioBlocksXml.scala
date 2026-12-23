@@ -1,12 +1,14 @@
-package org.podval.xml
+package org.podval.xml.adapters
 
+import org.podval.xml.{XmlAst, XmlName, XmlNamespace}
 import scala.annotation.unused
 import zio.blocks.chunk.Chunk
 import zio.blocks.schema.xml.Xml as XML
 import zio.blocks.schema.xml.XmlName as ZioXmlName
 
 // XML AST for ZIO Blocks XML.
-// `import ZioBlocksXml.given` to convert (`element.to[ZioBlocksXml.Element]`).
+// `import org.podval.xml.adapters.ZioBlocksXml` and `import ZioBlocksXml.given` to convert
+// (`element.to[ZioBlocksXml.Element]`).
 object ZioBlocksXml extends XmlAst[XML.Element]:
   given ZioBlocksXml.type = this
 

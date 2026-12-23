@@ -1,6 +1,7 @@
 package org.podval.xml
 
 import Xml.given
+import org.podval.xml.adapters.ZioBlocksHtml
 import ZioBlocksHtml.given
 import org.scalatest.funsuite.AnyFunSuite
 import zio.blocks.chunk.Chunk
