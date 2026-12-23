@@ -147,6 +147,7 @@ final class XmlDslSpec extends AnyFunSuite:
   }
 
   test("to[ZioBlocksHtml.Element] yields Generic") {
+    import org.podval.xml.adapters.ZioBlocksHtml
     import ZioBlocksHtml.given
     val el: ZioBlocksHtml.Element = div(className := "x", "y").to[ZioBlocksHtml.Element]
     assert(el.isInstanceOf[Dom.Element.Generic])

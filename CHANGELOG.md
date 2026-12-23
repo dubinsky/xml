@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- Breaking: `ScalaXml`, `ScalaTags`, `ZioBlocksXml`, and `ZioBlocksHtml` move from `org.podval.xml` to
+  `org.podval.xml.adapters`. Import the object from that package, then `import ScalaXml.given` (and the matching given
+  for the other adapters). The artifact stays `org.podval:org.podval.xml`.
 - Breaking: `XmlParser.attemptCatalog` and `attemptResources` are removed. `loadCatalog` and `loadResources` still throw.
   The `Either` path is `parseResource` plus `decodeCatalog` or `decode`.
 - `XmlNode` node predicates (`asElement`, `asText`, `asCData`, `asComment`, `asProcessingInstruction`, `asAtom`, `fold`,

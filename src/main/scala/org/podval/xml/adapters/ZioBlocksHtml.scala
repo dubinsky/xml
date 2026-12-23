@@ -1,11 +1,13 @@
-package org.podval.xml
+package org.podval.xml.adapters
 
+import org.podval.xml.{XmlAst, XmlName}
 import scala.annotation.unused
 import zio.blocks.chunk.Chunk
 import zio.blocks.html.Dom as XML
 
 // XML AST for ZIO Blocks HTML.
-// `import ZioBlocksHtml.given` to convert (`element.to[ZioBlocksHtml.Element]`).
+// `import org.podval.xml.adapters.ZioBlocksHtml` and `import ZioBlocksHtml.given` to convert
+// (`element.to[ZioBlocksHtml.Element]`).
 // HTML has no namespace scope; a URI is kept with an xmlns attribute.
 object ZioBlocksHtml extends XmlAst[XML.Element]:
   given ZioBlocksHtml.type = this

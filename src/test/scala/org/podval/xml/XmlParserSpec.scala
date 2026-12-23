@@ -1,5 +1,6 @@
 package org.podval.xml
 
+import org.podval.xml.adapters.{ScalaXml, ZioBlocksHtml}
 import ZioBlocksHtml.given
 import ScalaXml.given
 import org.ccil.cowan.tagsoup.Parser as TagSoupParser

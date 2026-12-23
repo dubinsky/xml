@@ -1,10 +1,12 @@
-package org.podval.xml
+package org.podval.xml.adapters
 
+import org.podval.xml.{XmlAst, XmlName, XmlNamespace}
 import scala.xml.{Attribute, Comment, Elem, MetaData, NamespaceBinding, NodeSeq, PCData, PrefixedAttribute, ProcInstr,
   Text, TopScope}
 
 // XML AST for Scala XML.
-// `import ScalaXml.given` to convert (`element.to[ScalaXml.Element]`).
+// `import org.podval.xml.adapters.ScalaXml` and `import ScalaXml.given` to convert
+// (`element.to[ScalaXml.Element]`).
 // `NodeSeq.to` shadows the extension; use `ScalaXml.converted`.
 object ScalaXml extends XmlAst[Elem]:
   given ScalaXml.type = this

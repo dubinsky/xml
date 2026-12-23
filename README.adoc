@@ -304,11 +304,12 @@ One artifact (`org.podval:org.podval.xml`).
 It will not be split into separate Gradle or Maven modules; consumers depend on this coordinate and import the packages
 they need.
 
-`org.podval.xml`:: owned AST `Xml`, plus `XmlAst` adapters for ZIO Blocks XML, Scala XML, ZIO Blocks HTML, and
-                   ScalaTags.
+`org.podval.xml`:: owned AST `Xml`.
                    Construction DSL (`org.podval.xml.dsl`) builds `Xml` only.
                    SAX parser (CDATA preserved), builder, and writer take `Xml`.
                    `XmlCodec` is the Schema-derived document binder.
+`org.podval.xml.adapters`:: `XmlAst` adapters for ZIO Blocks XML, Scala XML, ZIO Blocks HTML, and ScalaTags.
+                   Optional `compileOnly` trees; import the object from this package.
 `org.podval.metadata`:: multilingual `Name` / `Names` / `HasNames` / `Language` catalogs (`HasName` is the default-name
                         key).
                         `Term` is an id plus `Names`.
@@ -333,8 +334,11 @@ Xerces nested `xml:base` is still wrong (https://issues.apache.org/jira/browse/X
 
 `zio-blocks-schema-xml` does not: it is only for the `ZioBlocksXml` adapter.
 Each AST given is on its object, not in the package.
-Bring one in with `import ZioBlocksXml.given`, `import ZioBlocksHtml.given`, `import ScalaXml.given`, or
-`import ScalaTags.given`.
+The adapter objects live in `org.podval.xml.adapters`.
+Bring one in with `import org.podval.xml.adapters.ZioBlocksXml` and `import ZioBlocksXml.given`,
+`import org.podval.xml.adapters.ZioBlocksHtml` and `import ZioBlocksHtml.given`,
+`import org.podval.xml.adapters.ScalaXml` and `import ScalaXml.given`, or
+`import org.podval.xml.adapters.ScalaTags` and `import ScalaTags.given`.
 `import Xml.given` is for `element.to[Xml.Element]` from another tree.
 The parser, writer, and builder take `Xml` only.
 Parse and `render` of `Xml.Element` need no given.

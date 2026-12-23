@@ -3,10 +3,10 @@ package org.podval.xml
 /** AST that represents XML.
   * Abstracts over the underlying representation:
   * - [[Xml]], the tree owned by this library
-  * - ZIO Blocks XML
-  * - ZIO Blocks HTML
-  * - Scala XML
-  * - ScalaTags
+  * - ZIO Blocks XML (`org.podval.xml.adapters.ZioBlocksXml`)
+  * - ZIO Blocks HTML (`org.podval.xml.adapters.ZioBlocksHtml`)
+  * - Scala XML (`org.podval.xml.adapters.ScalaXml`)
+  * - ScalaTags (`org.podval.xml.adapters.ScalaTags`)
   *
   * Construction (`div`, `:=`, `.when`), walks, attributes, and CSS live on [[Xml]].
   * The parser, writer, and builder build [[Xml]] only.

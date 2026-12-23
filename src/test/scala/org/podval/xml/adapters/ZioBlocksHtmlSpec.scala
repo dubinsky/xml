@@ -1,5 +1,6 @@
-package org.podval.xml
+package org.podval.xml.adapters
 
+import org.podval.xml.{Xml, XmlAttribute, XmlName, XmlParser}
 import Xml.given
 import ZioBlocksHtml.given
 import org.scalatest.funsuite.AnyFunSuite

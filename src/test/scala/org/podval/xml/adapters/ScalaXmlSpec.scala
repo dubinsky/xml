@@ -1,5 +1,6 @@
-package org.podval.xml
+package org.podval.xml.adapters
 
+import org.podval.xml.{Xml, XmlAttribute, XmlElement, XmlName, XmlParser, XmlWriterConfig}
 import Xml.given
 import ScalaXml.given
 import org.scalatest.funsuite.AnyFunSuite
