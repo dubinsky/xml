@@ -6,9 +6,22 @@ import java.io.StringReader
 
 /** Load XML and HTML into [[Xml]].
   *
+  * `parseXml`, `parseHtml`, `parse`, and `parseResource` return
+  * `Either[XmlError, Xml.Element]` and need no given.
+  * `parseXmlDocument` returns `Either[XmlError, XmlDocument[Xml.Element]]`.
+  * `parseHtmlFragment` returns `Either[XmlError, Xml.Nodes]`.
+  * `parseXml(String)` and `parseHtml(String)` take already-decoded characters.
+  * Byte streams, `parseResource`, and `systemId` loads detect encoding from
+  * the BOM or first octets, then the XML declaration, then `InputSource`
+  * encoding, then UTF-8.
+  *
   * `xi:include` is not expanded. The element stays in the tree. HTML uses
-  * TagSoup (`parseHtml`, `parseHtmlFragment`). External DTD and entity
-  * resolution are off. A doctype with an internal subset is rejected.
+  * TagSoup (`parseHtml`, `parseHtmlFragment`): HTML only, no namespaces,
+  * names lower-cased; not for TEI. External DTD and entity resolution are
+  * off. A doctype with an internal subset, including empty `[]`, is rejected.
+  * PUBLIC and SYSTEM doctypes without a subset still parse; the external DTD
+  * is not loaded. Undeclared entity references such as `&nbsp;` stay in the
+  * tree as text, including in attribute values.
   *
   * `parseHtml` returns one element: a real HTML document as `html`, or the
   * single fragment root after unwrapping TagSoup's invented wrappers.
@@ -23,14 +36,26 @@ import java.io.StringReader
   *
   * `parseXml` / `parseResource` return the document element. Prolog/epilogue
   * comments, PIs, and the doctype are on [[XmlDocument]] from
-  * `parseXmlDocument`.
-  * Another tree is `element.to[TO]` after parse.
+  * `parseXmlDocument`, so a document can round-trip through the writer.
+  * SAX does not report the XML declaration, so `parseXmlDocument` stores the
+  * canonical [[XmlDeclaration]] (`<?xml version="1.0" encoding="UTF-8"?>`,
+  * standalone omitted) on every successful parse, and that is what the
+  * writer emits. Every authored `*.xml` file this writer would rewrite
+  * already has that declaration.
+  * Another tree is `element.to[TO]` after parse (`import Xml.given` for
+  * `element.to[Xml.Element]`).
   *
-  * I/O returns `Either[XmlError, _]`. `parseXmlOrThrow`,
-  * `parseXmlDocumentOrThrow`, `parseResourceOrThrow`, and `parseHtmlOrThrow`
-  * throw that `XmlError`. `loadCatalog` / `loadResources` throw
+  * I/O returns `Either[XmlError, _]`. Parse/decode I/O wraps the cause in
+  * [[XmlError]]. `parseXmlOrThrow`, `parseXmlDocumentOrThrow`,
+  * `parseResourceOrThrow`, and `parseHtmlOrThrow` throw that `XmlError`.
+  * A SAX parse error keeps the parser message and the `SAXParseException`
+  * cause, and prefixes the classpath resource name (or the system id) and
+  * `line:column` when those are known, as `malformed.xml:3:8: …`.
+  * `loadCatalog` / `loadResources` throw
   * (programmer catalogs, like `Stores.resolve`). The `Either` path is
   * `parseResource` plus `decodeCatalog` or `decode`.
+  * [[XmlAst.parseBoolean]] is an unsafe helper and throws `XmlError`.
+  * [[XmlCodec.decode]] catches that failure and returns `Left`.
   */
 object XmlParser:
   def parse(content: String, isXml: Boolean): Either[XmlError, Xml.Element] =
@@ -48,6 +73,8 @@ object XmlParser:
     * sit beside the single fragment element. No element is
     * `Left(XmlError("HTML has no element"))`. Non-whitespace text beside that
     * element is `Left(XmlError("HTML fragment is not a single element"))`.
+    * TagSoup strips U+0000 and other C0 controls except tab, LF, and CR, and
+    * keeps the last of a repeated attribute, so those inputs still parse.
     */
   def parseHtml(content: String): Either[XmlError, Xml.Element] =
     parseHtmlDocument(content).flatMap(document => HtmlTagSoup.htmlRoot(document, content))
@@ -82,13 +109,18 @@ object XmlParser:
       case Left(error) => Left(error)
       case Right(document) => Right(Some(document))
 
-  /** SAX, not StAX: JDK SAX preserves CDATA via `LexicalHandler`. */
+  /** SAX, not StAX: JDK SAX preserves CDATA via `LexicalHandler`.
+    * `content` is already-decoded characters. Returns the document element.
+    */
   def parseXml(content: String): Either[XmlError, Xml.Element] =
     parseXmlDocument(toInputSource(content)).map(_.root)
 
   def parseXmlOrThrow(content: String): Xml.Element =
     parseXml(content).fold(throw _, identity)
 
+  /** Document element plus declaration, doctype, and prolog/epilogue misc.
+    * The stored declaration is the canonical [[XmlDeclaration]].
+    */
   def parseXmlDocument(content: String): Either[XmlError, XmlDocument[Xml.Element]] =
     parseXmlDocument(toInputSource(content))
 
@@ -140,11 +172,18 @@ object XmlParser:
   def className(loader: Class[?]): String = loader.getSimpleName.stripSuffix("$")
 
   /** Catalog of `codec` children. File and wrapper name come from
-    * `from.getClass` (`object Terms` → `Terms.xml` / `<Terms>` next to that class).
+    * `from.getClass` (`object Terms` → `Terms.xml` / `<Terms>` next to that
+    * class, not a library-wide path): resource
+    * `from.getClass.getResource(name + ".xml")`, wrapper element named `name`.
+    * Child tags come from the codec (`Term.codec` → `<term>`, `Names.codec` →
+    * `<names>`). Comments and whitespace between children are ignored;
+    * leftover character content is an error.
     * Throws on a missing resource or decode error (programmer catalog).
     * The `Either` path is `parseResource` plus `decodeCatalog`.
     * Pass an explicit name when the Scala object is not named after the file
-    * (`loadCatalog(from, name, codec)`). */
+    * (`loadCatalog(from, name, codec)`).
+    * Catalog helpers pin `Xml`.
+    */
   def loadCatalog[A](from: AnyRef, codec: XmlCodec[A]): Seq[A] =
     loadCatalog(from, className(from.getClass), codec)
 
@@ -152,13 +191,17 @@ object XmlParser:
   def loadCatalog[A](from: AnyRef, name: String, codec: XmlCodec[A]): Seq[A] =
     loadCatalog(from, name, codec, name)
 
-  /** Resource `name.xml` next to `from`; catalog wrapper `wrapperName`. */
+  /** Resource `name.xml` next to `from`; catalog wrapper `wrapperName`.
+    * Use this when the file and the root tag differ.
+    */
   def loadCatalog[A](from: AnyRef, name: String, codec: XmlCodec[A], wrapperName: String): Seq[A] =
     parseResource(from.getClass, s"$name.xml")
       .flatMap(root => codec.decodeCatalog(root, wrapperName))
       .fold(error => throw error, identity)
 
-  /** Each `name.xml` next to `from` decoded as one document (the root element). Throws. */
+  /** Each `name.xml` next to `from` decoded as one document (the root element). Throws.
+    * The `Either` path is `parseResource` plus `decode`.
+    */
   def loadResources[A](from: AnyRef, codec: XmlCodec[A], names: String*): Seq[A] = names
     .foldLeft(Right(Vector.empty[A]): Either[XmlError, Vector[A]]): (acc, name) =>
       for

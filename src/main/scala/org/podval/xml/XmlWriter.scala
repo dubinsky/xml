@@ -2,6 +2,29 @@ package org.podval.xml
 
 import org.typelevel.paiges.Doc
 
+/** Pretty-printer for [[Xml.Element]].
+  *
+  * Scala XML's pretty-printer inserts a break between `</e1>` and `<e2>` in
+  * `<e1>...</e1><e2>...</e2>` and between `</e1>` and `text` in
+  * `<e1>...</e1>text`, which separates notes from what they annotate and
+  * punctuation from its content. Attempts to change that behaviour, including
+  * `Print.merge`, were not successful.
+  * Li Haoyi's compact streaming printer can be tuned only by rewriting the
+  * algorithm. This writer uses Typelevel Paiges
+  * (https://github.com/typelevel/paiges), after Phil Wadler's
+  * "A prettier printer", so dialect layout stays declarative.
+  *
+  * A declaration is written only when that prefix is not already bound to the
+  * same URI. A prefix already declared on the current element is not declared
+  * again. A name with no URI does not gain a synthesized `xmlns=""`.
+  * An empty element is `<e></e>` unless its local name is in `selfClose`, or
+  * `selfCloseEmpty` is set.
+  * `xml:space="preserve"` writes that subtree like `preformat`: consecutive
+  * spaces, newlines, and tabs stay, and text is still entity-encoded.
+  * Descendants inherit that until `xml:space="default"`. A bare `space`
+  * attribute does not match. `rawText` still wins over `xml:space="preserve"`,
+  * and dialect `preformat` still wins over `xml:space="default"`.
+  */
 object XmlWriter:
   private val indent: Int = 2
 

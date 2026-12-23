@@ -35,31 +35,86 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   * val el: Xml.Element = codec.encode(Language("ru"))
   * }}}
   *
-  * An unannotated primitive is an attribute named after the field.
-  * `@Modifier.rename("n")` renames that attribute, or the child tag of a record or identity field.
-  * `@Modifier.config(XmlCodec.Element, "comment")` on a field forces a primitive into a child element.
-  * The same field `Element` config names a record or sequence child when one type is several tags.
-  * A record's tag defaults to its class name with a trailing `Dto` removed and the first character lower-cased.
-  * Two leading capitals are left as written.
-  * `@Modifier.config(XmlCodec.Element, "week")` on the class overrides that default.
-  * A parent `XmlCodec.derived` inlines the tag and does not take the child codec.
-  * `XmlCodec.derived(element = "wrapper")` names that derivation, and wins over the class annotation.
-  * Pass a child codec when inlining would drop it: `XmlCodec.derived(tagField, tag)`, or a hand-written codec.
-  * `Name` is registered, so `Seq[Name]` needs no annotation and no passed codec.
-  * Identity fields are `Xml.Element` (alias [[XmlTree]]). The child tag is the field
-  * name unless rename or an element config overrides it.
-  * `Schema[Xml.Element]` does not carry the tree.
-  * A foreign tree decodes after `element.to[Xml.Element]`; encode with `codec.encode(value).to[TO]`.
+  * Decode and encode take `Xml.Element`. `decode` and `decodeCatalog` return
+  * `Either[XmlError, _]`. `decodeOrThrow` and `decodeCatalogOrThrow` throw that
+  * `XmlError`. A foreign tree is `element.to[Xml.Element]` before decode
+  * (`ScalaXml.converted` when `NodeSeq.to` would shadow it), and
+  * `codec.encode(value).to[TO]` after encode.
   * Other packages `import XmlCodec.given` (or `import org.podval.xml.given`)
   * for `Schema[Xml.Element]`.
   *
-  * `@Modifier.config(XmlCodec.IgnoreUnknown, "")` on a record skips leftover
-  * attributes, elements, and character content. `@Modifier.config(XmlCodec.Include, "")`
-  * on a `Seq[String]` gathers `xi:include/@href` from the subtree and removes those
-  * includes before child fields decode.
+  * Binding:
+  *  - Unannotated primitive, or `Option` of a primitive: attribute. An absent
+  *    `Option` is `None` and is omitted on encode. A missing required attribute
+  *    uses its default or fails. Name is the field name. `@Modifier.rename`
+  *    renames it. A non-empty `@Modifier.config(XmlCodec.Attribute, qName)`
+  *    wins over rename. [[UseFieldName]] (`""`) means rename or the field name.
+  *  - `@Modifier.config(XmlCodec.Text, "")`: character content of this element,
+  *    not an attribute and not a child tag. [[UseFieldName]] is the required
+  *    dummy string.
+  *  - `@Modifier.config(XmlCodec.Element, name)` on a primitive: child element
+  *    of that `name`. This is how a primitive stops being an attribute.
+  *  - The same field `Element` config on a record, `Option` of a record, or
+  *    `Seq` of records names that child. Use this when one type is several
+  *    tags. `@Modifier.rename` still overrides the same child name.
+  *  - `Option` of a record, or a nested record: child element. Same `itemNames`
+  *    order as the `Seq` row.
+  *  - Unannotated `Seq[A]`: repeated child elements, not an attribute.
+  *    `@Modifier.config(XmlCodec.Attribute, _)` is the attribute kind instead
+  *    (chosen before the sequence test). `@Modifier.config(XmlCodec.Include, "")`
+  *    gathers `xi:include/@href` instead of repeating the item. If `caseNames`
+  *    is non-empty, those names (`positive` / `negative`). Encode calls
+  *    `codec.encode`. A field `@Modifier.rename` or a non-empty `Element`
+  *    config does not override them. Otherwise: non-empty `Element` config,
+  *    else rename, else the field name when `isIdentity` (so `Xml.Element` is
+  *    not `<element>`), else `elementName` when record-like (`Name` is
+  *    `<name>`), else the field name (a primitive: `tags` → `<tags>`).
+  *  - `Xml.Element` (alias [[XmlTree]]): one child. Mixed content is kept. The
+  *    codec copies the element. Child tag is the field name, because
+  *    `isIdentity` is checked before `isRecordLike`. `elementCodec.elementName`
+  *    is `"element"` and is not used. Rename or a non-empty `Element` config
+  *    still overrides. `Schema[Xml.Element]` does not carry the tree.
+  *  - Record tag: the element this codec encodes. Class name, trailing `Dto`
+  *    removed, first character lower-cased. Two leading capitals stay
+  *    (`ChapterDto` is `chapter`, `URL` stays `URL`).
+  *    `@Modifier.config(XmlCodec.Element, "week")` on the class overrides that.
+  *    `XmlCodec.derived(element = "wrapper")` wins over the class annotation
+  *    for that derivation only.
+  *
+  * A parent `XmlCodec.derived` inlines the child. It reads a class
+  * `@Modifier.config(XmlCodec.Element, …)` and does not use a codec value
+  * defined beside the class. Pass the child codec when inlining would drop
+  * it: `XmlCodec.derived(tagField, tag)`, a tagged derivation, or a
+  * hand-written codec. `Name` is registered, so `Seq[Name]` needs neither an
+  * annotation nor a passed codec.
+  *
+  * A Boolean field accepts `true`/`yes`/`1` and `false`/`no`/`0`. Encode writes
+  * `true`/`false`. Element character data is trimmed before decode. A String
+  * attribute keeps leading and trailing spaces. A numeric or `Char` attribute
+  * is trimmed the same way as element text, so `n=" 1 "` and element text
+  * ` 1 ` both decode as `1`.
+  *
+  * Leftover parent content is an error unless
+  * `@Modifier.config(XmlCodec.IgnoreUnknown, "")`.
+  * `@Modifier.config(XmlCodec.Include, "")` on a `Seq[String]` gathers
+  * `xi:include/@href` from the subtree and removes those includes before
+  * child fields decode.
   * `@Modifier.transient` skips a field on decode and encode; the default is used.
   * `@Modifier.encodeTransient` decodes the field and omits it on encode.
   * An unknown `@Modifier.config` key fails derivation.
+  * `@Modifier.config(XmlCodec.NamespaceUri, uri)` and optional
+  * `@Modifier.config(XmlCodec.NamespacePrefix, prefix)` set the xmlns. An empty
+  * prefix is the default namespace.
+  *
+  * `transformDecode` maps a decoded value and the inverse on encode. The decode
+  * map also receives the source element. The wrap keeps the inner element name.
+  *
+  * An unannotated `Seq` of a record binds the record's default tag. A field
+  * `@Modifier.config(XmlCodec.Element, …)` is how one type is several tags.
+  *
+  * `XmlParser.loadCatalog(from, resourceName, codec, wrapperName)` when the
+  * file and root tag differ. `loadResources` decodes one document per
+  * `name.xml`.
   */
 object XmlCodec:
   /** `@Modifier.config` value with no extra XML name.
@@ -83,7 +138,9 @@ object XmlCodec:
   final val Element = "xml.element"
   /** Character content of this element: `@Modifier.config(XmlCodec.Text, UseFieldName)`. */
   final val Text = "xml.text"
+  /** Record xmlns URI: `@Modifier.config(XmlCodec.NamespaceUri, uri)`. */
   final val NamespaceUri = "xml.namespace.uri"
+  /** Optional xmlns prefix. An empty prefix is the default namespace. */
   final val NamespacePrefix = "xml.namespace.prefix"
   /** Record: do not fail on leftover attributes, elements, or character content. */
   final val IgnoreUnknown = "xml.ignoreUnknown"
@@ -172,7 +229,11 @@ object XmlCodec:
         .map(_.toSeq)
 
     /** Require wrapper element `name`, then [[decodeChildren]].
-      * `XmlParser.loadCatalog` uses this after loading `name.xml`. */
+      * A catalog is a wrapper element whose children are one record type.
+      * Use this when the tree is already in hand.
+      * `XmlParser.loadCatalog` uses this after loading `name.xml`.
+      * Catalog helpers pin `Xml`.
+      */
     def decodeCatalog(root: Xml.Element, name: String): Either[XmlError, Seq[A]] =
       if !root.isNamed(name) then
         Left(XmlError(s"Expected catalog '$name', found '${root.getName.qName}'"))

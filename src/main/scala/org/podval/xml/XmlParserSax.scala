@@ -18,7 +18,19 @@ private[xml] object XmlParserSax:
   private val MaxGeneralEntitySizeLimit: String = "100000"
   private val EntityReplacementLimit: String = "100000"
 
-  /** JDK SAX. `LexicalHandler` reports CDATA as a distinct node kind. */
+  /** JDK SAX. `LexicalHandler` reports CDATA as a distinct node kind.
+    *
+    * SAX parse enables `FEATURE_SECURE_PROCESSING`, sets `ACCESS_EXTERNAL_DTD`
+    * to `""`, and turns off external general entities, external parameter
+    * entities, and `load-external-dtd`. A failure to set `load-external-dtd`
+    * is fatal on the JDK parser. JAXP limits are `jdk.xml.entityExpansionLimit`
+    * 2500, `jdk.xml.totalEntitySizeLimit` 100000,
+    * `jdk.xml.maxGeneralEntitySizeLimit` 100000, and
+    * `jdk.xml.entityReplacementLimit` 100000.
+    *
+    * JDK SAX is XInclude-unaware (`setXIncludeAware(false)`). Xerces nested
+    * `xml:base` is still wrong (https://issues.apache.org/jira/browse/XERCESJ-1102).
+    */
   def xmlReader: XMLReader =
     val factory: SAXParserFactory = SAXParserFactory.newInstance
     factory.setNamespaceAware(true)
@@ -56,6 +68,7 @@ private[xml] object XmlParserSax:
       xmlReader.setFeature("http://xml.org/sax/features/external-general-entities", false)
       xmlReader.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
       // TagSoup does not recognise this Apache feature.
+      // parseHtml skips it because TagSoup does not recognise it.
       if !HtmlTagSoup.isReader(xmlReader) then
         xmlReader.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
 
@@ -101,6 +114,8 @@ private[xml] object XmlParserSax:
         decodeXmlBytes(bytes, source.getEncoding)
     // Character streams are already decoded. Byte and systemId loads detect encoding
     // and drop one leading U+FEFF before the subset scan and the entity rewrite.
+    // A doctype with an internal subset, including empty `[]`, is rejected.
+    // PUBLIC and SYSTEM doctypes without a subset still parse; the external DTD is not loaded.
     if hasInternalSubset(decoded) then
       throw XmlError("Doctype internal subset is not supported")
     if !rewriteEntities then

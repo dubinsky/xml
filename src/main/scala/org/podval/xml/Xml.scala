@@ -50,6 +50,14 @@ object XmlNode:
     case Comment(value) => comment(value)
     case ProcessingInstruction(target, data) => processingInstruction(target, data)
 
+  /** Owned element. Construction requires well-formed content: text, CDATA,
+    * comments, processing-instruction data, and attribute values must be XML
+    * 1.0 `Char`s; a comment must not contain `--` or end with `-`; a
+    * processing-instruction target must be an NCName other than `xml` in any
+    * case (`xml-stylesheet` is valid); and an element must not repeat an
+    * attribute by Clark name or qualified name (`id` and `xml:id` stay
+    * distinct). Invalid values throw `IllegalArgumentException`.
+    */
   final case class Element(
     name: XmlName,
     attributes: Seq[(XmlName, String)],
@@ -143,8 +151,14 @@ object Xml extends XmlAst[XmlNode.Element], XmlAstDsl[XmlNode.Element]:
 
   override def cdata(text: String): Node = XmlNode.CData(text)
 
+  /** Always `Some` on this tree. `None` on an HTML adapter means that AST
+    * cannot represent comments.
+    */
   override def comment(text: String): Option[Node] = Some(XmlNode.Comment(text))
 
+  /** Always `Some` on this tree. `None` on an HTML adapter means that AST
+    * cannot represent processing instructions.
+    */
   override def processingInstruction(target: String, data: String): Option[Node] =
     Some(XmlNode.ProcessingInstruction(target, data))
 

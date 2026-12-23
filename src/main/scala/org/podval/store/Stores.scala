@@ -56,6 +56,9 @@ trait Stores[+T <: Store] extends Store:
   when the name uniquely matches a child of one `By` at this node. Aliases
   resolve from this node (the resolve root).
  */
+  /** Resolve `path` from this node. Throws [[ResolveError]].
+    * A hop may be omitted when the name uniquely matches a child of one `By`.
+    */
   final def resolve(path: String): Path = attempt(path).fold(err => throw err, identity)
 
   final def resolve(path: Seq[String]): Path = attempt(path).fold(err => throw err, identity)

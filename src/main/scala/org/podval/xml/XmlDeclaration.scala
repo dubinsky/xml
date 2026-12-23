@@ -1,6 +1,9 @@
 package org.podval.xml
 
-/** XML declaration. Parse always stores the canonical defaults; write emits them as-is. */
+/** XML declaration. Parse always stores the canonical defaults
+  * (`<?xml version="1.0" encoding="UTF-8"?>`, standalone omitted); write emits
+  * them as-is. SAX does not report the authored declaration.
+  */
 final case class XmlDeclaration(
   version: String = "1.0",
   encoding: Option[String] = Some("UTF-8"),

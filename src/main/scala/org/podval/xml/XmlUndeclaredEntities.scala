@@ -9,7 +9,8 @@ import scala.collection.mutable
   * Internal subsets are rejected and external DTDs are not loaded, so the only
   * declared general entities are the five predefined ones. Comments, CDATA,
   * processing instructions, and the doctype stay unchanged: those regions do
-  * not expand entity references.
+  * not expand entity references. Undeclared entity references such as
+  * `&nbsp;` stay in the tree as text, including in attribute values.
   */
 private[xml] object XmlUndeclaredEntities:
   private val Predefined: Set[String] = Set("amp", "lt", "gt", "quot", "apos")

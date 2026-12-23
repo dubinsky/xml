@@ -1,6 +1,6 @@
 = org.podval.xml
 :toc:
-:toclevels: 3
+:toclevels: 2
 
 Dialect-aware XML for Scala 3: parse, write, transform, and bind documents.
 
@@ -12,76 +12,40 @@ implementation 'org.podval:org.podval.xml:0.10.0'
 
 `zio-blocks-schema` comes in transitively (`XmlCodec`).
 
+API contracts live in Scaladoc on the types below.
+This file is the user-facing map: coordinates, how to start, and which extra dependencies to add.
+
 == Parse
 
-`XmlParser` loads from a string or classpath resource into `Xml`.
-`parseXml`, `parseHtml`, `parse`, and `parseResource` return `Either[XmlError, Xml.Element]` and need no given.
-`parseXmlDocument` returns `Either[XmlError, XmlDocument[Xml.Element]]`.
-`parseXmlOrThrow`, `parseXmlDocumentOrThrow`, `parseResourceOrThrow`, and `parseHtmlOrThrow` throw that `XmlError`.
-`parseHtmlFragment` returns `Either[XmlError, Xml.Nodes]`.
-`parseXml(String)` and `parseHtml(String)` take already-decoded characters.
-Byte streams, `parseResource`, and `systemId` loads detect encoding from the BOM or first octets, then the XML declaration, then `InputSource` encoding, then UTF-8.
-A foreign tree converts with `element.to[Xml.Element]` (`import Xml.given`), and `element.to[TO]` goes the other way.
-`parseHtml` uses TagSoup (HTML only: no namespaces, names are lower-cased; not for TEI).
-TagSoup strips U+0000 and other C0 controls except tab, LF, and CR, and keeps the last of a repeated attribute, so those inputs still parse.
-A fragment unwraps TagSoup's invented `html` and attribute-less `head`/`body` and returns the single element root.
-Surrounding whitespace and comments may sit beside that element.
-A document returns `html` when `html` has attributes, a child is `html`, a `body` child has attributes, the source has an explicit `<head` start tag, authored `html` has both `head` and `body`, or the source is empty `<html></html>`.
-A synthesized `head` from `<style>`, `<title>`, `<meta>`, `<link>`, or `<base>` is not a document and unwraps to that element.
-A head-less, attribute-less `<html><body>…` unwraps like a fragment.
-Empty, whitespace-only, text-only, comment-only, and PI-only input is `Left(HTML has no element)`.
-Non-whitespace text beside one fragment element is `Left(HTML fragment is not a single element)`.
-Two fragment roots are `Left`.
-`parseHtmlFragment` always uses fragment semantics and returns every top-level node, including text, comments, and PIs.
-A real document is `Seq(html)`.
-Empty or whitespace-only input is `Seq.empty`.
-`xi:include` is not expanded.
-The element stays in the tree.
-SAX parse enables `FEATURE_SECURE_PROCESSING`, sets `ACCESS_EXTERNAL_DTD` to `""`, and turns off external general entities, external parameter entities, and `load-external-dtd`.
-A failure to set `load-external-dtd` is fatal on the JDK parser.
-`parseHtml` skips that Apache feature because TagSoup does not recognise it.
-TagSoup 1.2.1 throws `SAXNotRecognizedException` for `FEATURE_SECURE_PROCESSING`, so the HTML reader leaves that feature unset.
-It does set TagSoup `external-general-entities`, `external-parameter-entities`, and `validation` to `false`.
-JAXP limits are `jdk.xml.entityExpansionLimit` 2500, `jdk.xml.totalEntitySizeLimit` 100000, `jdk.xml.maxGeneralEntitySizeLimit` 100000, and `jdk.xml.entityReplacementLimit` 100000.
-A doctype with an internal subset, including empty `[]`, is rejected.
-PUBLIC and SYSTEM doctypes without a subset still parse; the external DTD is not loaded.
-Undeclared entity references such as `&nbsp;` stay in the tree as text, including in attribute values.
-`parseXml` returns the document element; `parseXmlDocument` keeps the declaration, doctype, and comments/PIs before and
-after the root so a document can round-trip through the writer.
-SAX does not report the XML declaration, so `parseXmlDocument` stores the canonical `XmlDeclaration` (`<?xml version="1.0" encoding="UTF-8"?>`,
-standalone omitted) on every successful parse, and that is what PrettyPrint writes back.
-Every authored `*.xml` file PrettyPrint would rewrite already has that declaration, so this stays.
-Parse/decode I/O is `Either[XmlError, _]`; `XmlError` wraps the cause.
-`parseXmlOrThrow`, `parseXmlDocumentOrThrow`, `parseResourceOrThrow`, and `parseHtmlOrThrow` throw that `XmlError`.
-`XmlError` extends `Exception`, so a Java caller of a throwing API such as `loadCatalog` or `parseXmlOrThrow` must catch `XmlError`.
-A SAX parse error keeps the parser message and the `SAXParseException` cause, and prefixes the classpath resource name
-(or the system id) and `line:column` when those are known, as `malformed.xml:3:8: …`.
-`loadCatalog` / `loadResources` throw (programmer catalogs).
-The `Either` path is `parseResource` plus `decodeCatalog` or `decode`.
-`XmlAst.parseBoolean` is an unsafe helper and throws `XmlError`.
-`XmlCodec.decode` catches that failure and returns `Left`.
+`XmlParser` loads XML or HTML into the owned tree `Xml`.
+`parseXml`, `parseHtml`, `parse`, and `parseResource` return `Either[XmlError, Xml.Element]`.
+`parseXmlDocument` keeps the declaration, doctype, and comments or processing instructions around the root.
+The `*OrThrow` methods throw that `XmlError`.
+
+----
+val root: Xml.Element = XmlParser.parseXmlOrThrow(source)
+val html: Xml.Element = XmlParser.parseHtmlOrThrow(fragment)
+----
+
+A foreign tree converts with `element.to[Xml.Element]` (`import Xml.given`).
+`parseHtml` needs TagSoup (see Adapter dependencies).
+`xi:include` stays in the tree and is not expanded.
 
 == Write
 
-A declaration is written only when that prefix is not already bound to the same URI.
-A prefix already declared on the current element is not declared again.
-A name with no URI does not gain a synthesized `xmlns=""`.
-An empty element is `<e></e>` unless its local name is in `selfClose`, or `selfCloseEmpty` is set.
-`HtmlXmlWriterConfig` leaves `selfCloseEmpty` off, so an empty `script` stays `<script></script>` and `br` stays `<br/>`.
-`HtmlXmlWriterConfig` writes `<script>` and `<style>` as HTML raw text.
-`xml:space="preserve"` writes that subtree like `preformat`: consecutive spaces, newlines, and tabs stay, and text is still entity-encoded.
-Descendants inherit that until `xml:space="default"`.
-A bare `space` attribute does not match.
-`rawText` still wins over `xml:space="preserve"`, and dialect `preformat` still wins over `xml:space="default"`.
-`protectHtmlRawText` only breaks `</`.
-Untrusted text does not belong in raw-text elements, or it must be encoded for the target language first (for example `\u003c` in JavaScript strings).
-`HtmlXmlWriterConfig.render` writes `Xml.Element` and needs no given.
+`XmlWriterConfig.render` writes `Xml.Element`.
+`HtmlXmlWriterConfig` is the HTML dialect (`script` / `style` raw text, void elements self-closed).
+
+----
+val xml: String = XmlWriterConfig.Plain.render(root)
+val html: String = HtmlXmlWriterConfig.render(root)
+----
 
 == Generation
 
+`import org.podval.xml.dsl.{*, given}` (or `Xml.div`) builds the same tree as parsed markup.
 The operators follow https://github.com/zio/zio-blocks[ZIO Blocks HTML] (`:=` / `+=`, `ToModifier` flattening, `.when`,
 `inlineJs` / `externalJs`).
-`import org.podval.xml.dsl.{*, given}` (or `Xml.div`) builds the same tree as parsed markup.
 
 ----
 div(className := "toc", h3("Table of Contents"), ul(items))
@@ -91,166 +55,38 @@ element("urlset", xmlns := ns, urls)
 
 This DSL builds `Xml.Element`.
 Another AST is `element.to[TO]`.
-Coordinates and `import …given` stay in Adapter dependencies.
-`set` and `:=` store an empty string as the attribute value, including `alt=""` and `xmlns=""`.
-`set(attribute, None)` and `setId(None)` leave the current value unchanged.
-`remove` drops the attribute.
-A Boolean `:= false` omits the attribute; `:= true` writes `"true"`.
-Owned nodes are well-formed at construction: text, CDATA, comments, processing-instruction data, and attribute values must be XML 1.0 `Char`s; a comment must not contain `--` or end with `-`; a processing-instruction target must be an NCName other than `xml` in any case (`xml-stylesheet` is valid); and an element must not repeat an attribute by Clark name or qualified name (`id` and `xml:id` stay distinct).
-Invalid values throw `IllegalArgumentException`.
-`Xml.comment` and `Xml.processingInstruction` still return `Option`: `None` means an HTML adapter cannot represent that node.
 
 == Codec
 
 `XmlCodec` is a ZIO Schema `Deriver` that binds Scala records to XML documents.
 Decode and encode take `Xml.Element`.
-`decode` and `decodeCatalog` return `Either[XmlError, _]`.
-`decodeOrThrow` and `decodeCatalogOrThrow` throw that `XmlError`.
-A foreign tree is `element.to[Xml.Element]` before decode (`ScalaXml.converted` when `NodeSeq.to` would shadow it), and
-`codec.encode(value).to[TO]` after encode.
+
+----
+final case class Language(ident: String)
+given Schema[Language] = Schema.derived
+val codec: XmlCodec[Language] = XmlCodec.derived
+val el: Xml.Element = codec.encode(Language("ru"))
+----
+
+Binding hints are Schema modifiers (`@Modifier.rename`, `@Modifier.config(XmlCodec.Element, …)`, and the other
+`XmlCodec` keys).
+A foreign tree is `element.to[Xml.Element]` before decode (`ScalaXml.converted` when `NodeSeq.to` would shadow it).
 Other packages `import XmlCodec.given` (or `import org.podval.xml.given`) for `Schema[Xml.Element]`.
-
-[cols="2,3,4",options="header"]
-|===
-|Shape |Binds as |Name
-|Unannotated primitive, or `Option` of a primitive |Attribute. An absent `Option` is `None` and is omitted on encode. A missing required attribute uses its default or fails. |Field name. `@Modifier.rename` renames it. A non-empty `@Modifier.config(XmlCodec.Attribute, qName)` wins over rename. `UseFieldName` (`""`) means rename or the field name.
-|`@Modifier.config(XmlCodec.Text, "")` |Character content of this element. Not an attribute and not a child tag. |`UseFieldName` (`""`) is the required dummy string. Witness: `Named.name` in `XmlCodecSpec`.
-|`@Modifier.config(XmlCodec.Element, name)` on a primitive |Child element |That `name`. This is how a primitive stops being an attribute.
-|`@Modifier.config(XmlCodec.Element, name)` on a record, `Option` of a record, or `Seq` of records |Child element |That `name`. Use this when one type is several tags. `@Modifier.rename` still overrides the same child name.
-|`Option` of a record, or a nested record |Child element |Same `itemNames` order as the `Seq` row.
-|Unannotated `Seq[A]` |Repeated child elements, not an attribute. `@Modifier.config(XmlCodec.Attribute, _)` is the attribute kind instead (chosen before the sequence test). `@Modifier.config(XmlCodec.Include, "")` gathers `xi:include/@href` instead of repeating the item. |If `caseNames` is non-empty, those names (`positive` / `negative`). Encode calls `codec.encode`. A field `@Modifier.rename` or a non-empty `Element` config does not override them. Otherwise: non-empty `Element` config, else rename, else the field name when `isIdentity` (so `Xml.Element` is not `<element>`), else `elementName` when record-like (`Name` is `<name>`), else the field name (a primitive: `tags` → `<tags>`).
-|`Xml.Element` (alias `XmlTree`) |One child. Mixed content is kept. The codec copies the element. |Field name, because `isIdentity` is checked before `isRecordLike`. `elementCodec.elementName` is `"element"` and is not used. Rename or a non-empty `Element` config still overrides. `Schema[Xml.Element]` does not carry the tree.
-|Record tag |The element this codec encodes |Class name, trailing `Dto` removed, first character lower-cased. Two leading capitals stay (`ChapterDto` is `chapter`, `URL` stays `URL`). `@Modifier.config(XmlCodec.Element, "week")` on the class overrides that. `XmlCodec.derived(element = "wrapper")` wins over the class annotation for that derivation only.
-|===
-
-// XmlCodecRecord.fieldInfo, defaultElementName, configuredElementName, XmlCodec.derived, XmlCodecDeriver.instanceOverrides, XmlCodec.elementCodec, XmlTree.schema.
-
-A Boolean field accepts `true`/`yes`/`1` and `false`/`no`/`0`.
-Encode writes `true`/`false`.
-Element character data is trimmed before decode.
-A String attribute keeps leading and trailing spaces.
-A numeric or `Char` attribute is trimmed the same way as element text, so `n=" 1 "` and element text ` 1 ` both decode as `1`.
-
-Leftover parent content is an error unless `@Modifier.config(XmlCodec.IgnoreUnknown, "")`.
-`@Modifier.config(XmlCodec.Include, "")` on `Seq[String]` gathers `xi:include/@href` from the subtree and removes those includes before child fields decode.
-`@Modifier.transient` skips a field on decode and encode; the default is used.
-`@Modifier.encodeTransient` decodes the field and omits it on encode.
-An unknown `@Modifier.config` key fails derivation.
-`@Modifier.config(XmlCodec.NamespaceUri, uri)` and optional `@Modifier.config(XmlCodec.NamespacePrefix, prefix)` set the
-xmlns (`namespaceOf` in `XmlCodecRecord`).
-An empty prefix is the default namespace.
-
-A parent `XmlCodec.derived` inlines the child.
-It reads a class `@Modifier.config(XmlCodec.Element, …)` (`InlinedChapter`) and does not use a codec value defined
-beside the class.
-Pass the child codec when inlining would drop it.
-`EntityList.codec` is `XmlCodec.derived[EntityList, EntityKind]("kind", EntityKind.asList)` and `EntityListSpec.Index`
-does `XmlCodec.derived(EntityList.codec)`.
-`StoreIndex.codec` is the same tagged form (`isCollection` → `store` / `collection`).
-The library test of the drop is `PlainIndex` (`<taggedItem>`) versus `TaggedIndex` (`<person>` / `<place>`).
-`Name` is the exception: `instanceOverrides` registers `Name.codec`, so `Seq[Name]` needs neither an annotation nor a
-passed codec.
-
-`XmlCodec.transformDecode` maps a decoded value and the inverse on encode.
-The decode map also receives the source element.
-The wrap keeps the inner element name.
-
-`NumberedSpanDto` uses a field `@Modifier.config(XmlCodec.Element, …)` because one type is several tags (`day`, `weekDay`,
-`book`, `aliyah` in opentorah `TanachDto`).
-An unannotated `Seq[NumberedSpanDto]` binds `<numberedSpan>`.
-
-`XmlParser.loadCatalog(from, resourceName, codec, wrapperName)` when the file and root tag differ, and `loadResources`
-decodes one document per `name.xml` (see Catalogs).
-
-== Names and walks
-
-`isNamed("p")` matches local name `p`, including a prefixed `tei:p`.
-`isNamed("tei:p")` matches that qualified name only.
-`get("id")` is the exact qualified name and does not see `xml:id`.
-`get(XmlAttribute)` is Clark identity (`xml:id` ≠ `id`).
-`getNonEmpty` is `get` after trim; a missing, empty, or whitespace-only value is `None`.
-`getNonEmpty("id")` does not see `xml:id`; `getNonEmpty(XmlAttribute)` is Clark identity.
-`transform`, `rewrite`, `gather`, and `elements` take `stopAtCode = true` by default and skip `<code>` subtrees (local
-name `code`, including `tei:code`).
-Pass `false` to walk into them.
-`Emit` inserts finished nodes; `Keep` and `Replace` are walked again.
-`rewrite` must leave one element.
-`getById` returns `Option` and matches `xmlId`: a non-empty `id`, otherwise a non-empty `xml:id`.
-`getId` stays the HTML `id` only.
-`childNamed` is the first `childrenNamed`.
-`childElements` is the element children.
-`flatMapNodes` and `convertElements` are extensions on `Seq[XmlNode]` (`import XmlNode.flatMapNodes` or
-`import org.podval.xml.dsl.*`) and need no `XmlAst` given.
 
 == Catalogs
 
-A catalog is a wrapper element whose children are one record type (`XmlCodec.decodeCatalog`).
-`loadCatalog` throws (see Parse).
-Catalog helpers pin `Xml`.
+A catalog is a wrapper element whose children are one record type.
+`XmlParser.loadCatalog` loads `name.xml` next to a class and throws on error (programmer catalogs).
+The `Either` path is `parseResource` plus `decodeCatalog`.
 
-=== File and wrapper name
+----
+object Terms:
+  given catalog: TermCatalog = TermCatalog(XmlParser.loadCatalog(this, Term.codec))
+----
 
-`loadCatalog(from, codec)` takes the name from `XmlParser.className(from.getClass)` (trailing `$` stripped: `Terms$` →
-`Terms`):
+`object Foo` looks for `Foo.xml` with root `<Foo>`.
+Pass a name when the Scala object is not named after the file.
 
-* resource: `from.getClass.getResource(name + ".xml")` — next to *that class*, not a library-wide path
-* wrapper: element named `name` (local name / qName)
-
-So `object Foo` looks for `Foo.xml` with root `<Foo>`.
-Child tags come from the codec (`Term.codec` → `<term>`, `Names.codec` → `<names>`).
-Comments and whitespace between children are ignored; leftover character content is an error.
-
-Pass a name when the Scala object is not named after the file (`loadCatalog(from, name, codec)`).
-
-`loadCatalog` is `parseResource` plus `decodeCatalog`.
-Use `decodeCatalog(root, name)` when the tree is already in hand.
-`decodeCatalogOrThrow` throws that `XmlError`.
-
-=== Terms
-
-`Term` (`org.podval.metadata`) is an `id`, child `<name>` elements, and optional `selector`.
-Absent `selector` is false.
-Catalogs may author `selector="yes"`.
-Decode accepts that spelling; encode writes `selector="true"`.
-Ids keep dots and spaces (`nav.menu`, `day of the week`).
-Ends are trimmed.
-They are not slugified.
-A term with no `<name>` is an error.
-
-`plural`, `few`, `many`, and `two` are attributes of `<name>`, in lexicon case.
-`one` is the name itself.
-There is no `one` attribute.
-`hasName` / `forName` match `n` and text only.
-A grammatical attribute sits on the first `<name>` of that language spec.
-A later synonym of the same spec may omit it, and may not set it.
-Blank text in a present attribute is an error.
-
-This library has no `Terms.xml`.
-`object Terms` uses `loadCatalog(this, Term.codec)` (`Terms.xml` / `<Terms>`).
-The first English name of a selector term equals its id.
-That check is `requireSelectorEnglish` on decode and in the `TermCatalog` constructor.
-`Selector(id)` is `Selector(id, Names(id))`.
-
-`getById` and `By(selectorId)` use the id.
-`By("книга")` throws.
-`TermCatalog.forName` returns `Option[Term]` and only sees selector terms (`книга` finds `book`), so a message may reuse
-an axis translation.
-Two selector terms with the same `n` fail.
-Duplicate ids fail.
-`TermCatalog.merge` is that check.
-
-`word`, `heading`, `pluralWord`, `pluralHeading`, and `cardinal` on `TermCatalog` return strings.
-`heading` and `pluralHeading` use `Language.sentenceCase` (first character only, for languages that have case; Hebrew
-and Yiddish are unchanged; the rest of the string is not lowercased).
-`cardinal` uses `Language.pluralCategory`.
-A missing form throws when `cardinal` is called.
-It is not checked at load.
-A spec with no language throws `IllegalArgumentException` naming the term id (`No language for term <id> (<spec>)`),
-from `heading`, `pluralHeading`, and `Term.cardinal`.
-`org.podval.store` adds `TermCatalog.selector(id)`, which requires a selector term and returns `Selector(id, names)`.
-
-`By(selector, stores)` and `By.Numbered(selector, min, max)` do not use a catalog.
-`By.Numbered(selectorId, min, max, name2number, number2names)` looks the id up, then passes custom names.
 A nested package does not see a parent-package given; keep the given on the object and `export` it (`export` of `given`
 from a *package* is not allowed):
 
@@ -278,25 +114,7 @@ given TermCatalog = TermCatalog(Seq(
 ))
 ----
 
-`Names` is `final case class Names(names: Seq[Name])`.
-`Names(name: String)` builds `Name(name, Language.Spec.empty)`.
-There is no `apply(Name)`.
-`Names(id)` is not an English name and throws from `requireSelectorEnglish`.
-
-`<name>` takes `n` or text, not both.
-`n` is trimmed.
-An empty `n` is a valid catalog placeholder; whitespace-only `n` trims to empty.
-Text still requires a non-empty trimmed value.
-
-=== Names catalogs
-
-`Names.Loader[Key]` loads `<names>` children and binds them to `valuesSeq` with `HasName.mapByName` (each `<names>` must
-uniquely match a key's `.name`; every key must match).
-Default file is the loader's class name: `object Language` → `Language.xml` / `<Language>`.
-Pass `resourceNameOverride` for a different file.
-`toNames` is lazy so a catalog can mention values of the same loader.
-
-`HasNames.ByLoader` is the per-value hook (`Language.English.names`).
+`Names.Loader` binds a `<names>` catalog to a fixed set of keys (`object Language` → `Language.xml`).
 
 == Packages
 
@@ -304,35 +122,13 @@ One artifact (`org.podval:org.podval.xml`).
 It will not be split into separate Gradle or Maven modules; consumers depend on this coordinate and import the packages
 they need.
 
-`org.podval.xml`:: owned AST `Xml`.
-                   Construction DSL (`org.podval.xml.dsl`) builds `Xml` only.
-                   SAX parser (CDATA preserved), builder, and writer take `Xml`.
-                   `XmlCodec` is the Schema-derived document binder.
-`org.podval.xml.adapters`:: `XmlAst` adapters for ZIO Blocks XML, Scala XML, ZIO Blocks HTML, and ScalaTags.
-                   Optional `compileOnly` trees; import the object from this package.
-`org.podval.metadata`:: multilingual `Name` / `Names` / `HasNames` / `Language` catalogs (`HasName` is the default-name
-                        key).
-                        `Term` is an id plus `Names`.
-                        `selector` marks a store axis.
-                        `TermCatalog` looks terms up by id.
-`org.podval.store`:: in-memory named tree; `resolve` / `attempt` / `resolveOption` / `getPaths` (`Path.toUrl` is the
-                     encoded English-name URL from the node you called, with selector hops; `resolve` may omit a hop
-                     when the name is unique).
-                     Numbered URL names stay digits; extra names in `number2names` still round-trip.
-                     `Selector` is an id plus `names`.
-                     The string overloads of `By` and `By.Numbered` need `given TermCatalog` and look up `selectorId`
-                     through `TermCatalog.selector`.
-                     `forName` still matches a selector name in any language.
-
-== XInclude
-
-See Parse.
-JDK SAX is XInclude-unaware.
-Xerces nested `xml:base` is still wrong (https://issues.apache.org/jira/browse/XERCESJ-1102); see CHANGELOG.
+`org.podval.xml`:: owned AST `Xml`, construction DSL, parser, writer, and `XmlCodec`.
+`org.podval.xml.adapters`:: optional `compileOnly` trees (ZIO Blocks XML, Scala XML, ZIO Blocks HTML, ScalaTags).
+`org.podval.metadata`:: multilingual `Name` / `Names` / `Term` / `TermCatalog`.
+`org.podval.store`:: in-memory named tree and path resolve.
 
 == Adapter dependencies
 
-`zio-blocks-schema-xml` does not: it is only for the `ZioBlocksXml` adapter.
 Each AST given is on its object, not in the package.
 The adapter objects live in `org.podval.xml.adapters`.
 Bring one in with `import org.podval.xml.adapters.ZioBlocksXml` and `import ZioBlocksXml.given`,
@@ -344,9 +140,10 @@ The parser, writer, and builder take `Xml` only.
 Parse and `render` of `Xml.Element` need no given.
 Walk, attribute, and class operations on the owned `Xml.Element` are members and need no given.
 `import org.podval.xml.dsl.given` summons `Xml`.
-ZIO Blocks XML, ZIO Blocks HTML, Scala XML, and ScalaTags need an extra dependency, not pulled in by default.
-`parseHtml` needs TagSoup (also not on the POM):
 
+`zio-blocks-schema-xml` is only for the `ZioBlocksXml` adapter.
+ZIO Blocks XML, ZIO Blocks HTML, Scala XML, and ScalaTags need an extra dependency, not pulled in by default.
+`parseHtml` needs TagSoup (also not on the POM).
 These adapters are `compileOnly` and are not on the POM. The versions this library is built with are in `build.gradle`.
 
 ----
@@ -377,31 +174,3 @@ Publish to Maven Central (local, `USER_MANAGED`):
 ----
 
 Then release the deployment at https://central.sonatype.com/publishing/deployments .
-
-== Notes
-
-=== XML pretty-printing
-
-Scala XML does provide a pretty-printer, but it doesn't do what I need it to do, especially when formatting TEI
-documents.
-For instance, it inserts a break between `</e1>` and `<e2>` in `<e1>...</e1><e2>...</e2>` and between `</e1>` and `text`
-in `<e1>...</e1>text`, thus separating notes from what they are notes on and punctuation from its content by spaces.
-Attempts to modify the behavior of the Scala XML pretty-printer (or at least to fix what looks like an obvious bug in
-its `Print.merge`) were not successful, so I started looking for alternatives.
-
-https://www.lihaoyi.com/post/CompactStreamingPrettyPrintingofHierarchicalData.html[Compact, Streaming Pretty-Printing of Hierarchical Data]
-looked promising, but it looks like to fine-tune behavior of the pretty-printer, I'd have to rework the code each time:
-as with ScalaTags, https://www.lihaoyi.com[Li Haoyi's] focus seems to be performance, but I need flexibility to get the
-format I want without rewriting the whole algorithm for each experiment...
-
-I remembered a paper by http://homepages.inf.ed.ac.uk/wadler/[Phil Wadler] on pretty-printing:
-https://homepages.inf.ed.ac.uk/wadler/papers/prettier/prettier.pdf[A prettier printer], and almost started implementing
-it in Scala, but it turns out that there is an implementation already:
-https://github.com/typelevel/paiges[Typelevel Paiges].
-With its declarative approach, I was able to tweak the output to my liking :)
-
-=== ScalaTags
-
-I tried https://com-lihaoyi.github.io/scalatags/[ScalaTags] for generation, and they work, but ScalaTags has no parser,
-so generating HTML wrappers for XML parsed from files is not pleasant (https://github.com/lihaoyi/scalatags/issues/102[issue 102]).
-A second HTML AST (including zio-blocks-html as a construction-only tree) has the same problem.

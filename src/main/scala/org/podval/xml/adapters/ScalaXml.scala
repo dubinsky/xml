@@ -8,6 +8,8 @@ import scala.xml.{Attribute, Comment, Elem, MetaData, NamespaceBinding, NodeSeq,
 // `import org.podval.xml.adapters.ScalaXml` and `import ScalaXml.given` to convert
 // (`element.to[ScalaXml.Element]`).
 // `NodeSeq.to` shadows the extension; use `ScalaXml.converted`.
+// Decode a Scala XML tree with `ScalaXml.converted` when `NodeSeq.to` would
+// shadow `element.to[Xml.Element]`.
 object ScalaXml extends XmlAst[Elem]:
   given ScalaXml.type = this
 

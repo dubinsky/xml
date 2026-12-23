@@ -12,6 +12,10 @@ import scalatags.text.{Builder, Frag}
 // Text has no comment, CDATA, or processing instruction. CDATA becomes text.
 // `raw` is unparsed markup and is dropped.
 // Text has no namespace scope; a URI is kept with an xmlns attribute.
+// ScalaTags has no parser, so generating HTML wrappers for XML parsed from
+// files is awkward (https://github.com/lihaoyi/scalatags/issues/102).
+// A second HTML AST, including zio-blocks-html as a construction-only tree,
+// has the same problem.
 object ScalaTags extends XmlAst[Text.TypedTag[String]]:
   given ScalaTags.type = this
 

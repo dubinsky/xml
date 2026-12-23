@@ -8,6 +8,7 @@ trait By[+T <: Store] extends Stores[T]:
   final override def names: Names = selector.names
 
 object By:
+  /** Does not use a catalog. */
   def apply[T <: Store](selector: Selector, stores: Seq[T]): By[T] =
     val sel: Selector = selector
     new Stores.With[T](stores) with By[T]:
@@ -15,7 +16,10 @@ object By:
 
   /** Looks up `selectorId` in the catalog in scope.
     * The string is a term id, not a name in any language.
-    * Unknown id throws. */
+    * Unknown id throws. The string overloads of `By` and `By.Numbered` need
+    * `given TermCatalog` and look up `selectorId` through
+    * `TermCatalog.selector`. `forName` still matches a selector name in any
+    * language. */
   def apply[T <: Store](selectorId: String, stores: Seq[T])(using catalog: TermCatalog): By[T] =
     apply(catalog.selector(selectorId), stores)
 
@@ -30,6 +34,7 @@ object By:
     override def number2names(number: Int): Names = namesOf(number)
 
   object Numbered:
+    /** Does not use a catalog. */
     def apply[T <: NumberedStore](
       selector: Selector,
       min: Int,
@@ -52,7 +57,7 @@ object By:
     )(create: (Int, NumberedStores[T]) => T)(using catalog: TermCatalog): Numbered[T] =
       apply(catalog.selector(selectorId), min, max)(create)
 
-    /** Looks up `selectorId` in the catalog in scope.
+    /** Looks up `selectorId` in the catalog in scope, then passes custom names.
       * The string is a term id, not a name in any language.
       * Unknown id throws. */
     def apply[T <: NumberedStore](

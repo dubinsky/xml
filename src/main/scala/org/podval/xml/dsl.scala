@@ -2,7 +2,25 @@ package org.podval.xml
 
 /** Construction DSL for [[Xml]]. Inspired by ZIO Blocks HTML.
   *
-  * `import org.podval.xml.dsl.{*, given}`
+  * `import org.podval.xml.dsl.{*, given}` (or `Xml.div`) builds the same tree
+  * as parsed markup. The operators follow ZIO Blocks HTML (`:=` / `+=`,
+  * `ToModifier` flattening, `.when`, `inlineJs` / `externalJs`):
+  *
+  * {{{
+  * div(className := "toc", h3("Table of Contents"), ul(items))
+  * script(typeAttr := "module").inlineJs(code)
+  * element("urlset", xmlns := ns, urls)
+  * }}}
+  *
+  * This DSL builds `Xml.Element`. Another AST is `element.to[TO]`.
+  * Coordinates and `import …given` stay in Adapter dependencies.
+  * `set` and `:=` store an empty string as the attribute value, including
+  * `alt=""` and `xmlns=""`. `set(attribute, None)` and `setId(None)` leave
+  * the current value unchanged. `remove` drops the attribute.
+  * A Boolean `:= false` omits the attribute; `:= true` writes `"true"`.
+  * Owned nodes are well-formed at construction (see [[XmlNode.Element]]).
+  * `Xml.comment` and `Xml.processingInstruction` still return `Option`:
+  * `None` means an HTML adapter cannot represent that node.
   */
 object dsl:
   given xml: Xml.type = Xml

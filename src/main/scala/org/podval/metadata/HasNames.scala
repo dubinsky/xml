@@ -21,6 +21,7 @@ trait HasNames:
 
 object HasNames:
 
+  /** Per-value hook for a [[Names.Loader]] (`Language.English.names`). */
   // Note: Calendar.Month is used as a Names.Loader, but this gets called during its initialization,
   // so loader parameter end up being null... Introduced thunk:
   abstract class ByLoader[Key <: ByLoader[Key]](loader: => Names.Loader[Key], nameOverride: Option[String])
