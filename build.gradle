@@ -28,7 +28,6 @@ podvalPublish {
 // api: bumping zioBlocksVersion is an API change of this library.
 // XmlCodecDeriver is a Deriver over Registers, Binding, and sealed Modifier.
 // README adapter snippets name the artifacts and leave versions to build.gradle.
-// checkReadmeVersion checks org.podval:org.podval.xml against project.version.
 String zioBlocksVersion = '0.0.58'
 String scalaXmlVersion = '2.5.0'
 String scalaTagsVersion = '0.13.1'
@@ -49,20 +48,3 @@ dependencies {
   implementation 'org.typelevel:paiges-core_3:0.4.4'
   testImplementation 'org.scalatest:scalatest_3:3.2.20'
 }
-
-// GitHub renders README.adoc as committed; Gradle cannot substitute at view time.
-def expectedReadmeCoordinate = "org.podval:org.podval.xml:${version}"
-def checkReadmeVersion = tasks.register('checkReadmeVersion') {
-  group = 'verification'
-  description = 'Fails if README.adoc Maven coordinates do not match project.version.'
-  def readmeFile = file('README.adoc')
-  inputs.file(readmeFile)
-  inputs.property('expected', expectedReadmeCoordinate)
-  doLast {
-    def found = (readmeFile.getText('UTF-8') =~ /org\.podval:org\.podval\.xml:[0-9][0-9A-Za-z._-]*/).findAll().toSet()
-    if (found != [expectedReadmeCoordinate] as Set) {
-      throw new GradleException("README.adoc Maven coordinates ${found} must all be ${expectedReadmeCoordinate}")
-    }
-  }
-}
-tasks.named('check') { dependsOn(checkReadmeVersion) }

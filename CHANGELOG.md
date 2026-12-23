@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- README uses a live Maven Central badge and `<version>` in the library coordinate.
+  `check` no longer runs `checkReadmeVersion`.
 - README is the user-facing map (coordinates, start-up, extra dependencies). Parse, write, codec, catalog, name, and
   walk contracts moved to Scaladoc; parser, writer, and pretty-printer implementation notes moved to code comments.
 - Breaking: `ScalaXml`, `ScalaTags`, `ZioBlocksXml`, and `ZioBlocksHtml` move from `org.podval.xml` to

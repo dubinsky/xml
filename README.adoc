@@ -2,12 +2,14 @@
 :toc:
 :toclevels: 2
 
+image:https://img.shields.io/maven-central/v/org.podval/org.podval.xml[Maven Central,link=https://central.sonatype.com/artifact/org.podval/org.podval.xml]
+
 Dialect-aware XML for Scala 3: parse, write, transform, and bind documents.
 
-Maven coordinates: `org.podval:org.podval.xml:0.10.0`
+Maven coordinates: `org.podval:org.podval.xml:<version>`
 
 ----
-implementation 'org.podval:org.podval.xml:0.10.0'
+implementation 'org.podval:org.podval.xml:<version>'
 ----
 
 `zio-blocks-schema` comes in transitively (`XmlCodec`).
@@ -164,7 +166,7 @@ Scala 3.10, JDK 25 (`-java-output-version:25`).
 ./gradlew test
 ----
 
-`check` runs the tests and `checkReadmeVersion`.
+`check` runs the tests.
 
 Publish to Maven Central (local, `USER_MANAGED`):
 
