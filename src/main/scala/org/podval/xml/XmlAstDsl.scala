@@ -54,6 +54,14 @@ private[xml] trait XmlAstDsl[ELEMENT]:
       XmlName.parseDeclared(name, attrs, isAttribute = true) -> value
     this.element(XmlName.parseDeclared(element.getName, rebound, isAttribute = false), rebound, children)
 
+  private def resolveModAttr(name: XmlName, attrs: Seq[(XmlName, String)]): XmlName =
+    val declared: XmlName = XmlName.parseDeclared(name, attrs, isAttribute = true)
+    if declared.uri.isDefined || name.prefix.isEmpty then declared
+    else attrs.collectFirst:
+      case (n, _) if n.prefix == name.prefix && n.uri.isDefined =>
+        name.copy(namespace = XmlNamespace.of(name.prefix, n.uri))
+    .getOrElse(declared)
+
   private def applyOne(
     state: (Seq[(XmlName, String)], Nodes),
     mod: XmlMod
@@ -63,14 +71,17 @@ private[xml] trait XmlAstDsl[ELEMENT]:
       case XmlMod.Empty => state
       case XmlMod.Many(inner) => inner.foldLeft(state)(applyOne)
       case XmlMod.RemoveAttr(name) =>
-        (as.filterNot((n, _) => n.sameAs(name)), cs)
+        val resolved: XmlName = resolveModAttr(name, as)
+        (as.filterNot((n, _) => n.sameAs(resolved)), cs)
       case XmlMod.SetAttr(name, value) =>
-        (as.filterNot((n, _) => n.sameAs(name)).appended(name -> value), cs)
+        val resolved: XmlName = resolveModAttr(name, as)
+        (as.filterNot((n, _) => n.sameAs(resolved)).appended(resolved -> value), cs)
       case XmlMod.AppendAttr(name, value, sep) =>
-        as.collectFirst { case (n, v) if n.sameAs(name) => v } match
-          case None => (as.appended(name -> value), cs)
+        val resolved: XmlName = resolveModAttr(name, as)
+        as.collectFirst { case (n, v) if n.sameAs(resolved) => v } match
+          case None => (as.appended(resolved -> value), cs)
           case Some(prev) =>
-            (as.filterNot((n, _) => n.sameAs(name)).appended(name -> s"$prev$sep$value"), cs)
+            (as.filterNot((n, _) => n.sameAs(resolved)).appended(resolved -> s"$prev$sep$value"), cs)
       case XmlMod.Child(node) => (as, cs.appended(node))
 
   private def tagged(elem: XmlElement, mods: Seq[XmlMod]): Element =

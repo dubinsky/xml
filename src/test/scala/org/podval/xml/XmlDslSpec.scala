@@ -188,5 +188,30 @@ final class XmlDslSpec extends AnyFunSuite:
     assert(qNames(html) == Seq("xmlns" -> sitemapNs, "id" -> "x"))
   }
 
+  test(".when updates, appends, and removes already-bound prefixed attributes") {
+    val ns: String = "http://example.com/p"
+    val base: Xml.Element = div(xmlns("p") := ns, attr("p:a") := "1")
+    val updated: Xml.Element = base.when(true)(attr("p:a") := "2")
+    assert(qNames(updated) == Seq("xmlns:p" -> ns, "p:a" -> "2"))
+    assert(attrName(updated, "p:a").uri.contains(ns))
+
+    val removed: Xml.Element = base.when(true)(attr("p:a").remove)
+    assert(qNames(removed) == Seq("xmlns:p" -> ns))
+
+    val multi: Xml.MultiAttr = new Xml.MultiAttr(XmlName.parseQName("p:a"))
+    val appended: Xml.Element = base.when(true)(multi += "2")
+    assert(qNames(appended) == Seq("xmlns:p" -> ns, "p:a" -> "1 2"))
+    assert(attrName(appended, "p:a").uri.contains(ns))
+
+    val inherited: Xml.Element = Xml.element(
+      XmlName("div"),
+      Seq(XmlName("a", Some(XmlNamespace(ns, Some("p")))) -> "1"),
+      Seq.empty
+    )
+    val inheritedUpdated: Xml.Element = inherited.when(true)(attr("p:a") := "2")
+    assert(qNames(inheritedUpdated) == Seq("p:a" -> "2"))
+    assert(attrName(inheritedUpdated, "p:a").uri.contains(ns))
+  }
+
   private def attrName(element: Xml.Element, qName: String): XmlName =
     element.getAttributes.collectFirst { case (name, _) if name.qName == qName => name }.get
