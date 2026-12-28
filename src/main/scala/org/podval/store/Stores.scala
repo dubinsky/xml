@@ -26,7 +26,7 @@ trait Stores[+T <: Store] extends Store:
     val current: Seq[T] = stores
     val (indexedStores, indexedNames) = nameIndexSnapshot
     if !Stores.sameStores(indexedStores, current) then
-      val rebuilt: (Seq[Store], Map[String, Store]) = (current.map(store => store: Store), Stores.nameIndex(current))
+      val rebuilt: (Seq[Store], Map[String, Store]) = (current, Stores.nameIndex(current))
       nameIndexSnapshot = rebuilt
       rebuilt._2
     else indexedNames
@@ -120,7 +120,7 @@ object Stores:
   trait With[+T <: Store](override val stores: Seq[T]) extends Stores[T]
 
   private def sameStores(cached: Seq[Store], current: Seq[Store]): Boolean =
-    cached.length == current.length && cached.corresponds(current)(_ eq _)
+    (cached eq current) || (cached.length == current.length && cached.corresponds(current)(_ eq _))
 
   private def nameIndex(stores: Seq[Store]): Map[String, Store] =
     val pairs: Seq[(String, Store)] =
