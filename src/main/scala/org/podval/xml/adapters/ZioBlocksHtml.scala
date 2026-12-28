@@ -65,10 +65,11 @@ object ZioBlocksHtml extends XmlAst[XML.Element]:
     val names: Seq[String] = element.attributes.foldLeft(Seq.empty[String]): (seen, attribute) =>
       val name: String = attributeName(attribute)
       if seen.contains(name) then seen else seen :+ name
-    val strings: Seq[(String, String)] = names.map(name => name -> mergeAttribute(grouped(name)))
+    val strings: Seq[(String, String)] = names.flatMap: name =>
+      mergeAttribute(grouped(name)).map(name -> _)
     strings.map((name, value) => XmlName.parse(name, strings, isAttribute = true) -> value)
 
-  private def mergeAttribute(attributes: Chunk[XML.Attribute]): String =
+  private def mergeAttribute(attributes: Chunk[XML.Attribute]): Option[String] =
     val base: Option[String] = attributes.collect {
       case XML.Attribute.KeyValue(_, value) => attributeValue(value)
     }.lastOption
@@ -76,11 +77,16 @@ object ZioBlocksHtml extends XmlAst[XML.Element]:
       case XML.Attribute.AppendValue(_, value, sep) => (sep.render, attributeValue(value))
     }
     if base.isDefined || extras.nonEmpty then
-      (base ++ extras.map(_._2)).mkString(extras.headOption.fold("")(_._1))
+      val start: String = base.getOrElse(extras.head._2)
+      val rest: Chunk[(String, String)] = if base.isDefined then extras else extras.tail
+      Some(rest.foldLeft(start): (acc, pair) =>
+        val (sep, value) = pair
+        s"$acc$sep$value"
+      )
     else
       attributes.collect {
         case XML.Attribute.BooleanAttribute(_, enabled) => enabled
-      }.last.toString
+      }.lastOption.filter(identity).map(_.toString)
 
   private def attributeName(attribute: XML.Attribute): String = attribute match
     case XML.Attribute.BooleanAttribute(name, _) => name

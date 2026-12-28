@@ -78,3 +78,39 @@ final class HtmlAttributesSpec extends AnyFunSuite:
     assert(rendered.indexOf("id=") < rendered.indexOf("class="), rendered)
     assert(rendered.indexOf("class=") < rendered.indexOf("title="), rendered)
   }
+
+  test("false BooleanAttribute is omitted and true is kept") {
+    val el: ZioBlocksHtml.Element = zio.blocks.html.Dom.Element.Generic(
+      tag = "div",
+      attributes = zio.blocks.chunk.Chunk(
+        zio.blocks.html.Dom.Attribute.KeyValue("id", zio.blocks.html.Dom.AttributeValue.StringValue("x")),
+        zio.blocks.html.Dom.Attribute.BooleanAttribute("hidden", false)
+      ),
+      children = zio.blocks.chunk.Chunk.empty
+    )
+    assert(qNames(el) == Seq("id" -> "x"))
+    val flipped: ZioBlocksHtml.Element = zio.blocks.html.Dom.Element.Generic(
+      tag = "div",
+      attributes = zio.blocks.chunk.Chunk(
+        zio.blocks.html.Dom.Attribute.BooleanAttribute("hidden", true),
+        zio.blocks.html.Dom.Attribute.BooleanAttribute("hidden", false)
+      ),
+      children = zio.blocks.chunk.Chunk.empty
+    )
+    assert(qNames(flipped).isEmpty)
+    val enabled: ZioBlocksHtml.Element = div(hidden := true)
+    assert(qNames(enabled) == Seq("hidden" -> "true"))
+  }
+
+  test("mixed AppendValue separators are each preserved") {
+    val el: ZioBlocksHtml.Element = zio.blocks.html.Dom.Element.Generic(
+      tag = "div",
+      attributes = zio.blocks.chunk.Chunk(
+        zio.blocks.html.Dom.Attribute.KeyValue("data", zio.blocks.html.Dom.AttributeValue.StringValue("a")),
+        zio.blocks.html.Dom.Attribute.AppendValue("data", zio.blocks.html.Dom.AttributeValue.StringValue("b"), zio.blocks.html.Dom.AttributeSeparator.Custom(",")),
+        zio.blocks.html.Dom.Attribute.AppendValue("data", zio.blocks.html.Dom.AttributeValue.StringValue("c"), zio.blocks.html.Dom.AttributeSeparator.Custom(";"))
+      ),
+      children = zio.blocks.chunk.Chunk.empty
+    )
+    assert(qNames(el) == Seq("data" -> "a,b;c"))
+  }
