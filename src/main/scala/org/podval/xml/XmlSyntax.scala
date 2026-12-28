@@ -4,6 +4,8 @@ import scala.annotation.tailrec
 
 /** XML 1.0 / Namespaces productions that keep constructed markup well-formed. */
 private[xml] object XmlSyntax:
+  val DoctypeOpen: String = "<!DOCTYPE"
+
   def isNcName(value: String): Boolean =
     startsWith(value, isNcNameStart) && restAre(value, isNcNameChar)
 
@@ -51,9 +53,26 @@ private[xml] object XmlSyntax:
       val cp: Int = value.codePointAt(index)
       pred(cp) && forallCodePointsFrom(value, index + Character.charCount(cp), pred)
 
-  private def isNcNameStart(cp: Int): Boolean = cp != ':' && isNameStart(cp)
+  /** Index immediately after `marker` starting at `from`, or `text.length` if absent. */
+  def skipThrough(text: String, from: Int, marker: String): Int =
+    val found: Int = text.indexOf(marker, from)
+    if found < 0 then text.length else found + marker.length
 
-  private def isNcNameChar(cp: Int): Boolean = cp != ':' && isNameChar(cp)
+  /** Index of the first unquoted `stopA` (or `stopB`) at or after `from`, or `-1` if absent. */
+  def findUnquoted(text: String, from: Int, stopA: Char, stopB: Char = 0): Int =
+    @tailrec
+    def loop(i: Int, quote: Char): Int =
+      if i >= text.length then -1 else
+        val c: Char = text.charAt(i)
+        if quote != 0 then loop(i + 1, if c == quote then 0 else quote)
+        else if c == '"' || c == '\'' then loop(i + 1, c)
+        else if c == stopA || (stopB != 0 && c == stopB) then i
+        else loop(i + 1, 0)
+    loop(from, 0)
+
+  def isNcNameStart(cp: Int): Boolean = cp != ':' && isNameStart(cp)
+
+  def isNcNameChar(cp: Int): Boolean = cp != ':' && isNameChar(cp)
 
   /** XML 1.0 Fifth Edition `NameStartChar`. */
   private def isNameStart(cp: Int): Boolean =

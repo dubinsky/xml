@@ -344,33 +344,22 @@ private[xml] object XmlParserSax:
       (bytes(i) & 0xff) == octet
 
   private def hasInternalSubset(text: String): Boolean =
-    scanProlog(if text.startsWith("\uFEFF") then text.drop(1) else text)
+    scanProlog(text, if text.startsWith("\uFEFF") then 1 else 0)
 
-  private def scanProlog(rest: String): Boolean =
-    val trimmed: String = rest.dropWhile(_.isWhitespace)
-    if trimmed.startsWith("<!--") then
-      val end: Int = trimmed.indexOf("-->")
-      end >= 0 && scanProlog(trimmed.drop(end + 3))
-    else if trimmed.startsWith("<?") then
-      val end: Int = trimmed.indexOf("?>")
-      end >= 0 && scanProlog(trimmed.drop(end + 2))
-    else if trimmed.startsWith("<!DOCTYPE") then
-      doctypeHasInternalSubset(trimmed.drop("<!DOCTYPE".length))
+  @scala.annotation.tailrec
+  private def scanProlog(text: String, from: Int): Boolean =
+    var i: Int = from
+    while i < text.length && isXmlWhitespace(text.charAt(i)) do i += 1
+    if text.startsWith("<!--", i) then
+      val end: Int = text.indexOf("-->", i + 4)
+      end >= 0 && scanProlog(text, end + 3)
+    else if text.startsWith("<?", i) then
+      val end: Int = text.indexOf("?>", i + 2)
+      end >= 0 && scanProlog(text, end + 2)
+    else if text.startsWith(XmlSyntax.DoctypeOpen, i) then
+      val hit: Int = XmlSyntax.findUnquoted(text, i + XmlSyntax.DoctypeOpen.length, '[', '>')
+      hit >= 0 && text.charAt(hit) == '['
     else false
-
-  private def doctypeHasInternalSubset(rest: String): Boolean =
-    def loop(remaining: String, quote: Option[Char]): Boolean =
-      remaining.headOption match
-        case None => false
-        case Some(c) =>
-          quote match
-            case Some(q) => loop(remaining.tail, Option.when(c != q)(q))
-            case None => c match
-              case '"' | '\'' => loop(remaining.tail, Some(c))
-              case '[' => true
-              case '>' => false
-              case _ => loop(remaining.tail, None)
-    loop(rest, None)
 
 private final class XmlParserSax(
   builder: XmlBuilder
