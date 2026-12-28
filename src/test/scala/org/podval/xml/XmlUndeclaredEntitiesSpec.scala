@@ -70,3 +70,33 @@ final class XmlUndeclaredEntitiesSpec extends AnyFunSuite:
     assert(relocated.getLineNumber == 3)
     assert(relocated.getColumnNumber == originalColumn, s"${relocated.getColumnNumber} != $originalColumn")
   }
+
+  test("relocate handles CRLF and standalone CR line breaks") {
+    val crlf: String = "<r>\r\n  <p>a&nbsp;b</p>\r\n  <q>c</s>\r\n</r>"
+    val rewrittenCrlf: XmlUndeclaredEntities.Rewritten = XmlUndeclaredEntities.rewrite(crlf)
+    val line3Rewritten: String = rewrittenCrlf.text.split("\r\n")(2)
+    val line3Original: String = crlf.split("\r\n")(2)
+    val relocatedCrlf: SAXParseException = rewrittenCrlf.relocate(
+      SAXParseException("mismatch", null, null, 3, line3Rewritten.indexOf("</s>") + 3)
+    )
+    assert(relocatedCrlf.getLineNumber == 3)
+    assert(relocatedCrlf.getColumnNumber == line3Original.indexOf("</s>") + 3)
+
+    val cr: String = "<r>\r<p>a&nbsp;b</p>\r<q>c</s>\r</r>"
+    val rewrittenCr: XmlUndeclaredEntities.Rewritten = XmlUndeclaredEntities.rewrite(cr)
+    val crLine3Rewritten: String = rewrittenCr.text.split("\r")(2)
+    val crLine3Original: String = cr.split("\r")(2)
+    val relocatedCr: SAXParseException = rewrittenCr.relocate(
+      SAXParseException("mismatch", null, null, 3, crLine3Rewritten.indexOf("</s>") + 3)
+    )
+    assert(relocatedCr.getLineNumber == 3)
+    assert(relocatedCr.getColumnNumber == crLine3Original.indexOf("</s>") + 3)
+  }
+
+  test("rewrite handles combining marks in entity names and leaves colon names untouched") {
+    val combining: String = "<p>&a\u0301;</p>"
+    assert(XmlUndeclaredEntities.rewrite(combining).text == "<p>&amp;a\u0301;</p>")
+
+    val withColon: String = "<p>&a:b;</p>"
+    assert(XmlUndeclaredEntities.rewrite(withColon).text eq withColon)
+  }

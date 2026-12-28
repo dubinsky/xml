@@ -71,125 +71,117 @@ private[xml] object XmlUndeclaredEntities:
       out.append("&amp;")
       rewriteAt += at
 
-    def copyThrough(rest: String, at: Int, marker: String): (String, Int) =
-      val found: Int = rest.indexOf(marker)
-      if found < 0 then
-        emitSlice(at, original.length)
-        ("", original.length)
-      else
-        val end: Int = at + found + marker.length
-        emitSlice(at, end)
-        (original.substring(end), end)
+    def copyThrough(at: Int, marker: String): Int =
+      val end: Int = XmlSyntax.skipThrough(original, at, marker)
+      emitSlice(at, end)
+      end
 
-    def rewriteReference(rest: String, at: Int): (String, Int) =
-      if rest.startsWith("&#") then copyCharacterReference(rest, at) else
-        val body: String = rest.drop(1)
-        val (name: String, tail: String) = body.span(nameChar)
-        if name.nonEmpty && nameStart(name.head) && tail.startsWith(";") then
-          val end: Int = at + 1 + name.length + 1
+    def rewriteReference(at: Int): Int =
+      if original.startsWith("&#", at) then copyCharacterReference(at) else
+        val len: Int = original.length
+        val start: Int = at + 1
+        val endName: Int =
+          if start < len then
+            val firstCp: Int = original.codePointAt(start)
+            if XmlSyntax.isNcNameStart(firstCp) then
+              scanNcNameEnd(original, start + Character.charCount(firstCp))
+            else start
+          else start
+        if endName > start && endName < len && original.charAt(endName) == ';' then
+          val end: Int = endName + 1
+          val name: String = original.substring(start, endName)
           if Predefined.contains(name) then emitSlice(at, end) else
             emitAmp(at)
-            emitSlice(at + 1, end)
-          (original.substring(end), end)
+            emitSlice(start, end)
+          end
         else
-          emitSlice(at, at + 1)
-          (rest.drop(1), at + 1)
+          emitSlice(at, start)
+          start
 
-    def copyCharacterReference(rest: String, at: Int): (String, Int) =
-      val body: String = rest.drop(2)
-      val hex: Boolean = body.startsWith("x") || body.startsWith("X")
-      val digits: String = if hex then body.drop(1) else body
-      val (number: String, tail: String) = digits.span(char => if hex then isHex(char) else char.isDigit)
-      if number.nonEmpty && tail.startsWith(";") then
-        val end: Int = at + rest.length - tail.length + 1
+    def copyCharacterReference(at: Int): Int =
+      val len: Int = original.length
+      var i: Int = at + 2
+      val hex: Boolean = i < len && (original.charAt(i) == 'x' || original.charAt(i) == 'X')
+      if hex then i += 1
+      val digitsStart: Int = i
+      while i < len && (if hex then isHex(original.charAt(i)) else original.charAt(i).isDigit) do
+        i += 1
+      if i > digitsStart && i < len && original.charAt(i) == ';' then
+        val end: Int = i + 1
         emitSlice(at, end)
-        (original.substring(end), end)
+        end
       else
         emitSlice(at, at + 1)
-        (rest.drop(1), at + 1)
+        at + 1
 
-    def copyDoctype(rest: String, at: Int): (String, Int) =
-      val end: Int = doctypeEnd(rest, at, None)
+    def copyDoctype(at: Int): Int =
+      val close: Int = XmlSyntax.findUnquoted(original, at + XmlSyntax.DoctypeOpen.length, '>')
+      val end: Int = if close < 0 then original.length else close + 1
       emitSlice(at, end)
-      (original.substring(end), end)
-
-    @tailrec
-    def doctypeEnd(rest: String, at: Int, quote: Option[Char]): Int =
-      if rest.isEmpty then original.length else
-        quote match
-          case Some(quoted) =>
-            if rest.head == quoted then doctypeEnd(rest.drop(1), at + 1, None)
-            else
-              val (plain: String, tail: String) = rest.span(_ != quoted)
-              doctypeEnd(tail, at + plain.length, Some(quoted))
-          case None =>
-            rest.head match
-              case char @ ('"' | '\'') => doctypeEnd(rest.drop(1), at + 1, Some(char))
-              case '>' => at + 1
-              case _ =>
-                val (plain: String, tail: String) = rest.span(c => c != '"' && c != '\'' && c != '>')
-                doctypeEnd(tail, at + plain.length, None)
+      end
 
     // Tail recursion: a catalog document has more tags than the stack holds.
-    @tailrec
-    def scan(rest: String, at: Int, inTag: Boolean, quote: Option[Char]): Unit =
-      if rest.isEmpty then ()
-      else if inTag then
-        quote match
-          case Some(quoted) =>
-            if rest.head == quoted then
-              emitSlice(at, at + 1)
-              scan(rest.drop(1), at + 1, inTag = true, None)
-            else if rest.startsWith("&") then
-              val (next: String, nextAt: Int) = rewriteReference(rest, at)
-              scan(next, nextAt, inTag = true, quote)
-            else
-              val (plain: String, tail: String) = rest.span(c => c != quoted && c != '&')
-              emitSlice(at, at + plain.length)
-              scan(tail, at + plain.length, inTag = true, quote)
-          case None =>
-            rest.head match
-              case char @ ('"' | '\'') =>
-                emitSlice(at, at + 1)
-                scan(rest.drop(1), at + 1, inTag = true, Some(char))
-              case '>' =>
-                emitSlice(at, at + 1)
-                scan(rest.drop(1), at + 1, inTag = false, None)
-              case _ =>
-                val (plain: String, tail: String) =
-                  rest.span(c => c != '"' && c != '\'' && c != '>')
-                emitSlice(at, at + plain.length)
-                scan(tail, at + plain.length, inTag = true, None)
-      else if rest.startsWith("<!--") then
-        val (next: String, nextAt: Int) = copyThrough(rest, at, "-->")
-        scan(next, nextAt, inTag = false, None)
-      else if rest.startsWith("<![CDATA[") then
-        val (next: String, nextAt: Int) = copyThrough(rest, at, "]]>")
-        scan(next, nextAt, inTag = false, None)
-      else if rest.startsWith("<?") then
-        val (next: String, nextAt: Int) = copyThrough(rest, at, "?>")
-        scan(next, nextAt, inTag = false, None)
-      else if rest.startsWith("<!DOCTYPE") then
-        val (next: String, nextAt: Int) = copyDoctype(rest, at)
-        scan(next, nextAt, inTag = false, None)
-      else if rest.startsWith("<") then scan(rest, at, inTag = true, None)
-      else if rest.startsWith("&") then
-        val (next: String, nextAt: Int) = rewriteReference(rest, at)
-        scan(next, nextAt, inTag = false, None)
-      else
-        val (plain: String, tail: String) = rest.span(char => char != '<' && char != '&')
-        emitSlice(at, at + plain.length)
-        scan(tail, at + plain.length, inTag = false, None)
+    val length: Int = original.length
 
-    scan(original, 0, inTag = false, None)
+    @tailrec
+    def scan(at: Int, inTag: Boolean, quote: Char): Unit =
+      if at >= length then ()
+      else if inTag then
+        val c: Char = original.charAt(at)
+        if quote != 0 then
+          if c == quote then
+            emitSlice(at, at + 1)
+            scan(at + 1, inTag = true, 0)
+          else if c == '&' then
+            scan(rewriteReference(at), inTag = true, quote)
+          else
+            var i: Int = at + 1
+            while i < length && original.charAt(i) != quote && original.charAt(i) != '&' do i += 1
+            emitSlice(at, i)
+            scan(i, inTag = true, quote)
+        else c match
+          case '"' | '\'' =>
+            emitSlice(at, at + 1)
+            scan(at + 1, inTag = true, c)
+          case '>' =>
+            emitSlice(at, at + 1)
+            scan(at + 1, inTag = false, 0)
+          case _ =>
+            var i: Int = at + 1
+            while i < length && {
+              val ch: Char = original.charAt(i)
+              ch != '"' && ch != '\'' && ch != '>'
+            } do i += 1
+            emitSlice(at, i)
+            scan(i, inTag = true, 0)
+      else if original.startsWith("<!--", at) then
+        scan(copyThrough(at, "-->"), inTag = false, 0)
+      else if original.startsWith("<![CDATA[", at) then
+        scan(copyThrough(at, "]]>"), inTag = false, 0)
+      else if original.startsWith("<?", at) then
+        scan(copyThrough(at, "?>"), inTag = false, 0)
+      else if original.startsWith(XmlSyntax.DoctypeOpen, at) then
+        scan(copyDoctype(at), inTag = false, 0)
+      else
+        val c: Char = original.charAt(at)
+        if c == '<' then scan(at, inTag = true, 0)
+        else if c == '&' then scan(rewriteReference(at), inTag = false, 0)
+        else
+          var i: Int = at + 1
+          while i < length && original.charAt(i) != '<' && original.charAt(i) != '&' do i += 1
+          emitSlice(at, i)
+          scan(i, inTag = false, 0)
+
+    scan(0, inTag = false, 0)
     if !rewriting then Rewritten(original, Array.empty, original)
     else Rewritten(out.toString, rewriteAt.toArray, original)
 
-  private def nameStart(char: Char): Boolean =
-    char == ':' || char == '_' || char.isLetter
-
-  private def nameChar(char: Char): Boolean =
-    nameStart(char) || char.isDigit || char == '-' || char == '.' || char == '\u00B7'
+  @tailrec
+  private def scanNcNameEnd(text: String, i: Int): Int =
+    if i >= text.length then i else
+      val cp: Int = text.codePointAt(i)
+      if XmlSyntax.isNcNameChar(cp) then scanNcNameEnd(text, i + Character.charCount(cp))
+      else i
 
   private def isHex(char: Char): Boolean =
     char.isDigit || (char >= 'a' && char <= 'f') || (char >= 'A' && char <= 'F')
@@ -198,15 +190,27 @@ private[xml] object XmlUndeclaredEntities:
     val lineStart: Int = startOfLine(text, line)
     (lineStart + column - 1).min(text.length).max(0)
 
+  /** XML 1.0 §2.11: treat CRLF, standalone CR, and LF each as one line break. */
   @tailrec
   private def startOfLine(text: String, line: Int, at: Int = 0, current: Int = 1): Int =
     if current >= line || at >= text.length then at else
-      val next: Int = text.indexOf('\n', at)
-      if next < 0 then text.length
-      else startOfLine(text, line, next + 1, current + 1)
+      val c: Char = text.charAt(at)
+      if c == '\r' then
+        val next: Int = if at + 1 < text.length && text.charAt(at + 1) == '\n' then at + 2 else at + 1
+        startOfLine(text, line, next, current + 1)
+      else if c == '\n' then startOfLine(text, line, at + 1, current + 1)
+      else startOfLine(text, line, at + 1, current)
 
   private def location(text: String, index: Int): (Int, Int) =
     val at: Int = index.min(text.length).max(0)
-    val lineStart: Int = text.lastIndexOf('\n', at - 1) + 1
-    val line: Int = text.take(at).count(_ == '\n') + 1
-    (line, at - lineStart + 1)
+    @tailrec
+    def loop(i: Int, line: Int, lineStart: Int): (Int, Int) =
+      if i >= at then (line, at - lineStart + 1) else
+        val c: Char = text.charAt(i)
+        if c == '\r' then
+          val next: Int = if i + 1 < text.length && text.charAt(i + 1) == '\n' then i + 2 else i + 1
+          if next > at then (line, at - lineStart + 1)
+          else loop(next, line + 1, next)
+        else if c == '\n' then loop(i + 1, line + 1, i + 1)
+        else loop(i + 1, line, lineStart)
+    loop(0, 1, 0)
