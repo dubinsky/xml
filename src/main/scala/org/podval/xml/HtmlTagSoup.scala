@@ -70,7 +70,7 @@ private[xml] object HtmlTagSoup:
     source: String
   ): Xml.Nodes =
     if isHtmlDocument(document.root, source) then Seq(document.root) else
-      val nodes: Xml.Nodes = document.prolog ++ unwrappedRoot(document.root) ++ document.epilogue
+      val nodes: Xml.Nodes = unwrappedNodes(document)
       if nodes.forall(_.isWhitespace) then Seq.empty else nodes
 
   private def unwrappedNodes(document: XmlDocument[Xml.Element]): Xml.Nodes =
