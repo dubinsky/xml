@@ -10,7 +10,7 @@ import scala.collection.mutable
 // - lower-cases element and attribute names.
 // TagSoup strips U+0000 and other C0 controls except tab, LF, and CR, and keeps
 // the last of a repeated attribute, so those inputs still parse.
-object HtmlTagSoup:
+private[xml] object HtmlTagSoup:
   def reader: XMLReader =
     val tagSoup: XMLReader = TagSoupParser()
     tagSoup.setFeature(TagSoupParser.rootBogonsFeature, true)

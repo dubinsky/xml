@@ -53,11 +53,12 @@ private[xml] trait XmlCodecRecord:
         case _ => recordName
 
     override def unsafeDecode(element: Xml.Element): A =
+      val hasIncludes: Boolean = fieldInfos.exists(_.kind == FieldKind.Include)
       val includeHrefs: Seq[String] =
-        if fieldInfos.exists(_.kind == FieldKind.Include) then gatherIncludeHrefs(element)
+        if hasIncludes then gatherIncludeHrefs(element)
         else Seq.empty
       val source: Xml.Element =
-        if fieldInfos.exists(_.kind == FieldKind.Include) then withoutIncludes(element)
+        if hasIncludes then withoutIncludes(element)
         else element
       val attrs: mutable.LinkedHashMap[XmlName, String] =
         mutable.LinkedHashMap.from(source.getAttributes)
@@ -140,9 +141,8 @@ private[xml] trait XmlCodecRecord:
           if available.contains(nodeIdx) then node.asElement.map(_.getName.qName) else None
         if leftoverElements.nonEmpty then
           throw XmlError(s"$fieldErrorPrefix: Unparsed elements: ${leftoverElements.mkString(", ")}")
-        val leftoverText: Boolean = nodes.zipWithIndex.exists: (node, nodeIdx) =>
-          !available.contains(nodeIdx) &&
-            node.asElement.isEmpty &&
+        val leftoverText: Boolean = nodes.exists: node =>
+          node.asElement.isEmpty &&
             node.asAtom.exists(_.trim.nonEmpty) &&
             !fieldInfos.exists(_.kind == FieldKind.Text)
         if leftoverText then throw XmlError(s"$fieldErrorPrefix: Unparsed character content")

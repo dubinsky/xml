@@ -21,7 +21,6 @@ object HasValues:
     final def forName(name: String): Option[T] = find(valuesSeq, name)
 
   private def get[T](name: String, result: Option[T], where: AnyRef): T =
-    require(result.isDefined, s"Unknown $where: $name")
-    result.get
+    result.getOrElse(throw IllegalArgumentException(s"Unknown $where: $name"))
 
   def find[T <: HasNames](valuesSeq: Seq[T], name: String): Option[T] = valuesSeq.find(_.names.hasName(name))

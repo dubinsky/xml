@@ -7,7 +7,7 @@ final class XmlTag[K](
   val fromName: String => Option[K],
   val names: Seq[String]
 ):
-  def erased: XmlTag[Any] = XmlTag[Any](
+  private[xml] def erased: XmlTag[Any] = XmlTag[Any](
     k => toName(k.asInstanceOf[K]),
     name => fromName(name).map(k => k: Any),
     names
