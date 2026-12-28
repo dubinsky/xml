@@ -50,7 +50,7 @@ class XmlCodecDeriver(
     if !binding.isInstanceOf[Binding[?, ?]] then binding.asInstanceOf[BindingInstance[XmlCodec, ?, A]].instance
     else Lazy:
       val recordBinding: Binding.Record[A] = binding
-      val isRecursive: Boolean = fields.exists(_.value.isInstanceOf[Reflect.Deferred[F, ?]])
+      val isRecursive: Boolean = fields.exists(field => containsDeferred(field.value))
       val cached: Option[Array[FieldInfo]] =
         if isRecursive then Option(recursiveRecordCache.get.get(typeId)) else None
       val fieldInfos: Array[FieldInfo] = cached match
@@ -240,6 +240,14 @@ class XmlCodecDeriver(
   /** `fullName` of the type being derived, paired with the `element` argument. */
   private[xml] def nameFor(typeId: TypeId[?]): Option[String] =
     rootElementName.collect { case (full, name) if full == typeId.fullName => name }
+
+  private def containsDeferred[F[_, _]](reflect: Reflect[F, ?]): Boolean = reflect match
+    case _: Reflect.Deferred[F, ?] => true
+    case seq: Reflect.Sequence[F, ?, ?] => containsDeferred(seq.element)
+    case variant: Reflect.Variant[F, ?] => variant.cases.exists(c => containsDeferred(c.value))
+    case wrapper: Reflect.Wrapper[F, ?, ?] => containsDeferred(wrapper.wrapped)
+    case map: Reflect.Map[F, ?, ?, ?] => containsDeferred(map.key) || containsDeferred(map.value)
+    case _ => false
 
   override def instanceOverrides: IndexedSeq[InstanceOverride] =
     recursiveRecordCache.remove()

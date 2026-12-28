@@ -528,6 +528,13 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(codec.encode(decoded).get("n").contains("7"))
   }
 
+  test("recursive record through Seq derives and round-trips cleanly") {
+    val codec: XmlCodec[Node] = XmlCodec.derived(element = "node")(using Node.schema)
+    val tree: Node = Node("a", Seq(Node("b"), Node("c", Seq(Node("d")))))
+    val encoded: Xml.Element = codec.encode(tree)
+    assert(codec.decode(encoded).toOption.contains(tree))
+  }
+
   test("field Element config names one record type under several tags") {
     val codec: XmlCodec[NumberedSpans] = XmlCodec.derived(using NumberedSpans.schema)
     val xml: String =
