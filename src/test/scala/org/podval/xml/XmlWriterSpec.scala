@@ -690,3 +690,19 @@ final class XmlWriterSpec extends AnyFunSuite:
     assert(dumped.contains("<pre>b\nc</pre>"), dumped)
     assert(!dumped.contains("b\n  c"), dumped)
   }
+
+  test("conflicting default namespace binding throws XmlError") {
+    val badDefault: Xml.Element = Xml.element(
+      XmlName("el", Some(XmlNamespace("urn:new", None))),
+      Seq(XmlAttribute.Xmlns.name -> ""),
+      Seq.empty
+    )
+    val defaultError: XmlError = intercept[XmlError](render(badDefault))
+    assert(defaultError.getMessage.contains("Conflicting default namespace"), defaultError.getMessage)
+  }
+
+  test("carriage returns in mixed content are normalized to spaces") {
+    val dumped: String = render(Xml.element("p").setText("a\r\nb\rc"))
+    assert(!dumped.contains('\r'), dumped)
+    assert(dumped.contains("a b c"), dumped)
+  }
