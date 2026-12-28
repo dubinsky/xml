@@ -100,12 +100,8 @@ object XmlParser:
   private def parseHtmlDocumentAllowEmpty(
     content: String
   ): Either[XmlError, Option[XmlDocument[Xml.Element]]] = XmlParserSax
-    .parseDocument(reader = HtmlTagSoup.reader, toInputSource(content))
-    .left.map(asXmlError()) match
-      case Left(error) if error.getMessage == "XmlBuilder has no document element" =>
-        Right(None)
-      case Left(error) => Left(error)
-      case Right(document) => Right(Some(document))
+    .parseDocumentOption(reader = HtmlTagSoup.reader, toInputSource(content))
+    .left.map(asXmlError())
 
   /** SAX, not StAX: JDK SAX preserves CDATA via `LexicalHandler`.
     * `content` is already-decoded characters. Returns the document element.

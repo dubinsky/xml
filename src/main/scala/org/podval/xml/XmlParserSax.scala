@@ -51,6 +51,14 @@ private[xml] object XmlParserSax:
     reader: => XMLReader,
     source: InputSource
   ): Either[Throwable, XmlDocument[Xml.Element]] =
+    parseDocumentOption(reader, source).flatMap:
+      case Some(document) => Right(document)
+      case None => Left(XmlError("XmlBuilder has no document element"))
+
+  def parseDocumentOption(
+    reader: => XMLReader,
+    source: InputSource
+  ): Either[Throwable, Option[XmlDocument[Xml.Element]]] =
     var rewritten: Option[XmlUndeclaredEntities.Rewritten] = None
     try
       val xmlReader: XMLReader = reader
@@ -80,7 +88,7 @@ private[xml] object XmlParserSax:
       xmlReader.setProperty("http://xml.org/sax/properties/lexical-handler", handler)
       xmlReader.parse(prepared)
 
-      Right(builder.document)
+      Right(builder.documentOption)
     catch
       case e: org.xml.sax.SAXParseException =>
         Left(rewritten.fold(e)(_.relocate(e)))
