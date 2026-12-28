@@ -34,9 +34,7 @@ final case class Term(
     * `cardinal` is called; it is not checked at load.
     */
   def cardinal(n: Int, spec: Language.Spec): String =
-    val category: PluralCategory = spec.language.getOrElse(
-      throw IllegalArgumentException(s"No language for term $id ($spec)")
-    ).pluralCategory(n)
+    val category: PluralCategory = TermCatalog.requireLanguage(id, spec).pluralCategory(n)
     names.doFind(spec).form(category).getOrElse:
       throw IllegalArgumentException(s"Missing $category for term $id ($spec)")
 

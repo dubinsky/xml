@@ -28,8 +28,7 @@ package org.podval.metadata
   */
 final case class TermCatalog(terms: Seq[Term]):
   locally:
-    val duplicates: Set[String] = terms.groupBy(_.id).filter((_, grouped) => grouped.length > 1).keySet
-    require(duplicates.isEmpty, s"Duplicate term ids: ${duplicates.toSeq.sorted.mkString(", ")}")
+    HasName.checkNoDuplicates(terms.map(_.id), "term ids")
 
   terms.foreach(_.requireSelectorEnglish())
 
@@ -48,9 +47,7 @@ final case class TermCatalog(terms: Seq[Term]):
   def merge(extra: Seq[Term]): TermCatalog = TermCatalog(terms ++ extra)
 
   def getById(id: String): Term =
-    val found: Option[Term] = byId.get(id)
-    require(found.isDefined, s"Unknown term: $id")
-    found.get
+    byId.getOrElse(id, throw IllegalArgumentException(s"Unknown term: $id"))
 
   /** Axes only. The id matches only when it is also an `n`. */
   def forName(name: String): Option[Term] = bySelectorName.get(name)
@@ -59,8 +56,7 @@ final case class TermCatalog(terms: Seq[Term]):
 
   /** [[word]] with `Language.sentenceCase`. */
   def heading(id: String)(using spec: Language.Spec): String =
-    spec.language.getOrElse(throw IllegalArgumentException(s"No language for term $id ($spec)"))
-      .sentenceCase(word(id))
+    TermCatalog.requireLanguage(id, spec).sentenceCase(word(id))
 
   def pluralWord(id: String)(using spec: Language.Spec): String =
     val term: Term = getById(id)
@@ -68,8 +64,11 @@ final case class TermCatalog(terms: Seq[Term]):
       throw IllegalArgumentException(s"No plural for term ${term.id} ($spec)")
 
   def pluralHeading(id: String)(using spec: Language.Spec): String =
-    spec.language.getOrElse(throw IllegalArgumentException(s"No language for term $id ($spec)"))
-      .sentenceCase(pluralWord(id))
+    TermCatalog.requireLanguage(id, spec).sentenceCase(pluralWord(id))
 
   def cardinal(id: String, n: Int)(using spec: Language.Spec): String =
     getById(id).cardinal(n, spec)
+
+object TermCatalog:
+  private[metadata] def requireLanguage(id: String, spec: Language.Spec): Language =
+    spec.language.getOrElse(throw IllegalArgumentException(s"No language for term $id ($spec)"))

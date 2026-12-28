@@ -214,41 +214,40 @@ object XmlCodec:
     try schema.derive(deriver)
     finally deriver.clearRecursiveRecordCache()
 
-  extension [A](codec: XmlCodec[A])
-    /** Decode each element child of `root`. Whitespace and comments are ignored;
-      * leftover character content is an error. */
-    private[xml] def decodeChildren(root: Xml.Element): Either[XmlError, Seq[A]] =
-      val nodes: Seq[XmlNode] = root.getChildren
-      val leftover: Seq[String] = nodes
-        .filter(_.asElement.isEmpty)
-        .flatMap(_.asAtom)
-        .map(_.trim)
-        .filter(_.nonEmpty)
-      if leftover.nonEmpty then Left(XmlError(s"Unparsed characters: ${leftover.mkString}")) else
-        nodes.flatMap(_.asElement).foldLeft(Right(Vector.empty[A]): Either[XmlError, Vector[A]]): (acc, element) =>
-          for
-            items <- acc
-            item <- codec.decode(element)
-          yield items :+ item
-        .map(_.toSeq)
-
-    /** Require wrapper element `name`, then [[decodeChildren]].
-      * A catalog is a wrapper element whose children are one record type.
-      * Use this when the tree is already in hand.
-      * `XmlParser.loadCatalog` uses this after loading `name.xml`.
-      * Catalog helpers pin `Xml`.
-      */
-    def decodeCatalog(root: Xml.Element, name: String): Either[XmlError, Seq[A]] =
-      if !root.isNamed(name) then
-        Left(XmlError(s"Expected catalog '$name', found '${root.getName.qName}'"))
-      else codec.decodeChildren(root)
-
-    /** Decode catalog children, or throw the `XmlError` that [[decodeCatalog]] returns as `Left`. */
-    def decodeCatalogOrThrow(root: Xml.Element, name: String): Seq[A] =
-      codec.decodeCatalog(root, name).fold(throw _, identity)
-
 trait XmlCodec[A]:
   def elementName: String
+
+  /** Decode each element child of `root`. Whitespace and comments are ignored;
+    * leftover character content is an error. */
+  private[xml] def decodeChildren(root: Xml.Element): Either[XmlError, Seq[A]] =
+    val nodes: Seq[XmlNode] = root.getChildren
+    val leftover: Seq[String] = nodes
+      .filter(_.asElement.isEmpty)
+      .flatMap(_.asAtom)
+      .map(_.trim)
+      .filter(_.nonEmpty)
+    if leftover.nonEmpty then Left(XmlError(s"Unparsed characters: ${leftover.mkString}")) else
+      nodes.flatMap(_.asElement).foldLeft(Right(Vector.empty[A]): Either[XmlError, Vector[A]]): (acc, element) =>
+        for
+          items <- acc
+          item <- decode(element)
+        yield items :+ item
+      .map(_.toSeq)
+
+  /** Require wrapper element `name`, then [[decodeChildren]].
+    * A catalog is a wrapper element whose children are one record type.
+    * Use this when the tree is already in hand.
+    * `XmlParser.loadCatalog` uses this after loading `name.xml`.
+    * Catalog helpers pin `Xml`.
+    */
+  def decodeCatalog(root: Xml.Element, name: String): Either[XmlError, Seq[A]] =
+    if !root.isNamed(name) then
+      Left(XmlError(s"Expected catalog '$name', found '${root.getName.qName}'"))
+    else decodeChildren(root)
+
+  /** Decode catalog children, or throw the `XmlError` that [[decodeCatalog]] returns as `Left`. */
+  def decodeCatalogOrThrow(root: Xml.Element, name: String): Seq[A] =
+    decodeCatalog(root, name).fold(throw _, identity)
 
   /** catches failure and returns `Left`. */
   def decode(element: Xml.Element): Either[XmlError, A] =

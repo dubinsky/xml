@@ -1,6 +1,6 @@
 package org.podval.store
 
-import org.podval.metadata.{Names, Term, TermCatalog}
+import org.podval.metadata.{Names, TermCatalog}
 
 trait By[+T <: Store] extends Stores[T]:
   def selector: Selector
@@ -68,9 +68,3 @@ object By:
       number2names: Int => Names
     )(create: (Int, NumberedStores[T]) => T)(using catalog: TermCatalog): Numbered[T] =
       apply(catalog.selector(selectorId), min, max, name2number, number2names)(create)
-
-extension (catalog: TermCatalog)
-  def selector(id: String): Selector =
-    val term: Term = catalog.getById(id)
-    require(term.selector, s"Not a selector: $id")
-    Selector(term.id, term.names)

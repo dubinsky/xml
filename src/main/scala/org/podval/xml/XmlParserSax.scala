@@ -63,9 +63,9 @@ private[xml] object XmlParserSax:
     try
       val xmlReader: XMLReader = reader
       // TagSoup accepts HTML entity references. Rewrite only the JDK XML reader.
-      val rewriteEntities: Boolean = !HtmlTagSoup.isReader(xmlReader)
+      val isTagSoup: Boolean = HtmlTagSoup.isReader(xmlReader)
       val prepared: InputSource =
-        val preparedSourceResult = preparedSource(source, rewriteEntities)
+        val preparedSourceResult = preparedSource(source, rewriteEntities = !isTagSoup)
         rewritten = preparedSourceResult._2
         preparedSourceResult._1
       xmlReader.setFeature("http://xml.org/sax/features/namespaces", true)
@@ -75,10 +75,6 @@ private[xml] object XmlParserSax:
       xmlReader.setFeature("http://xml.org/sax/features/xmlns-uris", true)
       xmlReader.setFeature("http://xml.org/sax/features/external-general-entities", false)
       xmlReader.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
-      // TagSoup does not recognise this Apache feature.
-      // parseHtml skips it because TagSoup does not recognise it.
-      if !HtmlTagSoup.isReader(xmlReader) then
-        xmlReader.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
 
       val builder: XmlBuilder = XmlBuilder()
       val handler: XmlParserSax = XmlParserSax(builder)
@@ -369,6 +365,39 @@ private[xml] object XmlParserSax:
       hit >= 0 && text.charAt(hit) == '['
     else false
 
+  private def fromName(
+    uri: String,
+    localName: String,
+    qName: String,
+    isAttribute: Boolean
+  ): XmlName =
+    val (prefix: Option[String], local: String) =
+      val (pre, rest) = qName.span(_ != ':')
+      if localName.nonEmpty then (Option.when(rest.nonEmpty)(pre).filter(_.nonEmpty), localName)
+      else if rest.nonEmpty then (Some(pre), rest.drop(1))
+      else (None, qName)
+
+    XmlName(
+      localName = local,
+      namespace = XmlNamespace.of(
+        prefix,
+        XmlNamespace.resolve(prefix, local, isAttribute, Option.when(uri.nonEmpty)(uri))
+      )
+    )
+
+  private def fromAttributes(
+    attributes: Attributes
+  ): Seq[(XmlName, String)] = (0 until attributes.getLength).map: i =>
+    (
+      fromName(
+        uri = attributes.getURI(i),
+        localName = attributes.getLocalName(i),
+        qName = attributes.getQName(i),
+        isAttribute = true
+      ),
+      attributes.getValue(i)
+    )
+
 private final class XmlParserSax(
   builder: XmlBuilder
 ) extends DefaultHandler with LexicalHandler:
@@ -386,8 +415,8 @@ private final class XmlParserSax(
     qName: String,
     attributes: Attributes
   ): Unit = builder.startElement(
-    fromName(uri, localName, qName, isAttribute = false),
-    fromAttributes(attributes)
+    XmlParserSax.fromName(uri, localName, qName, isAttribute = false),
+    XmlParserSax.fromAttributes(attributes)
   )
 
   override def endElement(uri: String, localName: String, qName: String): Unit =
@@ -433,36 +462,3 @@ private final class XmlParserSax(
 
   override def comment(characters: Array[Char], start: Int, length: Int): Unit =
     if !inDtd then builder.comment(String(characters, start, length))
-
-private def fromName(
-  uri: String,
-  localName: String,
-  qName: String,
-  isAttribute: Boolean
-): XmlName =
-  val (prefix: Option[String], local: String) =
-    val (pre, rest) = qName.span(_ != ':')
-    if localName.nonEmpty then (Option.when(rest.nonEmpty)(pre).filter(_.nonEmpty), localName)
-    else if rest.nonEmpty then (Some(pre), rest.drop(1))
-    else (None, qName)
-
-  XmlName(
-    localName = local,
-    namespace = XmlNamespace.of(
-      prefix,
-      XmlNamespace.resolve(prefix, local, isAttribute, Option.when(uri.nonEmpty)(uri))
-    )
-  )
-
-private def fromAttributes(
-  attributes: Attributes
-): Seq[(XmlName, String)] = (0 until attributes.getLength).map: i =>
-  (
-    fromName(
-      uri = attributes.getURI(i),
-      localName = attributes.getLocalName(i),
-      qName = attributes.getQName(i),
-      isAttribute = true
-    ),
-    attributes.getValue(i)
-  )

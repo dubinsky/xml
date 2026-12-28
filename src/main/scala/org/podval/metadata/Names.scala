@@ -9,7 +9,7 @@ import zio.blocks.schema.Schema
   * `Term.requireSelectorEnglish`.
   */
 final case class Names(names: Seq[Name]) extends Language.ToString:
-  Names.checkNoDuplicates(names.map(_.name), "names")
+  HasName.checkNoDuplicates(names.map(_.name), "names")
   // There may be multiple names for the same language (for an example, see Language),
   // so this check is disabled:
   // Collections.checkNoDuplicates(names.map(_.copy(name = "")), "name parameters")
@@ -62,10 +62,6 @@ object Names:
   def combine(one: Names, other: Names, combiner: (Language.Spec, String, String) => String): Names =
     val specs: Seq[Language.Spec] = (one.names ++ other.names).map(_.languageSpec).distinct
     new Names(specs.map(spec => Name(combiner(spec, one.doFind(spec).name, other.doFind(spec).name), spec)))
-
-  private def checkNoDuplicates[T](seq: Seq[T], what: String): Unit =
-    val duplicates: Set[T] = seq.groupBy(t => t).filter((_, ts) => ts.length > 1).keySet
-    require(duplicates.isEmpty, s"Duplicate $what: $duplicates")
 
   /** Catalog of `<names>` children bound to `valuesSeq` with
     * `HasName.mapByName` (each `<names>` must uniquely match a key's `.name`;

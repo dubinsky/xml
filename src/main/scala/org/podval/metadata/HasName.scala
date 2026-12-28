@@ -27,7 +27,7 @@ object HasName:
         hasName
       ) -> metadata
     )
-    checkNoDuplicateKeys(pairs.map(_._1))
+    checkNoDuplicates(pairs.map(_._1), "keys")
     val result: Map[K, M] = pairs.toMap
     checkNoUnmatchedKeys(keys.toSet -- result.keySet)
     result
@@ -38,7 +38,7 @@ object HasName:
     getKey: M => K
   ): Map[K, M] =
     val pairs: Seq[(K, M)] = metadatas.map(metadata => getKey(metadata) -> metadata)
-    checkNoDuplicateKeys(pairs.map(_._1))
+    checkNoDuplicates(pairs.map(_._1), "keys")
     val result: Map[K, M] = pairs.toMap
     val keySet: Set[K] = keys.toSet
     checkNoUnmatchedKeys(keySet -- result.keySet)
@@ -68,6 +68,6 @@ object HasName:
   private def checkNoUnmatchedKeys[K](unmatchedKeys: Set[K]): Unit =
     require(unmatchedKeys.isEmpty, s"Unmatched keys: $unmatchedKeys")
 
-  private def checkNoDuplicateKeys[K](keys: Seq[K]): Unit =
+  private[podval] def checkNoDuplicates[K](keys: Seq[K], what: String): Unit =
     val duplicates: Set[K] = keys.groupBy(identity).filter((_, ts) => ts.length > 1).keySet
-    require(duplicates.isEmpty, s"Duplicate keys: $duplicates")
+    require(duplicates.isEmpty, s"Duplicate $what: $duplicates")
