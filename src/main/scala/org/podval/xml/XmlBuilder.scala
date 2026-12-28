@@ -27,13 +27,17 @@ private[xml] final class XmlBuilder:
     if !done then throw XmlError("XmlBuilder has no document element")
     root.get
 
-  def document: XmlDocument[Xml.Element] = XmlDocument(
-    declaration = None,
-    doctype = doctypeValue,
-    prolog = prologBuf.toSeq,
-    root = result,
-    epilogue = epilogueBuf.toSeq
-  )
+  def documentOption: Option[XmlDocument[Xml.Element]] = root.map: element =>
+    XmlDocument(
+      declaration = None,
+      doctype = doctypeValue,
+      prolog = prologBuf.toSeq,
+      root = element,
+      epilogue = epilogueBuf.toSeq
+    )
+
+  def document: XmlDocument[Xml.Element] =
+    documentOption.getOrElse(throw XmlError("XmlBuilder has no document element"))
 
   def startElement(name: XmlName, attributes: Seq[(XmlName, String)]): Unit =
     flushOpenText()
