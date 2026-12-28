@@ -237,7 +237,7 @@ private[xml] trait XmlCodecRecord:
       else if configValue(field.modifiers, XmlCodec.Include).isDefined then FieldKind.Include
       else if attributeConfig.isDefined then FieldKind.Attribute(attributeQName(attributeConfig))
       else if configValue(field.modifiers, XmlCodec.Text).isDefined then FieldKind.Text
-      else if configValue(field.modifiers, XmlCodec.Element).exists(_.nonEmpty) then FieldKind.Child
+      else if configValue(field.modifiers, XmlCodec.Element).isDefined then FieldKind.Child
       // Reflect.Wrapper (identity Xml.Element) does not override asPrimitive. Sequences stay children.
       else if seqParts.isEmpty && itemReflect.asPrimitive.isDefined then FieldKind.Attribute(attributeQName(None))
       else FieldKind.Child
