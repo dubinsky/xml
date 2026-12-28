@@ -100,3 +100,14 @@ final class XmlUndeclaredEntitiesSpec extends AnyFunSuite:
     val withColon: String = "<p>&a:b;</p>"
     assert(XmlUndeclaredEntities.rewrite(withColon).text eq withColon)
   }
+
+  test("copyThrough does not match closing delimiters overlapping the opener") {
+    val shortComment: String = "<r><!-->&nbsp;--></r>"
+    assert(XmlUndeclaredEntities.rewrite(shortComment).text eq shortComment)
+
+    val dashComment: String = "<r><!--->&nbsp;--></r>"
+    assert(XmlUndeclaredEntities.rewrite(dashComment).text eq dashComment)
+
+    val shortPi: String = "<r><?>&nbsp;?></r>"
+    assert(XmlUndeclaredEntities.rewrite(shortPi).text eq shortPi)
+  }
