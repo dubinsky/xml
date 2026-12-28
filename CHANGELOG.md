@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `XmlBuilder.documentOption` and `XmlParserSax.parseDocumentOption` return `Option[XmlDocument[Xml.Element]]`;
+  `XmlParser.parseHtmlDocumentAllowEmpty` no longer matches `XmlBuilder`'s error message text.
+- `XmlUndeclaredEntities`, `HtmlTagSoup`, and `XmlParserSax.scanProlog` scan by `Int` index using shared `XmlSyntax`
+  helpers (`DoctypeOpen`, `findUnquoted`, `skipThrough`). `XmlUndeclaredEntities.relocate` treats CRLF, standalone CR,
+  and LF each as one line break, reuses `XmlSyntax.isNcNameStart` / `isNcNameChar` (supporting combining marks and
+  supplementary code points, leaving colon names for SAX), and `scanProlog` uses `isXmlWhitespace`.
 - `ZioBlocksHtml.mergeAttribute` omits `BooleanAttribute(_, false)` and honors each `AppendValue` separator.
 - `XmlCodec` clears `recursiveRecordCache` in a `finally` block around derivation and detects `Reflect.Deferred`
   nested inside `Sequence`, `Variant`, `Wrapper`, and `Map`.
