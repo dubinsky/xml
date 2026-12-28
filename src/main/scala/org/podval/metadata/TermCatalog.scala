@@ -1,5 +1,7 @@
 package org.podval.metadata
 
+import org.podval.checkNoDuplicates
+
 /** Lookup of [[Term]]s by id.
   *
   * This library has no `Terms.xml`. A consumer `object Terms` uses
@@ -28,7 +30,7 @@ package org.podval.metadata
   */
 final case class TermCatalog(terms: Seq[Term]):
   locally:
-    HasName.checkNoDuplicates(terms.map(_.id), "term ids")
+    checkNoDuplicates(terms.map(_.id), "term ids")
 
   terms.foreach(_.requireSelectorEnglish())
 
