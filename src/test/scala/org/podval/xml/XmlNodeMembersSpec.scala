@@ -199,3 +199,17 @@ final class XmlNodeMembersSpec extends AnyFunSuite:
     assert(XmlSyntax.isNcName("\uD800\uDC00a"))
     assert(!XmlSyntax.isName("\uD800"))
   }
+
+  test("getClasses splits on HTML ASCII whitespace and xmlId trims") {
+    val withClasses: Xml.Element = Xml.element(XmlElement.Div).set(XmlAttribute.CssClass, " \tfoo\nbar\r baz ")
+    assert(withClasses.getClasses == Seq("foo", "bar", "baz"))
+    assert(withClasses.hasClass("bar"))
+    assert(Xml.element(XmlElement.Div).set(XmlAttribute.CssClass, " \t\n ").getClasses.isEmpty)
+
+    val wsId: Xml.Element = Xml.element(XmlElement.Div)
+      .set(XmlAttribute.Id, "   ")
+      .set(XmlAttribute.XmlId, "  x1  ")
+    assert(wsId.xmlId.contains("x1"))
+    assert(wsId.copyXmlId.getId.contains("x1"))
+    assert(Xml.element(XmlElement.Div).set(XmlAttribute.Id, "  keep  ").copyXmlId.getId.contains("  keep  "))
+  }

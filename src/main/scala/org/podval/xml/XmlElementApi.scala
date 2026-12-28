@@ -83,11 +83,11 @@ private[xml] trait XmlElementApi:
   def setId(value: Option[String]): XmlNode.Element = set(XmlAttribute.Id, value)
 
   def xmlId: Option[String] =
-    getId.filter(_.nonEmpty)
-      .orElse(get(XmlAttribute.XmlId).filter(_.nonEmpty))
+    getNonEmpty(XmlAttribute.Id)
+      .orElse(getNonEmpty(XmlAttribute.XmlId))
 
   def copyXmlId: XmlNode.Element =
-    if getId.exists(_.nonEmpty)
+    if getNonEmpty(XmlAttribute.Id).isDefined
     then this
     else setId(xmlId)
 
@@ -207,10 +207,9 @@ private[xml] trait XmlElementApi:
 
   def getClasses: Seq[String] = get(XmlAttribute.CssClass)
     .fold(Seq.empty)(_
-      .split(' ')
+      .split("[ \\t\\n\\f\\r]+")
       .toIndexedSeq
-      .map(_.trim)
-      .filterNot(_.isEmpty)
+      .filter(_.nonEmpty)
     )
 
   def setClasses(values: Seq[String]): XmlNode.Element = set(XmlAttribute.CssClass, values.mkString(" "))
