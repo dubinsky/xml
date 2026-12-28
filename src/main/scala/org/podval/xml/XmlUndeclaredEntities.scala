@@ -71,8 +71,8 @@ private[xml] object XmlUndeclaredEntities:
       out.append("&amp;")
       rewriteAt += at
 
-    def copyThrough(at: Int, marker: String): Int =
-      val end: Int = XmlSyntax.skipThrough(original, at, marker)
+    def copyThrough(at: Int, openLen: Int, marker: String): Int =
+      val end: Int = XmlSyntax.skipThrough(original, at + openLen, marker)
       emitSlice(at, end)
       end
 
@@ -155,11 +155,11 @@ private[xml] object XmlUndeclaredEntities:
             emitSlice(at, i)
             scan(i, inTag = true, 0)
       else if original.startsWith("<!--", at) then
-        scan(copyThrough(at, "-->"), inTag = false, 0)
+        scan(copyThrough(at, 4, "-->"), inTag = false, 0)
       else if original.startsWith("<![CDATA[", at) then
-        scan(copyThrough(at, "]]>"), inTag = false, 0)
+        scan(copyThrough(at, 9, "]]>"), inTag = false, 0)
       else if original.startsWith("<?", at) then
-        scan(copyThrough(at, "?>"), inTag = false, 0)
+        scan(copyThrough(at, 2, "?>"), inTag = false, 0)
       else if original.startsWith(XmlSyntax.DoctypeOpen, at) then
         scan(copyDoctype(at), inTag = false, 0)
       else
