@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `ZioBlocksHtml.mergeAttribute` omits `BooleanAttribute(_, false)` and honors each `AppendValue` separator.
+- `XmlCodec` clears `recursiveRecordCache` in a `finally` block around derivation and detects `Reflect.Deferred`
+  nested inside `Sequence`, `Variant`, `Wrapper`, and `Map`.
+- `XmlCodecRecord` resolves prefixed attributes against the record namespace declarations on decode and encode,
+  requires Clark URI equality when a URI is known, and throws `XmlError` when `encodeNamed` passes a prefix that
+  conflicts with the configured `NamespacePrefix`.
+- Breaking: `XmlWriter` throws `XmlError` when a prefixed element or attribute URI conflicts with the prefix binding
+  in scope, or when an unprefixed element carries a default-namespace URI that conflicts with `xmlns=""` (or another
+  default `xmlns`) on the same element. `XmlWriter` also normalizes `\r\n` and standalone `\r` to spaces in mixed text.
+- `XmlAst.withAttribute` and `withoutAttribute` by string `qName` preserve an inherited prefix URI from an existing
+  attribute on the element instead of creating a duplicate attribute.
 - `Xml.Element.getClasses` splits on HTML ASCII whitespace (`[ \t\n\f\r]+`) instead of only `' '`.
 - `Xml.Element.xmlId` and `copyXmlId` use `getNonEmpty`, so whitespace-only `id` falls back to `xml:id`.
 - `TermCatalog.forName` uses an indexed selector-name map instead of linearly scanning `terms`.
