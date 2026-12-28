@@ -350,18 +350,15 @@ object XmlWriter:
     scope: NsScope,
     xmlSpace: Boolean,
     width: Int
-  ): Doc = node.fold(
-    element = (element: Xml.Element) =>
+  ): Doc = node match
+    case element: Xml.Element =>
       val result: Doc = fromElement(element, canBreakLeft, canBreakRight, scope, xmlSpace, width)
       // Note: suppressing extra hardLine when lb is in a stack is non-trivial - and not worth it :)
       if canBreakRight && element.getName.localNameIn(config.break) then result + Doc.hardLine else result
-    ,
-    text = value => Doc.text(XmlEncode.encodeText(value)),
-    cdata = value => literalDoc(cdataMarkup(value)),
-    comment = value => literalDoc(commentMarkup(value)),
-    processingInstruction = (target, data) => literalDoc(processingInstructionMarkup(target, data)),
-    unknown = Doc.text(XmlEncode.encodeText(node.getText))
-  )
+    case XmlNode.Text(value) => Doc.text(XmlEncode.encodeText(value))
+    case XmlNode.CData(value) => literalDoc(cdataMarkup(value))
+    case comment: XmlNode.Comment => literalDoc(comment.markup)
+    case pi: XmlNode.ProcessingInstruction => literalDoc(pi.markup)
 
   private enum LiteralPart:
     case Run(text: String)
@@ -412,14 +409,12 @@ object XmlWriter:
   ): String =
     coalesce(nodes, node => node.asText.orElse(node.asCData)).map:
       case LiteralPart.Run(text) => text
-      case LiteralPart.Other(node) => node.fold(
-        element = el => rawTextElement(el, scope).mkString("\n"),
-        text = identity,
-        cdata = identity,
-        comment = commentMarkup,
-        processingInstruction = (target, data) => processingInstructionMarkup(target, data),
-        unknown = node.getText
-      )
+      case LiteralPart.Other(node) => node match
+        case el: Xml.Element => rawTextElement(el, scope).mkString("\n")
+        case XmlNode.Text(text) => text
+        case XmlNode.CData(text) => text
+        case comment: XmlNode.Comment => comment.markup
+        case pi: XmlNode.ProcessingInstruction => pi.markup
     .mkString
 
   private def preformatElement(
@@ -445,14 +440,12 @@ object XmlWriter:
   ): Seq[String] =
     coalesce(nodes, _.asText).flatMap:
       case LiteralPart.Run(text) => splitLines(XmlEncode.encodeText(text))
-      case LiteralPart.Other(node) => node.fold(
-        element = el => preformatChild(el, scope, xmlSpace, dialect, width),
-        text = t => splitLines(XmlEncode.encodeText(t)),
-        cdata = value => Seq(cdataMarkup(value)),
-        comment = value => Seq(commentMarkup(value)),
-        processingInstruction = (target, data) => Seq(processingInstructionMarkup(target, data)),
-        unknown = splitLines(XmlEncode.encodeText(node.getText))
-      )
+      case LiteralPart.Other(node) => node match
+        case el: Xml.Element => preformatChild(el, scope, xmlSpace, dialect, width)
+        case XmlNode.Text(text) => splitLines(XmlEncode.encodeText(text))
+        case XmlNode.CData(value) => Seq(cdataMarkup(value))
+        case comment: XmlNode.Comment => Seq(comment.markup)
+        case pi: XmlNode.ProcessingInstruction => Seq(pi.markup)
 
   /** Descendants of a preformatted element stay preformatted unless inherited `xml:space` is
     * turned off with `xml:space="default"`. Dialect `preformat` and `rawText` still win.
@@ -487,12 +480,6 @@ object XmlWriter:
       width
     ).render(width)
     splitLines(rendered)
-
-  private def commentMarkup(value: String): String =
-    XmlNode.Comment(value).markup
-
-  private def processingInstructionMarkup(target: String, data: String): String =
-    XmlNode.ProcessingInstruction(target, data).markup
 
   /** `]]>` is illegal inside one CDATA section; split so the bytes round-trip. */
   private def cdataMarkup(value: String): String =
