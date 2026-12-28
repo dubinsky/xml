@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- Breaking: `HtmlTagSoup` and `XmlTag.erased` are `private[xml]`. `fromName` / `fromAttributes` moved into
+  `object XmlParserSax`, `extension (catalog: TermCatalog) def selector` moved from `By.scala` to `Selector.scala`,
+  `decodeChildren` / `decodeCatalog` / `decodeCatalogOrThrow` are methods on `trait XmlCodec[A]`, duplicate-key checks
+  share `private[podval] org.podval.checkNoDuplicates`, and `ZioBlocksXmlSpec` is added.
+- `Term` enforces non-blank `id`, non-empty `names`, first-name grammatical attributes, and `requireSelectorEnglish()`
+  at construction. `Name` rejects blank grammatical attributes (`plural`, `few`, `many`, `two`) at construction.
+  `Alias.apply(names, to: String)` throws `ResolveError.BadEncoding` on bad percent-encoding.
+  `By.Numbered.apply` guards `max >= min` and `Int` overflow.
+- `XmlCodecDeriver` forwards `isIdentity` in the `Option` wrapper, `XmlCodec.transformDecode` rejects `encodeText`
+  consistently with `unsafeDecodeText`, and `XmlCodec.derived` mentions `registeredType` in its override error.
+- `Xml.Element` adds `remove(CssClass)`, `removeClass(String)`, and `removeClasses(Set[String])` (no-op when nothing
+  matches).
 - `XmlBuilder.documentOption` and `XmlParserSax.parseDocumentOption` return `Option[XmlDocument[Xml.Element]]`;
   `XmlParser.parseHtmlDocumentAllowEmpty` no longer matches `XmlBuilder`'s error message text.
 - `XmlUndeclaredEntities`, `HtmlTagSoup`, and `XmlParserSax.scanProlog` scan by `Int` index using shared `XmlSyntax`
