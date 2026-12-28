@@ -21,6 +21,9 @@ private[xml] trait XmlElementApi:
 
   def flatMapElements[A](f: XmlNode.Element => Seq[A]): Seq[A] = childElements.flatMap(f)
 
+  def updateChildren(f: Seq[XmlNode] => Seq[XmlNode]): XmlNode.Element =
+    setChildren(f(getChildren))
+
   def setAttributes(attributes: Seq[(XmlName, String)]): XmlNode.Element =
     Xml.withAttributes(this, attributes)
 
