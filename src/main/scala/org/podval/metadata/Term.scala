@@ -23,7 +23,7 @@ import zio.blocks.typeid.TypeId
 final case class Term(
   id: String,
   override val names: Names,
-  /** Axis flag. Not `org.podval.store.Selector`. Lookup is `import org.podval.store.selector` (the extension in `By.scala`). */
+  /** Axis flag. Not `org.podval.store.Selector`. Lookup is `import org.podval.store.selector` (the extension in `Selector.scala`). */
   selector: Boolean = false
 ) extends HasNames derives CanEqual:
   require(id.trim.nonEmpty, "Blank 'id'")

@@ -657,6 +657,15 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(codec.decode(encoded) == Right(holder))
   }
 
+  test("@Modifier.config(XmlCodec.Element, UseFieldName) binds a primitive as a child element") {
+    val codec: XmlCodec[ElementFieldPrimitive] = XmlCodec.derived
+    val value: ElementFieldPrimitive = ElementFieldPrimitive(Some("hello"))
+    val encoded: Xml.Element = codec.encode(value)
+    assert(encoded.get("comment").isEmpty)
+    assert(encoded.childNamed("comment").map(_.getText).contains("hello"))
+    assert(codec.decode(encoded) == Right(value))
+  }
+
 final case class Language(
   ident: String
 ) derives CanEqual
@@ -981,3 +990,9 @@ object WrappedTree:
 final case class WrappedTreeHolder(content: WrappedTree) derives CanEqual
 object WrappedTreeHolder:
   given schema: Schema[WrappedTreeHolder] = Schema.derived
+
+final case class ElementFieldPrimitive(
+  @Modifier.config(XmlCodec.Element, XmlCodec.UseFieldName) comment: Option[String] = None
+) derives CanEqual
+object ElementFieldPrimitive:
+  given schema: Schema[ElementFieldPrimitive] = Schema.derived

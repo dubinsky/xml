@@ -118,7 +118,7 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   */
 object XmlCodec:
   /** `@Modifier.config` value with no extra XML name.
-    * On `Attribute`, this is the Scala field name.
+    * On `Attribute` and `Element`, this uses `@Modifier.rename` or the Scala field name.
     * On `Text`, `Include`, and `IgnoreUnknown` it is the required dummy string.
     */
   final val UseFieldName: String = ""
