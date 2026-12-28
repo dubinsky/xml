@@ -27,6 +27,10 @@ private[xml] trait XmlCodecRecord:
     private val recordName: String =
       nameFor(typeId).getOrElse(configuredElementName(typeId.name, Seq.empty, modifiers))
     private val namespace: Option[(String, String)] = namespaceOf(modifiers)
+    private val nsAttrs: Seq[(XmlName, String)] = namespace match
+      case Some((uri, prefix)) if prefix.nonEmpty => Seq(XmlName.xmlnsAttribute(Some(prefix), uri))
+      case Some((uri, _)) => Seq(XmlName.xmlnsAttribute(None, uri))
+      case None => Seq.empty
     private val ignoreUnknown: Boolean = configValue(modifiers, XmlCodec.IgnoreUnknown).isDefined
     // Recursive records cache this array before every slot is filled; look up after derivation.
     private lazy val tagField: Option[FieldInfo] = fieldInfos.find(_.kind == FieldKind.Tag)
@@ -78,11 +82,11 @@ private[xml] trait XmlCodecRecord:
                 else info.codec.unsafeDecodeText(text)
               info.typeTag.store(regs, info.offset, value)
             case FieldKind.Attribute(attrName) =>
-              val wanted: XmlName = XmlName.parse(attrName, isAttribute = true)
-              // Clark identity for an unprefixed field. `matches` only when the field
-              // name is a qName, so `id` does not consume `xml:id` and `xlink:href` still binds.
+              val wanted: XmlName = XmlName.parseDeclared(attrName, nsAttrs, isAttribute = true)
+              // Clark identity when a URI is known (unprefixed, reserved, fallback, or record namespace).
+              // Fall back to qName only when a prefixed field has no known URI.
               def takesAttribute(key: XmlName): Boolean =
-                key.sameAs(wanted) || (attrName.contains(':') && key.matches(attrName))
+                key.sameAs(wanted) || (wanted.uri.isEmpty && attrName.contains(':') && key.matches(attrName))
               attrs.collectFirst:
                 case (key, value) if takesAttribute(key) => (key, value)
               match
@@ -154,7 +158,7 @@ private[xml] trait XmlCodecRecord:
             encodedText(regs, info).filter(_.nonEmpty).foreach(text => children += Xml.text(text))
           case FieldKind.Attribute(attrName) =>
             encodedText(regs, info).foreach: value =>
-              attributes += XmlName.parse(attrName, isAttribute = true) -> value
+              attributes += XmlName.parseDeclared(attrName, nsAttrs, isAttribute = true) -> value
           case FieldKind.Include =>
             loadItems(regs, info).map(_.asInstanceOf[String]).filter(_.nonEmpty).foreach: href =>
               children += Xml.element(
@@ -169,17 +173,19 @@ private[xml] trait XmlCodecRecord:
                 else info.codec.encodeNamed(info.itemNames.head, item)
               children += encoded
             loadItems(regs, info).foreach(appendItem)
-      val nsAttrs: Seq[(XmlName, String)] = namespace match
-        case Some((uri, prefix)) if prefix.nonEmpty => Seq(XmlName.xmlnsAttribute(Some(prefix), uri))
-        case Some((uri, _)) => Seq(XmlName.xmlnsAttribute(None, uri))
-        case None => Seq.empty
       val parsedName: XmlName = XmlName.parseQName(name)
       val expandedName: XmlName = namespace match
         case Some((uri, prefix)) if prefix.nonEmpty && parsedName.prefix.isEmpty =>
           XmlName(parsedName.localName, Some(XmlNamespace(uri, Some(prefix))))
         case Some((uri, _)) if parsedName.prefix.isEmpty =>
           XmlName(parsedName.localName, Some(XmlNamespace(uri, None)))
-        case Some((uri, _)) => parsedName.copy(namespace = XmlNamespace.of(parsedName.prefix, Some(uri)))
+        case Some((uri, prefix)) =>
+          val p: String = parsedName.prefix.get
+          if prefix != p then
+            throw XmlError(
+              s"Cannot encode ${typeId.name} as '$name': prefix '$p' conflicts with configured prefix '$prefix' for $uri"
+            )
+          parsedName.copy(namespace = XmlNamespace.of(parsedName.prefix, Some(uri)))
         case None =>
           XmlName.parseDeclared(name, nsAttrs ++ attributes.toSeq)
       Xml.element(expandedName, nsAttrs ++ attributes.toSeq, children.toSeq)

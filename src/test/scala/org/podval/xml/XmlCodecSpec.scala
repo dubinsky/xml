@@ -618,6 +618,19 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(encoded.get("at").contains("2026-12-22T00:00:00Z"))
   }
 
+  test("prefixed attribute decode rejects conflicting namespace URI and encodeNamed rejects conflicting prefix") {
+    val linked: XmlCodec[XlinkHref] = XmlCodec.derived(using XlinkHref.schema)
+    val rejected: Either[XmlError, XlinkHref] = linked.decode(parse(
+      """<XlinkHref xmlns:xlink="http://example.com/other" xlink:href="a.xml"/>"""
+    ))
+    assert(rejected.isLeft, rejected.toString)
+
+    val nsCodec: XmlCodec[NsBox] = XmlCodec.derived(using NsBox.schema)
+    val err: XmlError = intercept[XmlError](nsCodec.encodeNamed("other:box", NsBox("1")))
+    assert(err.getMessage.contains("conflicts with configured prefix"), err.getMessage)
+    assert(nsCodec.encodeNamed("ex:box", NsBox("1")).getName.qName == "ex:box")
+  }
+
 final case class Language(
   ident: String
 ) derives CanEqual
