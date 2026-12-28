@@ -33,14 +33,15 @@ final case class TermCatalog(terms: Seq[Term]):
 
   terms.foreach(_.requireSelectorEnglish())
 
-  locally:
-    val pairs: Seq[(String, String)] = terms.filter(_.selector).flatMap: term =>
-      term.names.names.map(name => name.name -> term.id)
+  private val bySelectorName: Map[String, Term] =
+    val pairs: Seq[(String, Term)] = terms.filter(_.selector).flatMap: term =>
+      term.names.names.map(name => name.name -> term)
     val clashes: Seq[String] = pairs.groupBy(_._1).toSeq.flatMap: (n, hits) =>
-      val ids: Seq[String] = hits.map(_._2).distinct
+      val ids: Seq[String] = hits.map(_._2.id).distinct
       if ids.length > 1 then Some(s"Duplicate selector name '$n': ${ids.mkString(", ")}")
       else None
     require(clashes.isEmpty, clashes.mkString("; "))
+    pairs.toMap
 
   private val byId: Map[String, Term] = terms.map(term => term.id -> term).toMap
 
@@ -52,8 +53,7 @@ final case class TermCatalog(terms: Seq[Term]):
     found.get
 
   /** Axes only. The id matches only when it is also an `n`. */
-  def forName(name: String): Option[Term] =
-    terms.find(term => term.selector && term.names.hasName(name))
+  def forName(name: String): Option[Term] = bySelectorName.get(name)
 
   def word(id: String)(using Language.Spec): String = getById(id).toLanguageString
 
