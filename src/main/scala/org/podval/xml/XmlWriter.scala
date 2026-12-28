@@ -151,11 +151,6 @@ object XmlWriter:
     case Some("default") => false
     case _ => inherited
 
-  /** True only for the exact `xml:space="default"` value. */
-  private def xmlSpaceDefault(element: Xml.Element): Boolean = xmlSpaceValue(element) match
-    case Some("default") => true
-    case _ => false
-
   private def fromElement(
     element: Xml.Element,
     canBreakLeft: Boolean,
@@ -167,11 +162,10 @@ object XmlWriter:
     val name: XmlName = element.getName
     val space: Boolean = xmlSpacePreserve(element, xmlSpace)
     if name.localNameIn(config.rawText) then
-      literalDoc(rawTextElement(element, scope).mkString("\n"))
+      literalDoc(rawTextElement(element, scope))
     else if name.localNameIn(config.preformat) || space then
       literalDoc(
         preformatElement(element, scope, space, dialect = name.localNameIn(config.preformat), width)
-          .mkString("\n")
       )
     else
       fromMixedElement(element, canBreakLeft, canBreakRight, scope, space, width)
@@ -405,25 +399,23 @@ object XmlWriter:
   private def wrapLiteral(
     element: Xml.Element,
     attributes: String,
-    children: Seq[String]
-  )(using config: XmlWriterConfig): Seq[String] =
+    inner: String
+  )(using config: XmlWriterConfig): String =
     val qName: String = element.getName.qName
-    if children.isEmpty then
+    if inner.isEmpty then
       if closesEmpty(element.getName)
-      then Seq(s"<$qName$attributes/>")
-      else Seq(s"<$qName$attributes></$qName>")
-    else if children.length == 1 then Seq(s"<$qName$attributes>${children.head}</$qName>")
-    else Seq(s"<$qName$attributes>" + children.head) ++ children.tail.init ++ Seq(children.last + s"</$qName>")
+      then s"<$qName$attributes/>"
+      else s"<$qName$attributes></$qName>"
+    else s"<$qName$attributes>$inner</$qName>"
 
   private def rawTextElement(
     element: Xml.Element,
     scope: NsScope
-  )(using config: XmlWriterConfig): Seq[String] =
+  )(using config: XmlWriterConfig): String =
     val (pairs: Seq[(String, String)], childScope: NsScope) = attributesAndScope(element, scope)
     val attributes: String = attributeText(pairs)
     val inner: String = rawInner(element.getChildren, childScope)
-    if inner.isEmpty then wrapLiteral(element, attributes, Seq.empty)
-    else wrapLiteral(element, attributes, splitLines(XmlEncode.protectHtmlRawText(inner)))
+    wrapLiteral(element, attributes, if inner.isEmpty then "" else XmlEncode.protectHtmlRawText(inner))
 
   private def rawInner(using config: XmlWriterConfig)(
     nodes: Seq[XmlNode],
@@ -432,7 +424,7 @@ object XmlWriter:
     coalesce(nodes, node => node.asText.orElse(node.asCData)).map:
       case LiteralPart.Run(text) => text
       case LiteralPart.Other(node) => node match
-        case el: Xml.Element => rawTextElement(el, scope).mkString("\n")
+        case el: Xml.Element => rawTextElement(el, scope)
         case XmlNode.Text(text) => text
         case XmlNode.CData(text) => text
         case comment: XmlNode.Comment => comment.markup
@@ -445,7 +437,7 @@ object XmlWriter:
     xmlSpace: Boolean,
     dialect: Boolean,
     width: Int
-  )(using config: XmlWriterConfig): Seq[String] =
+  )(using config: XmlWriterConfig): String =
     val (pairs: Seq[(String, String)], childScope: NsScope) = attributesAndScope(element, scope)
     wrapLiteral(
       element,
@@ -459,15 +451,16 @@ object XmlWriter:
     xmlSpace: Boolean,
     dialect: Boolean,
     width: Int
-  ): Seq[String] =
-    coalesce(nodes, _.asText).flatMap:
-      case LiteralPart.Run(text) => splitLines(XmlEncode.encodeText(text))
+  ): String =
+    coalesce(nodes, _.asText).map:
+      case LiteralPart.Run(text) => XmlEncode.encodeText(text)
       case LiteralPart.Other(node) => node match
         case el: Xml.Element => preformatChild(el, scope, xmlSpace, dialect, width)
-        case XmlNode.Text(text) => splitLines(XmlEncode.encodeText(text))
-        case XmlNode.CData(value) => Seq(cdataMarkup(value))
-        case comment: XmlNode.Comment => Seq(comment.markup)
-        case pi: XmlNode.ProcessingInstruction => Seq(pi.markup)
+        case XmlNode.Text(text) => XmlEncode.encodeText(text)
+        case XmlNode.CData(value) => cdataMarkup(value)
+        case comment: XmlNode.Comment => comment.markup
+        case pi: XmlNode.ProcessingInstruction => pi.markup
+    .mkString
 
   /** Descendants of a preformatted element stay preformatted unless inherited `xml:space` is
     * turned off with `xml:space="default"`. Dialect `preformat` and `rawText` still win.
@@ -478,22 +471,21 @@ object XmlWriter:
     xmlSpace: Boolean,
     dialect: Boolean,
     width: Int
-  ): Seq[String] =
+  ): String =
     val name: XmlName = element.getName
     val space: Boolean = xmlSpacePreserve(element, xmlSpace)
     val childDialect: Boolean = dialect || name.localNameIn(config.preformat)
     if name.localNameIn(config.rawText) then rawTextElement(element, scope)
     else if childDialect || space then preformatElement(element, scope, space, childDialect, width)
-    else if xmlSpace && xmlSpaceDefault(element) then mixedLiteral(element, scope, space, width)
-    else preformatElement(element, scope, space, dialect, width)
+    else mixedLiteral(element, scope, space, width)
 
   private def mixedLiteral(using config: XmlWriterConfig)(
     element: Xml.Element,
     scope: NsScope,
     xmlSpace: Boolean,
     width: Int
-  ): Seq[String] =
-    val rendered: String = fromMixedElement(
+  ): String =
+    fromMixedElement(
       element,
       canBreakLeft = true,
       canBreakRight = true,
@@ -501,7 +493,6 @@ object XmlWriter:
       xmlSpace,
       width
     ).render(width)
-    splitLines(rendered)
 
   /** `]]>` is illegal inside one CDATA section; split so the bytes round-trip. */
   private def cdataMarkup(value: String): String =
