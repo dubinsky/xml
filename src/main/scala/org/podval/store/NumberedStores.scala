@@ -30,8 +30,7 @@ trait NumberedStores[+T <: NumberedStore] extends Stores[T]:
     stores(number - minNumber)
 
   final override def findByName(name: String): Option[T] =
-    val named: Option[T] = super.findByName(name)
-    name2number(name).filter(contains).map(get).orElse(named)
+    name2number(name).filter(contains).map(get).orElse(super.findByName(name))
 
   final override def indexOf(store: Store): Int = store match
     case numbered: NumberedStore if (numbered.oneOf eq this) && contains(numbered.number) =>

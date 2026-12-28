@@ -369,3 +369,20 @@ final class StoreSpec extends AnyFunSuite:
     assert(NamedNumbers.resolve("/verse/ב").last eq NamedNumbers.nums.get(2))
     assert(NamedNumbers.resolve("/verse/ב").toUrl == "/verse/n2")
   }
+
+  test("NumberedStores.findByName checks name2number before indexing all children") {
+    var namedCalls: Int = 0
+    val nums: By.Numbered[Num] = By.Numbered(
+      summon[TermCatalog].selector("verse"),
+      1,
+      3,
+      number2names = n => {
+        namedCalls += 1
+        Names(s"n$n")
+      }
+    )(Num(_, _))
+    assert(nums.findByName("2").exists(_.number == 2))
+    assert(namedCalls == 0)
+    assert(nums.findByName("n2").exists(_.number == 2))
+    assert(namedCalls == 3)
+  }
