@@ -1,9 +1,6 @@
 package org.podval.xml
 
-/** Element operations. The algorithms live here, on the owned tree.
-  *
-  * `to[TO]` rebuilds this element in another [[XmlAst]]. A foreign tree converts first.
-  */
+/** Element operations. The algorithms live here, on the owned tree. */
 private[xml] trait XmlElementApi:
   this: XmlNode.Element =>
 
@@ -17,6 +14,7 @@ private[xml] trait XmlElementApi:
 
   def isA: Boolean = isElement(XmlElement.A)
 
+  /** rebuilds this element in another [[XmlAst]]. A foreign tree converts first. */
   def to[TO](using XmlAst[TO]): TO = Xml.converted(this)
 
   def getTextOpt: Option[String] = Option.when(getChildren.nonEmpty)(getText)
@@ -85,10 +83,12 @@ private[xml] trait XmlElementApi:
   def setId(value: Option[String]): XmlNode.Element = set(XmlAttribute.Id, value)
 
   def xmlId: Option[String] =
-    getId.filter(_.nonEmpty).orElse(get(XmlAttribute.XmlId).filter(_.nonEmpty))
+    getId.filter(_.nonEmpty)
+      .orElse(get(XmlAttribute.XmlId).filter(_.nonEmpty))
 
   def copyXmlId: XmlNode.Element =
-    if getId.exists(_.nonEmpty) then this
+    if getId.exists(_.nonEmpty)
+    then this
     else setId(xmlId)
 
   def getHref: Option[String] = get(XmlAttribute.Href)
@@ -120,7 +120,8 @@ private[xml] trait XmlElementApi:
     stopAtCode: Boolean = true
   ): XmlNode.Element =
     def loop(element: XmlNode.Element, parent: Option[XmlNode.Element]): Seq[XmlNode] =
-      if stopAtCode && element.isNamed(XmlElement.Code.localName) then Seq(element)
+      if stopAtCode && element.isNamed(XmlElement.Code.localName)
+      then Seq(element)
       else f(element, parent) match
         case Xml.Rewrite.Keep(result) =>
           Seq(result.setChildren(descend(result.getChildren, Some(result))))
@@ -156,7 +157,8 @@ private[xml] trait XmlElementApi:
     def loop(element: XmlNode.Element): Seq[A] =
       val fromElement: Option[A] = gatherElement(element)
       val fromChildren: Seq[A] =
-        if stopAtCode && element.isNamed(XmlElement.Code.localName) then Seq.empty
+        if stopAtCode && element.isNamed(XmlElement.Code.localName)
+        then Seq.empty
         else element.flatMapElements(loop)
       fromElement.toSeq ++ fromChildren
     loop(this)
@@ -195,7 +197,8 @@ private[xml] trait XmlElementApi:
     gather(el => Option.when(el.xmlId.contains(id))(el)).headOption
 
   def isInclude: Boolean =
-    getName.isInclude && get(XmlAttribute.Href).exists(_.trim.nonEmpty)
+    getName.isInclude &&
+    get(XmlAttribute.Href).exists(_.trim.nonEmpty)
 
   def childrenNamed(name: String): Seq[XmlNode.Element] = childElements.filter(_.isNamed(name))
 
@@ -222,7 +225,8 @@ private[xml] trait XmlElementApi:
 
   def addClass(cssClass: String): XmlNode.Element =
     val list: Seq[String] = getClasses
-    if list.contains(cssClass) then this
+    if list.contains(cssClass)
+    then this
     else setClasses(list.appended(cssClass))
 
   def getPrefixedClasses(prefix: String): Seq[String] = getClasses

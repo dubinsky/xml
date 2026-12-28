@@ -19,11 +19,11 @@ private[xml] object XmlSyntax:
   /** XML 1.0 Fifth Edition production [2] `Char`. */
   def isChar(codePoint: Int): Boolean =
     codePoint == 0x9 ||
-      codePoint == 0xA ||
-      codePoint == 0xD ||
-      in(codePoint, 0x20, 0xD7FF) ||
-      in(codePoint, 0xE000, 0xFFFD) ||
-      in(codePoint, 0x10000, 0x10FFFF)
+    codePoint == 0xA ||
+    codePoint == 0xD ||
+    in(codePoint, 0x20, 0xD7FF) ||
+    in(codePoint, 0xE000, 0xFFFD) ||
+    in(codePoint, 0x10000, 0x10FFFF)
 
   def isXmlChars(string: String): Boolean =
     forallCodePoints(string)(isChar)
@@ -46,10 +46,9 @@ private[xml] object XmlSyntax:
     case None => true
     case Some((cp, tail)) => pred(cp) && forallCodePoints(tail)(pred)
 
-  private def first(value: String): Option[(Int, String)] =
-    if value.isEmpty then None else
-      val cp: Int = value.codePointAt(0)
-      Some(cp -> value.substring(Character.charCount(cp)))
+  private def first(value: String): Option[(Int, String)] = Option.when(value.nonEmpty):
+    val cp: Int = value.codePointAt(0)
+    cp -> value.substring(Character.charCount(cp))
 
   private def isNcNameStart(cp: Int): Boolean = cp != ':' && isNameStart(cp)
 

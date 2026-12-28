@@ -54,8 +54,6 @@ import java.io.StringReader
   * `loadCatalog` / `loadResources` throw
   * (programmer catalogs, like `Stores.resolve`). The `Either` path is
   * `parseResource` plus `decodeCatalog` or `decode`.
-  * [[XmlAst.parseBoolean]] is an unsafe helper and throws `XmlError`.
-  * [[XmlCodec.decode]] catches that failure and returns `Left`.
   */
 object XmlParser:
   def parse(content: String, isXml: Boolean): Either[XmlError, Xml.Element] =

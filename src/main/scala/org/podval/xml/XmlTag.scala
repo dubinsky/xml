@@ -18,4 +18,8 @@ object XmlTag:
     toName: K => String,
     fromName: String => Option[K],
     names: Seq[String]
-  ): XmlTag[K] = new XmlTag(toName, fromName, names)
+  ): XmlTag[K] = new XmlTag(
+    toName, 
+    fromName,
+    names
+  )

@@ -246,6 +246,7 @@ object XmlCodec:
 trait XmlCodec[A]:
   def elementName: String
 
+  /** catches failure and returns `Left`. */
   def decode(element: Xml.Element): Either[XmlError, A] =
     try Right(unsafeDecode(element)) catch
       case e: XmlError => Left(e)
