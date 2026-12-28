@@ -734,3 +734,19 @@ final class XmlWriterSpec extends AnyFunSuite:
     assert(!dumped.contains('\r'), dumped)
     assert(dumped.contains("a b c"), dumped)
   }
+
+  test("XmlWriterConfig.copy preserves unspecified fields and overrides specified ones") {
+    val derived: XmlWriterConfig = HtmlXmlWriterConfig.copy(
+      unStack = HtmlXmlWriterConfig.unStack + "choice"
+    )
+    assert(derived.preformat == HtmlXmlWriterConfig.preformat)
+    assert(derived.rawText == HtmlXmlWriterConfig.rawText)
+    assert(derived.stack == HtmlXmlWriterConfig.stack)
+    assert(derived.unStack == HtmlXmlWriterConfig.unStack + "choice")
+    assert(derived.nest == HtmlXmlWriterConfig.nest)
+    assert(derived.break == HtmlXmlWriterConfig.break)
+    assert(derived.cling == HtmlXmlWriterConfig.cling)
+    assert(derived.selfClose == HtmlXmlWriterConfig.selfClose)
+    assert(derived.selfCloseEmpty == HtmlXmlWriterConfig.selfCloseEmpty)
+    assert(derived.stick == HtmlXmlWriterConfig.stick)
+  }

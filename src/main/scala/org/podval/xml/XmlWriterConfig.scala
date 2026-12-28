@@ -28,6 +28,30 @@ open class XmlWriterConfig(
   // Keep the tags on the content's first and last line. Does not cling to the previous element.
   val stick: Set[String] = Set.empty
 ):
+  def copy(
+    preformat: Set[String] = this.preformat,
+    rawText: Set[String] = this.rawText,
+    stack: Set[String] = this.stack,
+    unStack: Set[String] = this.unStack,
+    nest: Set[String] = this.nest,
+    break: Set[String] = this.break,
+    cling: Set[String] = this.cling,
+    selfClose: Set[String] = this.selfClose,
+    selfCloseEmpty: Boolean = this.selfCloseEmpty,
+    stick: Set[String] = this.stick
+  ): XmlWriterConfig = XmlWriterConfig(
+    preformat = preformat,
+    rawText = rawText,
+    stack = stack,
+    unStack = unStack,
+    nest = nest,
+    break = break,
+    cling = cling,
+    selfClose = selfClose,
+    selfCloseEmpty = selfCloseEmpty,
+    stick = stick
+  )
+
   def render(element: Xml.Element): String =
     XmlWriter.render(this, element, XmlWriter.widthDefault)
 
