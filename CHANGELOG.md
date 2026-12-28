@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `XmlWriter` concatenates literal/preformatted child markup directly instead of inserting `\n` between adjacent
+  children in `preformat` and `xml:space="preserve"` elements.
+- `XmlUndeclaredEntities.copyThrough` skips past opening delimiters (`<!--`, `<?`, `<![CDATA[`) when searching for
+  closing delimiters.
+- `XmlAstDsl` resolves prefixed attributes against existing namespace declarations and bound attributes in `applyOne`
+  so `.when` updates, appends, and removals work on already-bound prefixed attributes.
+- `XmlCodecDeriver.containsDeferred` recurses into `Reflect.Record` fields so mutually recursive records derive without
+  overflowing the stack, and `deriveWrapper` forwards `isIdentity` and `elementNameOf`.
 - Breaking: `HtmlTagSoup` and `XmlTag.erased` are `private[xml]`. `fromName` / `fromAttributes` moved into
   `object XmlParserSax`, `extension (catalog: TermCatalog) def selector` moved from `By.scala` to `Selector.scala`,
   `decodeChildren` / `decodeCatalog` / `decodeCatalogOrThrow` are methods on `trait XmlCodec[A]`, duplicate-key checks
