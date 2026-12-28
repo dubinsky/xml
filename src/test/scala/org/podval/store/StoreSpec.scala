@@ -388,3 +388,9 @@ final class StoreSpec extends AnyFunSuite:
     assert(nums.findByName("n2").exists(_.number == 2))
     assert(namedCalls == 3)
   }
+
+  test("Alias wraps bad percent-encoding as ResolveError.BadEncoding and By.Numbered rejects invalid ranges") {
+    intercept[ResolveError.BadEncoding](Alias(Names("bad"), "/%ZZ"))
+    intercept[IllegalArgumentException](By.Numbered("verse", 3, 2)(Num(_, _)))
+    intercept[IllegalArgumentException](By.Numbered("verse", Int.MinValue, Int.MaxValue)(Num(_, _)))
+  }

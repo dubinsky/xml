@@ -17,6 +17,11 @@ final case class Name(
   many: Option[String] = None,
   two: Option[String] = None
 ) derives CanEqual:
+  plural.foreach(v => require(v.trim.nonEmpty, "Blank 'plural'"))
+  few.foreach(v => require(v.trim.nonEmpty, "Blank 'few'"))
+  many.foreach(v => require(v.trim.nonEmpty, "Blank 'many'"))
+  two.foreach(v => require(v.trim.nonEmpty, "Blank 'two'"))
+
   def satisfies(spec: Language.Spec): Boolean =
     def satisfies[T](f: Language.Spec => Option[T])(using CanEqual[T, T]): Boolean = f(spec).isEmpty || (f(languageSpec) == f(spec))
     satisfies(_.language) && satisfies(_.isTransliterated) && satisfies(_.flavour)

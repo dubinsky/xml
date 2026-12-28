@@ -42,6 +42,8 @@ object By:
       name2number: String => Option[Int] = NumberedStores.parseNumber,
       number2names: Int => Names = NumberedStores.namesForNumber
     )(create: (Int, NumberedStores[T]) => T): Numbered[T] =
+      require(max >= min, s"By.Numbered range is empty or inverted: $min..$max")
+      require(max.toLong - min.toLong + 1L <= Int.MaxValue, s"By.Numbered range overflows Int: $min..$max")
       new Numbered[T](selector, name2number, number2names):
         override def minNumber: Int = min
         override def length: Int = max - min + 1

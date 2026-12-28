@@ -9,7 +9,11 @@ final case class Alias(override val names: Names, to: Seq[String]) extends Store
   require(to.nonEmpty, "Alias target must not be empty (\"/\" is not legal)")
 
 object Alias:
-  def apply(names: Names, to: String): Alias = new Alias(names, Stores.splitAndDecodeUrl(to))
+  def apply(names: Names, to: String): Alias =
+    val segments: Seq[String] =
+      try Stores.splitAndDecodeUrl(to)
+      catch case _: IllegalArgumentException => throw ResolveError.BadEncoding(to)
+    new Alias(names, segments)
 
   def apply(names: Names, to: Path): Alias = new Alias(names, to.structureNames)
 

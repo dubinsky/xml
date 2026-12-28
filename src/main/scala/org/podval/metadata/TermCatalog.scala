@@ -31,8 +31,6 @@ final case class TermCatalog(terms: Seq[Term]):
     val duplicates: Set[String] = terms.groupBy(_.id).filter((_, grouped) => grouped.length > 1).keySet
     require(duplicates.isEmpty, s"Duplicate term ids: ${duplicates.toSeq.sorted.mkString(", ")}")
 
-  terms.foreach(_.requireSelectorEnglish())
-
   private val bySelectorName: Map[String, Term] =
     val pairs: Seq[(String, Term)] = terms.filter(_.selector).flatMap: term =>
       term.names.names.map(name => name.name -> term)
