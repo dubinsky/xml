@@ -187,6 +187,8 @@ final class StoreSpec extends AnyFunSuite:
     assert(two.compare(Num(2, Root.verses)) == 0)
     assert(two.compare(Root.verses.get(1)) > 0)
     assert(two.compare(Root.otherVerses.get(2)) != 0)
+    assert(Num(Int.MinValue, Root.verses).compare(Num(Int.MaxValue, Root.verses)) < 0)
+    assert(Num(Int.MaxValue, Root.verses).compare(Num(Int.MinValue, Root.verses)) > 0)
   }
 
   test("indexOf next prev distance") {

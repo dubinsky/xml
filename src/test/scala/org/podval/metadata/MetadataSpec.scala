@@ -152,6 +152,8 @@ final class MetadataSpec extends AnyFunSuite:
     assert(N(2).next.number == 3)
     assert(N(2).prev.number == 1)
     assert(N(5) - N(2) == 3)
+    assert(N(Int.MinValue).compare(N(Int.MaxValue)) < 0)
+    assert(N(Int.MaxValue).compare(N(Int.MinValue)) > 0)
   }
 
   test("HasNames.andNumber suffixes each language") {
