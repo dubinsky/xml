@@ -72,23 +72,33 @@ object XmlWriter:
     requireBoundPrefixes(element.getName, existing.map(_._1), child)
     (XmlName.asPairs(synthesized ++ existing), child)
 
-  /** Prefixed names with no URI are legal only when that prefix is already bound. */
+  /** Prefixed names with no URI are legal only when that prefix is already bound.
+    * Any name carrying a URI must match the binding in scope. */
   private def requireBoundPrefixes(
     elementName: XmlName,
     attrNames: Seq[XmlName],
     scope: NsScope
   ): Unit =
-    (elementName +: attrNames).foreach: name =>
+    def checkPrefix(name: XmlName): Unit =
       if !name.isXmlnsDeclaration then
         name.prefix.filter(_.nonEmpty).foreach: prefix =>
-          if name.uri.isEmpty && scope.get(Some(prefix)).isEmpty then
-            throw XmlError(s"Unbound prefix: $prefix on ${name.qName}")
+          val bound: Option[String] = scope.get(Some(prefix))
+          name.uri match
+            case None if bound.isEmpty =>
+              throw XmlError(s"Unbound prefix: $prefix on ${name.qName}")
+            case Some(uri) if !bound.contains(uri) =>
+              throw XmlError(
+                s"Conflicting binding for prefix $prefix on ${name.qName}: declared ${bound.getOrElse("")}, expected $uri"
+              )
+            case _ => ()
+    checkPrefix(elementName)
     if elementName.prefix.forall(_.isEmpty) then
       elementName.uri.foreach: uri =>
         if !scope.get(None).contains(uri) then
           throw XmlError(
             s"Conflicting default namespace on ${elementName.qName}: declared ${scope.get(None).getOrElse("")}, expected $uri"
           )
+    attrNames.foreach(checkPrefix)
 
   private def neededDeclaration(
     name: XmlName,

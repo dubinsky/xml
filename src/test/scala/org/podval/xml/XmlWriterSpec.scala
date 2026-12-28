@@ -387,7 +387,7 @@ final class XmlWriterSpec extends AnyFunSuite:
     assert(attributeError.getMessage.contains("Unbound prefix"), attributeError.getMessage)
   }
 
-  test("a constructed element with conflicting xmlns:xlink emits only one xmlns:xlink") {
+  test("a constructed element with conflicting xmlns:xlink throws XmlError") {
     val other: String = "http://example.com/other"
     val xml: Xml.Element = Xml.element(
       XmlName("p"),
@@ -397,9 +397,8 @@ final class XmlWriterSpec extends AnyFunSuite:
       ),
       Seq.empty
     )
-    val dumped: String = render(xml)
-    assert(dumped.contains(s"""xmlns:xlink="$other""""), dumped)
-    assert(dumped.indexOf("xmlns:xlink=") == dumped.lastIndexOf("xmlns:xlink="), dumped)
+    val error: XmlError = intercept[XmlError] { render(xml) }
+    assert(error.getMessage.contains("Conflicting binding for prefix xlink"), error.getMessage)
   }
 
   test("a child element rebinding an ancestor prefix emits its own xmlns:p") {
@@ -691,7 +690,26 @@ final class XmlWriterSpec extends AnyFunSuite:
     assert(!dumped.contains("b\n  c"), dumped)
   }
 
-  test("conflicting default namespace binding throws XmlError") {
+  test("conflicting prefix or default namespace binding throws XmlError") {
+    val badPrefix: Xml.Element = Xml.element(
+      XmlName("el", Some(XmlNamespace("urn:new", Some("p")))),
+      Seq(XmlAttribute.Xmlns("p").name -> "urn:old"),
+      Seq.empty
+    )
+    val prefixError: XmlError = intercept[XmlError](render(badPrefix))
+    assert(prefixError.getMessage.contains("Conflicting binding for prefix p"), prefixError.getMessage)
+
+    val badAttr: Xml.Element = Xml.element(
+      XmlName("el"),
+      Seq(
+        XmlAttribute.Xmlns("p").name -> "urn:old",
+        XmlName("a", Some(XmlNamespace("urn:new", Some("p")))) -> "1"
+      ),
+      Seq.empty
+    )
+    val attrError: XmlError = intercept[XmlError](render(badAttr))
+    assert(attrError.getMessage.contains("Conflicting binding for prefix p"), attrError.getMessage)
+
     val badDefault: Xml.Element = Xml.element(
       XmlName("el", Some(XmlNamespace("urn:new", None))),
       Seq(XmlAttribute.Xmlns.name -> ""),
