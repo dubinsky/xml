@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `HasValues.Distance.distance` requires both arguments to be in `valuesSeq`, matching `Stores.distance`.
+- `Xml.Element` adds `updateChildren(f: Seq[XmlNode] => Seq[XmlNode])` and `isElement(XmlElement, CssClass)`.
+- `XmlWriterConfig` adds `copy(...)`.
 - `XmlWriter` concatenates literal/preformatted child markup directly instead of inserting `\n` between adjacent
   children in `preformat` and `xml:space="preserve"` elements.
 - `XmlUndeclaredEntities.copyThrough` skips past opening delimiters (`<!--`, `<?`, `<![CDATA[`) when searching for
