@@ -202,13 +202,17 @@ object XmlCodec:
     val rootName: Option[(String, String)] = element.map(schema.reflect.typeId.fullName -> _)
     // Deriving `Name` itself cannot read `Name.codec`: that value is this derivation.
     val registerName: Boolean = schema.reflect.typeId.fullName != TypeId.of[Name].fullName
-    schema.derive(new XmlCodecDeriver(overrides, rootName, registerName))
+    val deriver = new XmlCodecDeriver(overrides, rootName, registerName)
+    try schema.derive(deriver)
+    finally deriver.clearRecursiveRecordCache()
 
   /** Derive a record whose XML tag comes from `tagField` via `tag`.
     * Pass `Child.codec` to the parent `XmlCodec.derived` so that parent uses this codec.
     */
   def derived[A, K](tagField: String, tag: XmlTag[K])(using schema: Schema[A]): XmlCodec[A] =
-    schema.derive(XmlCodecDeriver.tagged(tagField, tag)(using schema.reflect.typeId))
+    val deriver = XmlCodecDeriver.tagged(tagField, tag)(using schema.reflect.typeId)
+    try schema.derive(deriver)
+    finally deriver.clearRecursiveRecordCache()
 
   extension [A](codec: XmlCodec[A])
     /** Decode each element child of `root`. Whitespace and comments are ignored;

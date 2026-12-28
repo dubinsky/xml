@@ -15,6 +15,9 @@ private[xml] trait XmlCodecRecord:
     new ThreadLocal[java.util.HashMap[TypeId[?], Array[FieldInfo]]]:
       override def initialValue: java.util.HashMap[TypeId[?], Array[FieldInfo]] = new java.util.HashMap
 
+  private[xml] def clearRecursiveRecordCache(): Unit =
+    recursiveRecordCache.remove()
+
   protected final class RecordCodec[A](
     typeId: TypeId[A],
     modifiers: Seq[Modifier.Reflect],
