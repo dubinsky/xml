@@ -1,0 +1,121 @@
+= Evolution of XML Parsing, Printing, and Binding
+:toc: macro
+:toclevels: 2
+
+This note traces how XML parsing, pretty-printing, generation, and binding to Scala types evolved across
+`opentorah/opentorah` (2012–2026), `dubinsky/site-publisher` (2026), and `dubinsky/xml` (2026).
+
+toc::[]
+
+== 2012–2019: Hand-rolled `scala-xml` and the DocBook stack
+
+The earliest XML code in OpenTorah built directly on Scala's standard XML support (`scala-xml`, split out into its own
+dependency in June 2014):
+
+* **Binding by hand:** Structure and metadata files (`Name`, `Names`, `Language`, `Numbered`, Tanach, Mishneh Torah,
+  and Haftarah catalogs) were loaded into `scala.xml.Elem` and unpacked manually with `apply`/`unapply` extractors
+  (July 2013), an `implicit class XmlOps` (January 2014), and ad-hoc helper methods (2018–2019).
+  Doing this by hand proved fragile and hard to read: every parser had to track manually which child nodes had already
+  been consumed and which remained.
+* **HTML generation detours:** In December 2018, the `http4s` calendar web service used Li Haoyi's `ScalaTags` for HTML
+  generation.
+  In May 2020 (`#85`), `ScalaTags` was removed because it had no clean interoperability with `scala-xml`
+  (https://github.com/lihaoyi/scalatags/issues/102[scalatags#102]): wrapping XML parsed from files in generated HTML was
+  awkward, and `ScalaTags` offered no clear advantage over working in one XML tree.
+* **Heavyweight DocBook/XSLT pipeline:** In parallel (2018–2020), the Gradle DocBook plugin grew a full JVM XML stack —
+  Saxon (9/10/11), Apache FOP, `org.xmlresolver`, generated XML catalogs and DTD substitutions, and explicit Xerces
+  wiring for Saxon, SVG, and `scala-xml`.
+
+== Early 2020: Monadic parsing (Cats, then ZIO)
+
+In February 2020, XML support from `calendar` and `archive` was consolidated into `store` and then extracted into an
+`xml` module (April 2020).
+To eliminate manual node-cursor bookkeeping when binding XML to Scala classes:
+
+* **Cats state monad (February 2020):** XML-to-Scala parsers were rewritten in a state-monad style using Cats so the
+  remaining nodes were threaded automatically and error traces could be accumulated while unwinding.
+* **ZIO state monad (March 2020):** Realizing ZIO had state support built in, the monadic parser was rewritten on ZIO.
+  This grew into `Parsable`, explicit name-to-parser maps, `UnionParsable`, `Choice`, out-of-order element parsing, and
+  `ToXml`.
+
+== Feb–Jul 2020: Dialect-aware pretty-printing with Paiges
+
+`scala.xml.PrettyPrinter` broke TEI and mixed-content documents.
+In particular, it inserted line breaks between `</e1>` and `<e2>` in `<e1>...</e1><e2>...</e2>` and between `</e1>` and
+`text` in `<e1>...</e1>text`, separating notes from what they annotated and punctuation from its content.
+Copying `scala.xml.PrettyPrinter` into the repo to patch `Print.merge` did not fix the underlying model.
+
+Li Haoyi's compact streaming pretty-printer was considered and passed over: its focus was throughput, whereas
+experimenting with TEI/DocBook/HTML layout rules needed a declarative model that could be tuned without rewriting the
+printer algorithm each time.
+
+In February–March 2020, the printer was rebuilt on https://github.com/typelevel/paiges[Typelevel Paiges] (Phil Wadler's
+_A prettier printer_), parameterized by dialect element sets (`alwaysStackElements`, `cling`, `unStack`, `nest`,
+`break`), and `scala.xml.PrettyPrinter` was dropped.
+Subsequent refinements made `chunkify` tail-recursive (December 2020), added `preformat` handling that prevented Paiges
+from indenting literal lines (February 2021), and moved XML special-character escaping into the printer itself
+(August 2021).
+
+== 2020–2024: Bidirectional binding, AST abstraction, and simplification
+
+Between mid-2020 and mid-2024, the OpenTorah XML layer went through an expansion phase followed by a major pruning:
+
+* **Bidirectional binding (August 2020 – January 2021):** `Antiparser` (August 2020, renamed `Unparser` in January 2021)
+  paired with `Parsable` for round-tripping XML; `xml.Element` extended both `FromXml` and `ToXml` (December 2020), and
+  attributes became `Parsable` (January 2021).
+* **Abstracting over XML ASTs (July 2020 – November 2021):** The Paiges pretty-printer (July 2020) and then `From` /
+  `Parsing` (November 2021) were abstracted over `ScalaXml` and W3C DOM.
+  Xerces was wired in to load `scala-xml` (July 2020), and a patched `scala-xml` was used (April 2022) until upstream
+  `scala-xml` 2.2.0 shipped (December 2023).
+* **Includes (December 2020 – February 2023):** `Parsable.withInclude()` was replaced by `Element.canRedirect`
+  (December 2020), then replaced by standard XInclude (February 2023) with a workaround for Xerces's nested `xml:base`
+  bug (https://issues.apache.org/jira/browse/XERCESJ-1102[XERCESJ-1102]).
+* **Collapsing unrequited generality (February 2023 – June 2024):** Papers moved from DocBook to AsciiDoc (February
+  2023), allowing the DocBook/XSLT/Saxon/FOP/XML-Resolver machinery to be removed.
+  In June 2024, `Sax`, `Dom`, `Saxon`, `Xsl`, `Catalog`, `Resolver`, and `TracingFilter` were deleted and `XmlAttributes`
+  and `ScalaXml` were folded back into a single `Xml` object.
+
+== Apr–Sep 2026: Rebuilding in `site-publisher` and extracting `org.podval.xml`
+
+When `site-publisher` was built in spring 2026, the XML layer was redesigned from scratch on Scala 3:
+
+* **Paiges writer without HTML hacks (April–June 2026):** The Paiges printer was rebuilt as `XmlWriter` +
+  `XmlWriterConfig` (with `selfClose` / `selfCloseEmpty` so HTML elements like `<script></script>` stay open without
+  inserting dummy comments to placate browsers).
+* **Parser evolution (May–July 2026):** Parsing started on JDK StAX building `zio-blocks-schema-xml` trees (May 2026),
+  added an `XmlAst` typeclass for dialect/AST independence (June 2026), and then added JDK SAX + TagSoup (July 2026).
+  StAX was later dropped in favor of SAX alone because JDK SAX preserves CDATA sections via `LexicalHandler`.
+* **Schema-derived binding (`XmlCodec`, September 2026):** Instead of maintaining hand-written ZIO state-monad
+  `Parsable`/`Unparser` combinators, XML-to-Scala binding was replaced by `XmlCodec`: a `zio-blocks-schema` `Deriver`
+  that derives document-shaped codecs (attributes, text content, child elements, sequences, variants, `Xml.Element`
+  identity fields, and `xi:include` harvesting) directly from Scala 3 `Schema` instances.
+  This let `opentorah` drop its ZIO runtime dependency completely.
+  ZIO Blocks XML provides a codec, but it turned out not to be flexible enough for my purposes.
+* **Extraction (September 2026):** On 2026-09-02, the XML package was extracted from `site-publisher` into
+  `org.podval.xml` (`dubinsky/xml`), joined by `org.podval.metadata` and `org.podval.store` from `opentorah`.
+  OpenTorah's legacy XML layer was deleted and both `opentorah` and `site-publisher` switched to `org.podval.xml`.
+
+== Sep–Dec 2026: Owned AST, construction DSL, and hardening
+
+Post-extraction (`0.1.0` through `0.10.0` and beyond), `org.podval.xml` converged on its current shape:
+
+* **Owned `Xml` AST + closed compile-only adapters (`0.4.0`–`0.5.0`):** Initially `XmlParser`, `XmlWriter`, and
+  `XmlCodec` were generic over `XmlAst[E]`, with `zio-blocks-schema-xml` as the default tree; XML was then converted to `zio-blocks-html`,
+which was used to produce the final HTML.
+  In `0.4.0` (September 2026), the library introduced its own `Xml` / `XmlNode` AST (element, text, CDATA, comment,
+  processing instruction) and pinned parsing, writing, tree walks, and codecs to `Xml.Element` with no `given` required.
+  Foreign trees (`ScalaXml`, `ZioBlocksXml`, `ZioBlocksHtml`, and `ScalaTags`) became a closed `compileOnly` adapter
+  boundary under `org.podval.xml.adapters`, reached via `element.to[TO]`.
+* **Built-in construction DSL (`0.3.0`–`0.4.0`):** Inspired by `zio-blocks-html` (`:=`, `+=`, `ToXmlMod` flattening,
+  `.when`, `inlineJs`/`externalJs`), a construction DSL (`org.podval.xml.dsl`) was added directly onto `Xml`.
+  `site-publisher` dropped `zio-blocks-html`, unifying parsed and generated HTML in the single owned tree.
+* **No XInclude expansion during parse:** XInclude expansion was removed from `XmlParser` (avoiding Xerces's nested
+  `xml:base` bugs); `<xi:include>` stays in the tree as an element and `XmlCodec.Include` harvests `@href` when needed.
+* **Correctness and security hardening (December 2026):**
+  ** Parse-don't-validate invariants at construction on `XmlNode`, `XmlName`, `XmlDoctype`, `XmlDeclaration`, `Term`,
+     `Name`, and `Alias`.
+  ** Secure SAX configuration (`FEATURE_SECURE_PROCESSING`, external DTDs and internal doctype subsets rejected, JAXP
+     entity limits), XML 1.0 Appendix F encoding detection, and zero-allocation slice rewriting for undeclared named
+     entities (`&nbsp;`) with exact line/column relocation for SAX errors.
+  ** Strict namespace scope and conflict checks in `XmlWriter`, `xml:space="preserve"`/`"default"` and HTML `rawText`
+     handling without NUL sentinels, and linear-time index-based syntax scanning.
