@@ -90,9 +90,17 @@ trait XmlAst[ELEMENT]:
     children = element.getChildren
   )
 
+  private def resolveAttributeName(element: Element, attribute: String): XmlName =
+    val attrs: Seq[(XmlName, String)] = element.getAttributes
+    val parsed: XmlName = XmlName.parseQName(attribute)
+    val existing: Option[XmlName] = attrs.map(_._1).find(n =>
+      n.qName == parsed.qName || (parsed.prefix.nonEmpty && n.prefix == parsed.prefix && n.uri.isDefined)
+    )
+    XmlName.parseDeclared(attribute, attrs, isAttribute = true, existing = existing)
+
   final def withAttribute(element: Element, attribute: String, value: String): Element = withAttribute(
     element,
-    XmlName.parseDeclared(attribute, element.getAttributes, isAttribute = true),
+    resolveAttributeName(element, attribute),
     value
   )
 
@@ -106,7 +114,7 @@ trait XmlAst[ELEMENT]:
 
   final def withoutAttribute(element: Element, attribute: String): Element = withoutAttribute(
     element,
-    XmlName.parseDeclared(attribute, element.getAttributes, isAttribute = true)
+    resolveAttributeName(element, attribute)
   )
 
   final def withoutAttribute(element: Element, attribute: XmlName): Element = withAttributes(
