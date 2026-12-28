@@ -1,5 +1,6 @@
 package org.podval.metadata
 
+import org.podval.checkNoDuplicates
 import org.podval.xml.XmlParser
 
 trait HasName(nameOverride: Option[String]):
@@ -67,7 +68,3 @@ object HasName:
 
   private def checkNoUnmatchedKeys[K](unmatchedKeys: Set[K]): Unit =
     require(unmatchedKeys.isEmpty, s"Unmatched keys: $unmatchedKeys")
-
-  private[podval] def checkNoDuplicates[K](keys: Seq[K], what: String): Unit =
-    val duplicates: Set[K] = keys.groupBy(identity).filter((_, ts) => ts.length > 1).keySet
-    require(duplicates.isEmpty, s"Duplicate $what: ${duplicates.toSeq.map(_.toString).sorted.mkString(", ")}")

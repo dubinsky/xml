@@ -1,5 +1,6 @@
 package org.podval.metadata
 
+import org.podval.checkNoDuplicates
 import org.podval.xml.{XmlCodec, XmlError, XmlParser}
 import zio.blocks.schema.Schema
 
@@ -9,7 +10,7 @@ import zio.blocks.schema.Schema
   * `Term.requireSelectorEnglish`.
   */
 final case class Names(names: Seq[Name]) extends Language.ToString:
-  HasName.checkNoDuplicates(names.map(_.name), "names")
+  checkNoDuplicates(names.map(_.name), "names")
   // There may be multiple names for the same language (for an example, see Language),
   // so this check is disabled:
   // Collections.checkNoDuplicates(names.map(_.copy(name = "")), "name parameters")

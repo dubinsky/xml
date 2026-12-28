@@ -1,6 +1,6 @@
 package org.podval.store
 
-import org.podval.metadata.HasName
+import org.podval.checkNoDuplicates
 
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
@@ -127,7 +127,7 @@ object Stores:
   private def nameIndex(stores: Seq[Store]): Map[String, Store] =
     val pairs: Seq[(String, Store)] =
       stores.flatMap(store => store.names.names.map(name => name.name -> store))
-    HasName.checkNoDuplicates(pairs.map(_._1), "names")
+    checkNoDuplicates(pairs.map(_._1), "names")
     pairs.toMap
 
   private def splitUrl(urlRaw: String): Seq[String] =
