@@ -641,6 +641,22 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(nsCodec.encodeNamed("ex:box", NsBox("1")).getName.qName == "ex:box")
   }
 
+  test("mutually recursive records derive and round-trip") {
+    val codec: XmlCodec[MutualA] = XmlCodec.derived
+    val value: MutualA = MutualA("a1", MutualB("b1", Some(MutualA("a2", MutualB("b2", None)))))
+    val encoded: Xml.Element = codec.encode(value)
+    assert(codec.decode(encoded) == Right(value))
+  }
+
+  test("wrapper forwards isIdentity and keeps its own elementName") {
+    val codec: XmlCodec[WrappedTreeHolder] = XmlCodec.derived
+    val raw: Xml.Element = Xml.element("content").setText("hi")
+    val holder: WrappedTreeHolder = WrappedTreeHolder(WrappedTree(raw))
+    val encoded: Xml.Element = codec.encode(holder)
+    assert(encoded.childNamed("content").isDefined, encoded)
+    assert(codec.decode(encoded) == Right(holder))
+  }
+
 final case class Language(
   ident: String
 ) derives CanEqual
@@ -948,3 +964,20 @@ object InstantHolder:
     override def unsafeDecodeText(text: String): java.time.Instant =
       java.time.Instant.parse(text.trim)
     override def encodeText(value: java.time.Instant): String = value.toString
+
+final case class MutualA(n: String, b: MutualB) derives CanEqual
+object MutualA:
+  given schema: Schema[MutualA] = Schema.derived
+
+final case class MutualB(n: String, a: Option[MutualA] = None) derives CanEqual
+object MutualB:
+  given schema: Schema[MutualB] = Schema.derived
+
+final case class WrappedTree(element: Xml.Element) derives CanEqual
+object WrappedTree:
+  given schema: Schema[WrappedTree] =
+    XmlTree.schema.transform(WrappedTree(_), _.element)(using TypeId.of[WrappedTree])
+
+final case class WrappedTreeHolder(content: WrappedTree) derives CanEqual
+object WrappedTreeHolder:
+  given schema: Schema[WrappedTreeHolder] = Schema.derived

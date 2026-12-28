@@ -229,7 +229,11 @@ class XmlCodecDeriver(
           override def explicitElementName: Option[String] = nameFor(typeId).orElse(inner.explicitElementName)
           override def elementName: String =
             nameFor(typeId).getOrElse(configuredElementName(typeId.name, Seq.empty, modifiers))
+          override def elementNameOf(value: A): String =
+            if inner.caseNames.nonEmpty then inner.elementNameOf(wrapperBinding.unwrap(value))
+            else elementName
           override def isRecordLike: Boolean = inner.isRecordLike
+          override def isIdentity: Boolean = inner.isIdentity
           override def caseNames: Seq[String] = inner.caseNames
           override def isEnumeration: Boolean = inner.isEnumeration
           override def unsafeDecode(element: Xml.Element): A = wrapperBinding.wrap(inner.unsafeDecode(element))
@@ -244,6 +248,7 @@ class XmlCodecDeriver(
 
   private def containsDeferred[F[_, _]](reflect: Reflect[F, ?]): Boolean = reflect match
     case _: Reflect.Deferred[F, ?] => true
+    case record: Reflect.Record[F, ?] => record.fields.exists(f => containsDeferred(f.value))
     case seq: Reflect.Sequence[F, ?, ?] => containsDeferred(seq.element)
     case variant: Reflect.Variant[F, ?] => variant.cases.exists(c => containsDeferred(c.value))
     case wrapper: Reflect.Wrapper[F, ?, ?] => containsDeferred(wrapper.wrapped)
