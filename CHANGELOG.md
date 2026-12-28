@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- chore: dependency updates
 - `@Modifier.config(XmlCodec.Element, XmlCodec.UseFieldName)` binds a primitive field as a child element named after
   `@Modifier.rename` or the Scala field name (consistent with `XmlCodec.Attribute`).
 - `HasValues.Distance.distance` requires both arguments to be in `valuesSeq`, matching `Stores.distance`.
