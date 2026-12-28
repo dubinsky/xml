@@ -507,6 +507,20 @@ final class MetadataSpec extends AnyFunSuite:
     assert(onlyEnglish.doFind(ru).name == "book")
   }
 
+  test("HasValues.Distance rejects values not in valuesSeq") {
+    final class Item(val label: String)
+    val a: Item = new Item("a")
+    val b: Item = new Item("b")
+    val missing: Item = new Item("missing")
+    val items = new HasValues.Distance[Item]:
+      override def valuesSeq: Seq[Item] = Seq(a, b)
+    assert(items.distance(a, b) == 1)
+    assert(items.distance(b, a) == -1)
+    assert(intercept[IllegalArgumentException](items.distance(missing, b)).getMessage.contains("Did not find"))
+    assert(intercept[IllegalArgumentException](items.distance(a, missing)).getMessage.contains("Did not find"))
+    assert(intercept[IllegalArgumentException](items.distance(missing, missing)).getMessage.contains("Did not find"))
+  }
+
   private val en: Language.Spec = Language.English.toSpec
   private val ru: Language.Spec = Language.Russian.toSpec
   private val he: Language.Spec = Language.Hebrew.toSpec

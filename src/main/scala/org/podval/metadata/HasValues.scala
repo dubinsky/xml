@@ -10,7 +10,12 @@ object HasValues:
   trait Distance[T <: AnyRef] extends HasValues[T]:
     final def indexOf(value: T): Int = valuesSeq.indexWhere(value eq _, 0)
 
-    final def distance(from: T, to: T): Int = indexOf(to) - indexOf(from)
+    final def distance(from: T, to: T): Int =
+      val fromI: Int = indexOf(from)
+      val toI: Int = indexOf(to)
+      require(fromI >= 0, s"Did not find $from in $this")
+      require(toI >= 0, s"Did not find $to in $this")
+      toI - fromI
 
   trait FindByDefaultName[+T <: HasName] extends HasValues[T]:
     final def getForDefaultName(name: String): T = get(name, forDefaultName(name), this)
