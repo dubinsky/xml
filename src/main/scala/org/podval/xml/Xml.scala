@@ -16,15 +16,6 @@ sealed trait XmlNode derives CanEqual:
 
   def asAtom: Option[String] = Xml.asAtom(this)
 
-  def fold[A](
-    element: XmlNode.Element => A,
-    text: String => A,
-    cdata: String => A,
-    comment: String => A,
-    processingInstruction: (String, String) => A,
-    @unused unknown: => A
-  ): A = Xml.fold(this)(element, text, cdata, comment, processingInstruction, unknown)
-
   def isWhitespace: Boolean = Xml.isWhitespace(this)
 
   def isCharacters: Boolean = Xml.isCharacters(this)
@@ -36,20 +27,6 @@ sealed trait XmlMisc extends XmlNode derives CanEqual:
   def markup: String
 
 object XmlNode:
-  def fold[A](
-    node: XmlNode,
-    element: Element => A,
-    text: String => A,
-    cdata: String => A,
-    comment: String => A,
-    processingInstruction: (String, String) => A
-  ): A = node match
-    case elementNode: Element => element(elementNode)
-    case Text(value) => text(value)
-    case CData(value) => cdata(value)
-    case Comment(value) => comment(value)
-    case ProcessingInstruction(target, data) => processingInstruction(target, data)
-
   /** Owned element. Construction requires well-formed content: text, CDATA,
     * comments, processing-instruction data, and attribute values must be XML
     * 1.0 `Char`s; a comment must not contain `--` or end with `-`; a
@@ -176,7 +153,12 @@ object Xml extends XmlAst[XmlNode.Element], XmlAstDsl[XmlNode.Element]:
     comment: String => A,
     processingInstruction: (String, String) => A,
     @unused unknown: => A
-  ): A = XmlNode.fold(node, element, text, cdata, comment, processingInstruction)
+  ): A = node match
+    case elementNode: Element => element(elementNode)
+    case XmlNode.Text(value) => text(value)
+    case XmlNode.CData(value) => cdata(value)
+    case XmlNode.Comment(value) => comment(value)
+    case XmlNode.ProcessingInstruction(target, data) => processingInstruction(target, data)
 
   override def nameOf(element: Element): XmlName = element.name
 

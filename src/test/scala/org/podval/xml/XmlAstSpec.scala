@@ -176,10 +176,11 @@ final class XmlAstSpec extends AnyFunSuite:
     assert(xmlOnly.getNonEmpty(XmlAttribute.XmlId).contains("xml"))
   }
 
-  test("fold dispatches node kinds") {
+  test("XmlAst.fold dispatches node kinds") {
+    import Xml.given
     val xml: Xml.Element = parse("<p>a<!--c--><?pi d?><![CDATA[b]]><x/></p>")
     val kinds: Seq[String] = xml.getChildren.map: n =>
-      n.fold(
+      Xml.fold(n)(
         element = _ => "el",
         text = _ => "text",
         cdata = _ => "cdata",

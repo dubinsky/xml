@@ -3,7 +3,7 @@ package org.podval.xml
 import org.scalatest.funsuite.AnyFunSuite
 
 final class XmlNodeMembersSpec extends AnyFunSuite:
-  test("getChildren, setChildren, fold, and isElement need no Xml.given") {
+  test("getChildren, setChildren, match, and isElement need no Xml.given") {
     val span: Xml.Element = Xml.element(XmlElement.Span)
     val element: Xml.Element = Xml.element(XmlElement.P).setChildren(Seq(
       Xml.text("a"),
@@ -24,15 +24,12 @@ final class XmlNodeMembersSpec extends AnyFunSuite:
     assert(element.getChildren.flatMap(_.asText) == Seq("a"))
     assert(replaced.setText("ab").getChildren.flatMap(_.asText) == Seq("ab"))
 
-    val kinds: Seq[String] = element.getChildren.map: node =>
-      node.fold(
-        element = _ => "el",
-        text = _ => "text",
-        cdata = _ => "cdata",
-        comment = _ => "comment",
-        processingInstruction = (_, _) => "pi",
-        unknown = "unknown"
-      )
+    val kinds: Seq[String] = element.getChildren.map:
+      case _: XmlNode.Element => "el"
+      case _: XmlNode.Text => "text"
+      case _: XmlNode.CData => "cdata"
+      case _: XmlNode.Comment => "comment"
+      case _: XmlNode.ProcessingInstruction => "pi"
     assert(kinds == Seq("text", "cdata", "comment", "pi", "el"))
 
     val rich: Xml.Element = Xml.element(XmlElement.P).setChildren(Seq(
