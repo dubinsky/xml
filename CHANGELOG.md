@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `Xml.Element.getClasses` splits on HTML ASCII whitespace (`[ \t\n\f\r]+`) instead of only `' '`.
+- `Xml.Element.xmlId` and `copyXmlId` use `getNonEmpty`, so whitespace-only `id` falls back to `xml:id`.
+- `TermCatalog.forName` uses an indexed selector-name map instead of linearly scanning `terms`.
+- `Numbered.compare` and `NumberedStore.compare` use `Integer.compare` to avoid `Int` overflow.
+- `NumberedStores.findByName` checks `name2number` before building `nameIndex`, and `Stores.sameStores` fast-paths
+  reference equality (`eq`).
+- Breaking: `XmlNode.fold` (instance method and companion helper) is removed. Pattern-match `XmlNode` directly;
+  `XmlAst.fold` stays for foreign AST conversion.
+- `XmlSyntax` scans code points by index instead of slicing substrings per code point, and `XmlWriter` pattern-matches
+  `XmlNode` directly so `Comment` and `ProcessingInstruction` reuse `.markup` without re-validation.
 - README uses a live Maven Central badge and `<version>` in the library coordinate.
   `check` no longer runs `checkReadmeVersion`.
 - README is the user-facing map (coordinates, start-up, extra dependencies). Parse, write, codec, catalog, name, and
