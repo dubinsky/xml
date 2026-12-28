@@ -227,3 +227,13 @@ final class XmlNodeMembersSpec extends AnyFunSuite:
     assert(el.removeClasses(Set("a", "c")).getClasses == Seq("b"))
     assert(el.removeClasses(Set("x", "y")) eq el)
   }
+
+  test("isElement(elem, cssClass) matches both element name and class") {
+    val cls: CssClass = new CssClass("section")
+    val divWith: Xml.Element = Xml.element(XmlElement.Div).add(cls)
+    val divWithout: Xml.Element = Xml.element(XmlElement.Div)
+    val spanWith: Xml.Element = Xml.element(XmlElement.Span).add(cls)
+    assert(divWith.isElement(XmlElement.Div, cls))
+    assert(!divWithout.isElement(XmlElement.Div, cls))
+    assert(!spanWith.isElement(XmlElement.Div, cls))
+  }

@@ -216,6 +216,9 @@ private[xml] trait XmlElementApi:
 
   def has(cssClass: CssClass): Boolean = hasClass(cssClass.name)
 
+  def isElement(elem: XmlElement, cssClass: CssClass): Boolean =
+    isElement(elem) && has(cssClass)
+
   def hasClass(cssClass: String): Boolean = getClasses.contains(cssClass)
 
   def add(cssClass: Option[CssClass]): XmlNode.Element = cssClass.fold(this)(add)
