@@ -1,21 +1,16 @@
 = org.podval.xml
-:toc:
+:toc: macro
 :toclevels: 2
 
 image:https://img.shields.io/maven-central/v/org.podval/org.podval.xml[Maven Central,link=https://central.sonatype.com/artifact/org.podval/org.podval.xml]
 
 Dialect-aware XML for Scala 3: parse, write, transform, and bind documents.
 
-Maven coordinates: `org.podval:org.podval.xml:<version>`
-
 ----
 implementation 'org.podval:org.podval.xml:<version>'
 ----
 
-`zio-blocks-schema` comes in transitively (`XmlCodec`).
-
-API contracts live in Scaladoc on the types below.
-This file is the user-facing map: coordinates, how to start, and which extra dependencies to add.
+toc::[]
 
 == Parse
 
