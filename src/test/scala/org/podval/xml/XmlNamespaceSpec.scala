@@ -401,3 +401,29 @@ final class XmlNamespaceSpec extends AnyFunSuite:
     assert(round.attr(XmlAttribute.XmlId).contains("n1"))
     assert(children(round).head.name.namespace.contains(tei))
   }
+
+  test("set and remove by qName preserve inherited prefix URI without duplicating attribute") {
+    val child: Xml.Element = XmlParser.parseXmlOrThrow(
+      """<outer xmlns:p="http://example.com/p"><inner p:a="1"/></outer>"""
+    ).childElements.head
+    val updated: Xml.Element = child.set("p:a", "2")
+    assert(updated.getAttributes.length == 1)
+    val (name, value) = updated.getAttributes.head
+    assert(name.qName == "p:a")
+    assert(name.uri.contains("http://example.com/p"))
+    assert(value == "2")
+
+    val sibling: Xml.Element = updated.set("p:b", "3")
+    assert(sibling.getAttributes.find(_._1.qName == "p:b").flatMap(_._1.uri).contains("http://example.com/p"))
+
+    val removed: Xml.Element = updated.remove("p:a")
+    assert(removed.getAttributes.isEmpty)
+
+    val customXlink: Xml.Element = XmlParser.parseXmlOrThrow(
+      """<outer xmlns:xlink="http://example.com/other"><inner xlink:href="a"/></outer>"""
+    ).childElements.head
+    val updatedXlink: Xml.Element = customXlink.set("xlink:href", "b")
+    assert(updatedXlink.getAttributes.length == 1)
+    assert(updatedXlink.getAttributes.head._1.uri.contains("http://example.com/other"))
+    assert(updatedXlink.getAttributes.head._2 == "b")
+  }
