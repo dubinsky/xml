@@ -191,3 +191,14 @@ final class XmlNodeMembersSpec extends AnyFunSuite:
     assert(replaced.getAttributes.map(_._1.qName) == Seq("id"))
     assert(replaced.get("id").contains("b"))
   }
+
+  test("XmlSyntax handles large text and supplementary code points linearly") {
+    val large: String = ("abc\uD800\uDC00def" * 20000)
+    assert(XmlSyntax.isXmlChars(large))
+    assert(Xml.text(large).asText.contains(large))
+    assert(!XmlSyntax.isXmlChars(large + "\u0000"))
+    assert(!XmlSyntax.isXmlChars(large + "\uD800"))
+    assert(XmlSyntax.isName("\uD800\uDC00a"))
+    assert(XmlSyntax.isNcName("\uD800\uDC00a"))
+    assert(!XmlSyntax.isName("\uD800"))
+  }

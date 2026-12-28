@@ -36,19 +36,20 @@ private[xml] object XmlSyntax:
     value.contains('"') && value.contains('\'')
 
   private def startsWith(value: String, pred: Int => Boolean): Boolean =
-    first(value).exists((cp, _) => pred(cp))
+    value.nonEmpty && pred(value.codePointAt(0))
 
   private def restAre(value: String, pred: Int => Boolean): Boolean =
-    first(value).forall((_, rest) => forallCodePoints(rest)(pred))
+    if value.isEmpty then true
+    else forallCodePointsFrom(value, Character.charCount(value.codePointAt(0)), pred)
+
+  private def forallCodePoints(value: String)(pred: Int => Boolean): Boolean =
+    forallCodePointsFrom(value, 0, pred)
 
   @tailrec
-  private def forallCodePoints(rest: String)(pred: Int => Boolean): Boolean = first(rest) match
-    case None => true
-    case Some((cp, tail)) => pred(cp) && forallCodePoints(tail)(pred)
-
-  private def first(value: String): Option[(Int, String)] = Option.when(value.nonEmpty):
-    val cp: Int = value.codePointAt(0)
-    cp -> value.substring(Character.charCount(cp))
+  private def forallCodePointsFrom(value: String, index: Int, pred: Int => Boolean): Boolean =
+    if index >= value.length then true else
+      val cp: Int = value.codePointAt(index)
+      pred(cp) && forallCodePointsFrom(value, index + Character.charCount(cp), pred)
 
   private def isNcNameStart(cp: Int): Boolean = cp != ':' && isNameStart(cp)
 
