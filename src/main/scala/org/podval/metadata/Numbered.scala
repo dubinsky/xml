@@ -21,7 +21,7 @@ trait Numbered[T] extends Ordered[Numbered[T]]:
 
   final def -(that: Numbered[T]): Int = this.number - that.number
 
-  override def compare(that: Numbered[T]): Int = this.number - that.number
+  override def compare(that: Numbered[T]): Int = Integer.compare(this.number, that.number)
 
   override def equals(other: Any): Boolean = other.isInstanceOf[Numbered[?]] && {
     val that: Numbered[?] = other.asInstanceOf[Numbered[?]]

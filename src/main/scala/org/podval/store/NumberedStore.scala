@@ -19,7 +19,7 @@ trait NumberedStore extends Store with Numbered[NumberedStore]:
   override def compare(that: Numbered[NumberedStore]): Int = that match
     case other: NumberedStore =>
       if oneOf eq other.oneOf
-      then this.number - other.number
+      then Integer.compare(this.number, other.number)
       else Integer.compare(oneOf.parentId, other.oneOf.parentId)
     case _ => super.compare(that)
       
