@@ -20,15 +20,12 @@ final class XmlDslSpec extends AnyFunSuite:
       "text",
       code("c")
     )
-    val children: Seq[String] = el.getChildren.map: node =>
-      node.fold(
-        element = e => e.getName.qName,
-        text = identity,
-        cdata = identity,
-        comment = identity,
-        processingInstruction = (target, _) => target,
-        unknown = "?"
-      )
+    val children: Seq[String] = el.getChildren.map:
+      case e: Xml.Element => e.getName.qName
+      case XmlNode.Text(text) => text
+      case XmlNode.CData(text) => text
+      case XmlNode.Comment(text) => text
+      case XmlNode.ProcessingInstruction(target, _) => target
     assert(children == Seq("p", "span", "em", "text", "code"))
   }
 
