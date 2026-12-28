@@ -213,3 +213,17 @@ final class XmlNodeMembersSpec extends AnyFunSuite:
     assert(wsId.copyXmlId.getId.contains("x1"))
     assert(Xml.element(XmlElement.Div).set(XmlAttribute.Id, "  keep  ").copyXmlId.getId.contains("  keep  "))
   }
+
+  test("removeClass, remove, and removeClasses drop matching tokens and leave non-matches untouched") {
+    val bare: Xml.Element = Xml.element(XmlElement.Div)
+    assert(bare.removeClass("a") eq bare)
+    assert(bare.removeClasses(Set("a")) eq bare)
+    assert(bare.get(XmlAttribute.CssClass).isEmpty)
+
+    val token: CssClass = new CssClass("b")
+    val el: Xml.Element = bare.set(XmlAttribute.CssClass, "a b c")
+    assert(el.removeClass("missing") eq el)
+    assert(el.remove(token).getClasses == Seq("a", "c"))
+    assert(el.removeClasses(Set("a", "c")).getClasses == Seq("b"))
+    assert(el.removeClasses(Set("x", "y")) eq el)
+  }

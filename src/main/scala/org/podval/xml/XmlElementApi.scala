@@ -228,6 +228,21 @@ private[xml] trait XmlElementApi:
     then this
     else setClasses(list.appended(cssClass))
 
+  def remove(cssClass: CssClass): XmlNode.Element = removeClass(cssClass.name)
+
+  def removeClass(cssClass: String): XmlNode.Element =
+    val list: Seq[String] = getClasses
+    if !list.contains(cssClass)
+    then this
+    else setClasses(list.filterNot(_ == cssClass))
+
+  def removeClasses(classes: Set[String]): XmlNode.Element =
+    val list: Seq[String] = getClasses
+    val remaining: Seq[String] = list.filterNot(classes.contains)
+    if remaining.length == list.length
+    then this
+    else setClasses(remaining)
+
   def getPrefixedClasses(prefix: String): Seq[String] = getClasses
     .filter(_.startsWith(s"$prefix-"))
     .map(_.drop(prefix.length + 1))
