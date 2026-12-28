@@ -69,16 +69,26 @@ object XmlWriter:
     val child: NsScope = synthesized.foldLeft(afterDeclared): (scope, pair) =>
       val (name, value) = pair
       declaredPrefix(name).fold(scope)(prefix => scope.bind(prefix, value))
-    requireBoundPrefixes(element.getName +: existing.map(_._1), child)
+    requireBoundPrefixes(element.getName, existing.map(_._1), child)
     (XmlName.asPairs(synthesized ++ existing), child)
 
   /** Prefixed names with no URI are legal only when that prefix is already bound. */
-  private def requireBoundPrefixes(names: Seq[XmlName], scope: NsScope): Unit =
-    names.foreach: name =>
+  private def requireBoundPrefixes(
+    elementName: XmlName,
+    attrNames: Seq[XmlName],
+    scope: NsScope
+  ): Unit =
+    (elementName +: attrNames).foreach: name =>
       if !name.isXmlnsDeclaration then
         name.prefix.filter(_.nonEmpty).foreach: prefix =>
           if name.uri.isEmpty && scope.get(Some(prefix)).isEmpty then
             throw XmlError(s"Unbound prefix: $prefix on ${name.qName}")
+    if elementName.prefix.forall(_.isEmpty) then
+      elementName.uri.foreach: uri =>
+        if !scope.get(None).contains(uri) then
+          throw XmlError(
+            s"Conflicting default namespace on ${elementName.qName}: declared ${scope.get(None).getOrElse("")}, expected $uri"
+          )
 
   private def neededDeclaration(
     name: XmlName,
@@ -248,6 +258,8 @@ object XmlWriter:
         tokenize(rest, more.reverse ::: acc)
 
   private def squashBigWhitespace(what: String): String = what
+    .replace("\r\n", " ")
+    .replace('\r', ' ')
     .replace('\n', ' ')
     .replace('\t', ' ')
 
