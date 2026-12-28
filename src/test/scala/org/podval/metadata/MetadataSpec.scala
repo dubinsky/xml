@@ -194,6 +194,7 @@ final class MetadataSpec extends AnyFunSuite:
     assert(names.find("archives").isEmpty)
     assert(decodeName("""<name lang="en" n="archive" plural=""/>""").isLeft)
     assert(decodeName("""<name lang="en" n="archive" few="   "/>""").isLeft)
+    intercept[IllegalArgumentException](Name("archive", en, plural = Some("   ")))
   }
 
   test("term codec: selector yes, ids, and where a grammatical attribute may sit") {

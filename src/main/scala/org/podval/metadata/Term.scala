@@ -1,6 +1,6 @@
 package org.podval.metadata
 
-import org.podval.xml.{XmlCodec, XmlError}
+import org.podval.xml.XmlCodec
 import zio.blocks.schema.Schema
 import zio.blocks.typeid.TypeId
 
@@ -26,6 +26,11 @@ final case class Term(
   /** Axis flag. Not `org.podval.store.Selector`. Lookup is `import org.podval.store.selector` (the extension in `By.scala`). */
   selector: Boolean = false
 ) extends HasNames derives CanEqual:
+  require(id.trim.nonEmpty, "Blank 'id'")
+  require(names.names.nonEmpty, "No names")
+  Term.checkGrammatical(id, names.names)
+  requireSelectorEnglish()
+
   def plural(spec: Language.Spec): Option[String] = names.doFind(spec).plural
 
   /** Plural form for `n`. A spec with no language throws
@@ -56,13 +61,7 @@ object Term:
     given schema: Schema[Data] = Schema.derived
 
   private def fromData(data: Data): Term =
-    val id: String = data.id.trim
-    if id.isEmpty then throw XmlError("Blank 'id'")
-    if data.names.isEmpty then throw XmlError("No names")
-    checkGrammatical(id, data.names)
-    val term: Term = Term(id, Names(data.names), data.selector.getOrElse(false))
-    term.requireSelectorEnglish()
-    term
+    Term(data.id.trim, Names(data.names), data.selector.getOrElse(false))
 
   private def toData(value: Term): Data = Data(
     id = value.id,
@@ -83,7 +82,8 @@ object Term:
           Option.when(name.many.isDefined)("many"),
           Option.when(name.two.isDefined)("two")
         ).flatten
-        if present.nonEmpty then throw XmlError(
+        require(
+          present.isEmpty,
           s"Term $id: ${present.mkString(", ")} is not on the first name of ${name.languageSpec}"
         )
         seen
