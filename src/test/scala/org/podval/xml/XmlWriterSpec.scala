@@ -482,16 +482,11 @@ final class XmlWriterSpec extends AnyFunSuite:
       "<root xml:space=\"preserve\">a  b<p xml:space=\"default\">c  d\ne</p>f  g</root>"
     )
     val dumped: String = render(xml)
-    assert(dumped.contains("a  b"), dumped)
-    assert(dumped.contains("f  g"), dumped)
-    assert(!dumped.contains("c  d"), dumped)
-    assert(!dumped.contains("c  d\ne"), dumped)
+    assert(dumped == "<root xml:space=\"preserve\">a  b<p xml:space=\"default\">c d e</p>f  g</root>\n", dumped)
     val round: Xml.Element = parseWritten(dumped)
-    assert(round.getChildren.flatMap(_.asText).mkString.contains("a  b"), dumped)
-    assert(round.getChildren.flatMap(_.asText).mkString.contains("f  g"), dumped)
+    assert(round.getChildren.flatMap(_.asText).mkString == "a  bf  g", dumped)
     val inner: String = textOf(round.childElements.head)
-    assert(inner != "c  d\ne", dumped)
-    assert(!inner.contains("  "), dumped)
+    assert(inner == "c d e", dumped)
   }
 
   test("xml:space preserve on a child of a mixed parent keeps that child's whitespace") {
@@ -686,8 +681,23 @@ final class XmlWriterSpec extends AnyFunSuite:
       )
     )
     val dumped: String = XmlWriterConfig(preformat = Set("pre")).render(xml)
-    assert(dumped.contains("<pre>b\nc</pre>"), dumped)
-    assert(!dumped.contains("b\n  c"), dumped)
+    assert(dumped == "<pre>a\n<pre>b\nc</pre>\nd</pre>\n", dumped)
+  }
+
+  test("preformat and xml:space preserve do not insert newlines between adjacent children") {
+    val preConfig: XmlWriterConfig = XmlWriterConfig(preformat = Set("pre"))
+    val inlinePre: Xml.Element = XmlParser.parseXmlOrThrow(
+      "<pre>hello <span>world</span><!-- c --><![CDATA[x]]>!</pre>"
+    )
+    assert(
+      preConfig.render(inlinePre) == "<pre>hello <span>world</span><!-- c --><![CDATA[x]]>!</pre>\n"
+    )
+    val inlinePreserve: Xml.Element = XmlParser.parseXmlOrThrow(
+      "<p xml:space=\"preserve\">a  <span>b</span>  c</p>"
+    )
+    assert(
+      render(inlinePreserve) == "<p xml:space=\"preserve\">a  <span>b</span>  c</p>\n"
+    )
   }
 
   test("conflicting prefix or default namespace binding throws XmlError") {
