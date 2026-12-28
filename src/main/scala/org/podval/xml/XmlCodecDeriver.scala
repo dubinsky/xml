@@ -89,6 +89,7 @@ class XmlCodecDeriver(
         new XmlCodec[Option[Any]]:
           override def elementName: String = innerCodec.elementName
           override def isRecordLike: Boolean = innerCodec.isRecordLike
+          override def isIdentity: Boolean = innerCodec.isIdentity
           override def caseNames: Seq[String] = innerCodec.caseNames
           override def isEnumeration: Boolean = innerCodec.isEnumeration
           override def unsafeDecode(element: Xml.Element): Option[Any] =

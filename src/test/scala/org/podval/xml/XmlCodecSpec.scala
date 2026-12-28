@@ -526,6 +526,9 @@ final class XmlCodecSpec extends AnyFunSuite:
     val decoded: (ChapterDto, String) = codec.decode(parse("""<chapter n="7"/>""")).toOption.get
     assert(decoded == ((ChapterDto(7), "chapter")))
     assert(codec.encode(decoded).get("n").contains("7"))
+    val textErr: XmlError = intercept[XmlError](codec.encodeText(decoded))
+    assert(textErr.getMessage.contains("transformDecode"), textErr.getMessage)
+    assert(XmlCodec.derived[Option[Xml.Element]].isIdentity)
   }
 
   test("recursive record through Seq derives and round-trips cleanly") {

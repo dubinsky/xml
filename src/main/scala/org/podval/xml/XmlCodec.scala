@@ -198,7 +198,7 @@ object XmlCodec:
       codec.registeredType match
         case Some(id) => (id, codec)
         case None =>
-          throw XmlError("XmlCodec.derived expects a codec from XmlCodec.derived")
+          throw XmlError("XmlCodec.derived expects a codec with registeredType set (e.g. from XmlCodec.derived)")
     val rootName: Option[(String, String)] = element.map(schema.reflect.typeId.fullName -> _)
     // Deriving `Name` itself cannot read `Name.codec`: that value is this derivation.
     val registerName: Boolean = schema.reflect.typeId.fullName != TypeId.of[Name].fullName
@@ -294,7 +294,8 @@ trait XmlCodec[A]:
         inner.encodeNamed(name, from(value))
       override def unsafeDecodeText(text: String): B =
         throw XmlError("XmlCodec.transformDecode does not decode from text")
-      override def encodeText(value: B): String = inner.encodeText(from(value))
+      override def encodeText(value: B): String =
+        throw XmlError("XmlCodec.transformDecode does not encode as text")
 
   def unsafeDecodeText(text: String): A =
     throw XmlError("Type does not decode from text")
