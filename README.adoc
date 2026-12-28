@@ -6,9 +6,6 @@ image:https://img.shields.io/maven-central/v/org.podval/org.podval.xml[Maven Cen
 
 Dialect-aware XML for Scala 3: parse, write, transform, and bind documents.
 
-----
-implementation 'org.podval:org.podval.xml:<version>'
-----
 
 toc::[]
 
