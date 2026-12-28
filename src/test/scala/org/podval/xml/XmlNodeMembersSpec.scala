@@ -145,6 +145,18 @@ final class XmlNodeMembersSpec extends AnyFunSuite:
     assert(element.get(XmlAttribute.XmlId).contains("b"))
   }
 
+  test("updateChildren transforms an element's children") {
+    val el: Xml.Element = Xml.element(
+      XmlElement.Div.qName,
+      Seq.empty,
+      Seq(Xml.text(" "), Xml.element(XmlElement.P).setText("a"), Xml.element(XmlElement.Span).setText("b"))
+    )
+    val stripped: Xml.Element = el.updateChildren(_.filterNot(_.isWhitespace))
+    assert(stripped.getChildren.length == 2)
+    val mapped: Xml.Element = stripped.updateChildren(_.map(node => node.asElement.fold(node)(_.addClass("x"))))
+    assert(mapped.childElements.forall(_.hasClass("x")))
+  }
+
   test("owned nodes reject illegal Char content, comments, PI targets, and duplicate attributes") {
     def rejected(fragment: String)(construct: => Any): Unit =
       val error: IllegalArgumentException = intercept[IllegalArgumentException](construct)
