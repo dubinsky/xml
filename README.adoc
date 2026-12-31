@@ -154,7 +154,6 @@ HTML parse used TagSoup 1.2.1 from July 2026. TagSoup repairs markup from its ow
 
 jsoup 1.24.1 implements the WHATWG HTML parsing algorithm, is maintained, and is the parser this library uses now. The synthesized `html`, `head`, and `body` follow the HTML rules. A bare `<td>` or `<tr>` is dropped in body context, which is what a browser does; xml does not guess a fragment context to put those elements back.
 
-
 == Build
 
 Scala 3.10, JDK 25 (`-java-output-version:25`).
