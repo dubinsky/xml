@@ -487,6 +487,10 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(fragment(
       "<svg><foreignObject><script></script><![CDATA[x>y<head>z]]></foreignObject></svg>"
     ).isNamed("svg"))
+    Seq("style", "title", "textarea", "iframe", "xmp", "noembed", "noframes").foreach: tag =>
+      assert(fragment(
+        s"<svg><foreignObject><$tag></$tag><![CDATA[x>y<head>z]]></foreignObject></svg>"
+      ).isNamed("svg"), tag)
     assert(fragment("<svg><font title=\" color=red\"><![CDATA[x>y<head>z]]></font></svg>").isNamed("svg"))
     assert(fragment(
       "<math><annotation-xml foo=\" encoding=text/html \"><foo><![CDATA[x>y<head>z]]></foo></annotation-xml></math>"

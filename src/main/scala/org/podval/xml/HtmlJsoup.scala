@@ -342,9 +342,6 @@ private[xml] object HtmlJsoup:
     if stack.lastOption.exists(_.ns != HtmlNs) && (tag == "br" || tag == "p") then breakoutToHtml(stack)
     val matchAt: Int = stack.lastIndexWhere(element => element.name.equalsIgnoreCase(rawName) || element.name.equalsIgnoreCase(tag))
     if matchAt >= 0 then stack.remove(matchAt, stack.length - matchAt)
-    else if stack.exists(_.ns == HtmlNs) then
-      val htmlAt: Int = stack.lastIndexWhere(_.name.equalsIgnoreCase(tag))
-      if htmlAt >= 0 then stack.remove(htmlAt, stack.length - htmlAt)
 
   private def skipsRawText(opened: OpenElement): Boolean =
     opened.name.equalsIgnoreCase("script") ||
