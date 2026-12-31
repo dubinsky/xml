@@ -16,7 +16,8 @@ import scala.util.control.NonFatal
   * jsoup 1.24.1 `Parser.parseInput(String, String)` keeps a leading `U+FEFF`
   * and a CR. This object strips one leading BOM and rewrites CR and CRLF to
   * LF before the parse. `Xml` cannot store C0 controls other than tab and LF,
-  * so those controls are dropped on conversion. An HTML comment may contain
+  * so those controls are dropped on conversion. A NUL in an attribute is
+  * U+FFFD and stays. An HTML comment may contain
   * `--` or end with `-`; conversion rewrites those so the comment is an XML
   * comment.
   */
@@ -26,9 +27,6 @@ private[xml] object HtmlJsoup:
       val doc: Document = Parser.htmlParser.parseInput(prepare(content), "")
       Right(toXmlDocument(doc))
     catch case NonFatal(e) => Left(e)
-
-  def parseDocumentOption(content: String): Either[Throwable, Option[XmlDocument[Xml.Element]]] =
-    parseDocument(content).map(Some(_))
 
   private[xml] def prepare(content: String): String =
     val withoutBom: String =
@@ -141,7 +139,7 @@ private[xml] object HtmlJsoup:
     val publicId: Option[String] = Option(dt.publicId).filter(_.nonEmpty)
     val systemId: Option[String] = Option(dt.systemId).filter(_.nonEmpty)
     try Some(XmlDoctype(name, publicId, systemId.orElse(publicId.map(_ => ""))))
-    catch case _: IllegalArgumentException => Some(XmlDoctype("html"))
+    catch case _: IllegalArgumentException => None
 
   private def toElement(element: Element): Xml.Element =
     val attrs: Seq[(String, String)] = element.attributes.asList.asScala.toSeq.map: attribute =>
@@ -166,8 +164,8 @@ private[xml] object HtmlJsoup:
     Xml.comment(cleaned).collect { case comment: XmlMisc => comment }
 
   private def xmlPi(target: String, data: String): Option[XmlMisc] =
-    Xml.processingInstruction(target, xmlChars(data)).collect { case pi: XmlMisc => pi }
-      .orElse(xmlComment(s"?$target $data"))
+    try Xml.processingInstruction(target, xmlChars(data)).collect { case pi: XmlMisc => pi }
+    catch case _: IllegalArgumentException => xmlComment(s"?$target $data")
 
   private def xmlChars(value: String): String =
     value.codePoints.toArray.filter(cp => cp == '\t' || cp == '\n' || XmlSyntax.isChar(cp))
@@ -184,34 +182,42 @@ private[xml] object HtmlJsoup:
     val start: Int = indexOfStartTag(prepared, "html")
     if start < 0 then false else
       val afterName: Int = start + 1 + "html".length
-      val next: Int = skipSpace(prepared, afterName)
-      next < prepared.length && prepared.charAt(next) != '>' && prepared.charAt(next) != '/'
+      val rest: String = prepared.drop(afterName).dropWhile(_ <= ' ')
+      rest.nonEmpty && rest.head != '>' && rest.head != '/'
 
   private def indexOfStartTag(source: String, name: String): Int =
-    var found: Int = -1
-    var from: Int = 0
-    while found < 0 && from < source.length do
+    @scala.annotation.tailrec
+    def loop(from: Int): Int =
       val start: Int = source.indexOf('<', from)
-      if start < 0 then from = source.length
+      if start < 0 then -1
       else
         val afterLt: Int = start + 1
-        if source.startsWith("!--", afterLt) then
-          val end: Int = source.indexOf("-->", afterLt + 3)
-          from = if end < 0 then source.length else end + 3
-        else if afterLt < source.length && source.charAt(afterLt) == '?' then
-          val end: Int = source.indexOf("?>", afterLt + 1)
-          from = if end < 0 then source.length else end + 2
-        else if afterLt < source.length && (source.charAt(afterLt) == '!' || source.charAt(afterLt) == '/') then
-          from = skipTag(source, afterLt + 1)
+        if source.startsWith("!--", afterLt) then loop(commentEnd(source, afterLt + 3))
+        else if source.startsWith("?", afterLt) then loop(piEnd(source, afterLt + 1))
+        else if source.startsWith("!", afterLt) || source.startsWith("/", afterLt) then
+          loop(skipTag(source, afterLt + 1))
         else if startsWithAsciiIgnoreCase(source, afterLt, name) && tagNameEnds(source, afterLt + name.length) then
-          found = start
+          start
         else
-          var nameEnd: Int = afterLt
-          while nameEnd < source.length && isTagNameChar(source.charAt(nameEnd)) do nameEnd += 1
-          val tagName: String = source.substring(afterLt, nameEnd)
+          val tagName: String = source.drop(afterLt).takeWhile(isTagNameChar)
           val afterTag: Int = skipTag(source, afterLt)
-          from = if isRawTextElement(tagName) then skipRawText(source, afterTag, tagName) else afterTag
-    found
+          loop(if isRawTextElement(tagName) then skipRawText(source, afterTag, tagName) else afterTag)
+    loop(0)
+
+  /** jsoup 1.24.1 `CommentEnd` closes `-->`; `CommentEndBang` also closes `--!>`. */
+  private def commentEnd(source: String, from: Int): Int =
+    val dash: Int = source.indexOf("-->", from)
+    val bang: Int = source.indexOf("--!>", from)
+    (dash, bang) match
+      case (-1, -1) => source.length
+      case (-1, end) => end + 4
+      case (end, -1) => end + 3
+      case (dashEnd, bangEnd) => if bangEnd < dashEnd then bangEnd + 4 else dashEnd + 3
+
+  /** jsoup 1.24.1 HTML `ProcessingInstructionData` closes at `>` as well as `?>`. */
+  private def piEnd(source: String, from: Int): Int =
+    val close: Int = source.indexOf('>', from)
+    if close < 0 then source.length else close + 1
 
   /** ASCII case-insensitive start tag, scanned by index.
     * Comments, PIs, declarations, end tags, quoted attribute values, and raw-text
@@ -243,15 +249,7 @@ private[xml] object HtmlJsoup:
     text.regionMatches(true, from, name, 0, name.length)
 
   private def tagNameEnds(text: String, index: Int): Boolean =
-    index >= text.length || {
-      val c: Char = text.charAt(index)
-      c <= ' ' || c == '>' || c == '/'
-    }
-
-  private def skipSpace(source: String, from: Int): Int =
-    var i: Int = from
-    while i < source.length && source.charAt(i) <= ' ' do i += 1
-    i
+    text.drop(index).headOption.forall(c => c <= ' ' || c == '>' || c == '/')
 
   /** Index after the next unquoted `>` of a tag, or `source.length` if the tag does not close. */
   private def skipTag(source: String, from: Int): Int =

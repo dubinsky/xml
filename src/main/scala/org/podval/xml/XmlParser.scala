@@ -88,7 +88,8 @@ object XmlParser:
     * element"))`. One leading `U+FEFF` is dropped. A second leading `U+FEFF`
     * stays as character data, so `parseHtml` fails because that leftover is
     * non-whitespace text. CR and CRLF become LF. C0 controls other than tab
-    * and LF are dropped so the tree stays XML. The first of a repeated
+    * and LF are dropped so the tree stays XML. A NUL in an attribute becomes
+    * U+FFFD. The first of a repeated
     * attribute wins. `<?xml …?>` and `<?xml-stylesheet …?>` are comments.
     * A name that is not an XML NCName is `Left`.
     */
@@ -105,25 +106,24 @@ object XmlParser:
     * A real document is `Right(Seq(html))`. Empty or whitespace-only input is
     * `Right(Seq.empty)`. Several roots stay in order. One leading `U+FEFF` is
     * dropped. A second leading `U+FEFF` stays as a text node. CR and CRLF
-    * become LF. A name that is not an XML NCName is `Left`.
+    * become LF. C0 controls other than tab and LF are dropped, except a NUL
+    * in an attribute becomes U+FFFD. The first of a repeated attribute wins.
+    * A name that is not an XML NCName is `Left`.
     */
   def parseHtmlFragment(content: String): Either[XmlError, Xml.Nodes] =
-    parseHtmlDocumentAllowEmpty(content).map:
-      case None => Seq.empty
-      case Some(document) => HtmlJsoup.fragmentNodes(document, HtmlJsoup.prepare(content))
+    parseHtmlDocumentAllowEmpty(content).map: document =>
+      HtmlJsoup.fragmentNodes(document, HtmlJsoup.prepare(content))
 
   private def parseHtmlDocument(content: String): Either[XmlError, XmlDocument[Xml.Element]] =
-    parseHtmlDocumentAllowEmpty(content).flatMap:
-      case None => Left(XmlError("HTML has no element"))
-      case Some(document) => Right(document)
+    parseHtmlDocumentAllowEmpty(content)
 
   private def parseHtmlDocumentAllowEmpty(
     content: String
-  ): Either[XmlError, Option[XmlDocument[Xml.Element]]] =
+  ): Either[XmlError, XmlDocument[Xml.Element]] =
     if XmlParserSax.hasInternalSubset(content) then
       Left(XmlError("Doctype internal subset is not supported"))
     else
-      HtmlJsoup.parseDocumentOption(content).left.map(asXmlError())
+      HtmlJsoup.parseDocument(content).left.map(asXmlError())
 
   /** SAX, not StAX: JDK SAX preserves CDATA via `LexicalHandler`.
     * An empty CDATA section is kept as an empty CDATA child.
