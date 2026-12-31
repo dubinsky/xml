@@ -164,72 +164,20 @@ private[xml] object HtmlTagSoup:
     nodes.flatMap(_.asElement).map(_.getName.localName.toLowerCase).toSet
 
   private def unwrapRepairSeq(nodes: Xml.Nodes, source: String, cursor: TagCursor): Xml.Nodes =
-    nodes match
-      case Seq() => Seq.empty
-      case node +: rest =>
-        node.asElement match
-          case Some(element) if cursor.peek.exists(_.name == element.getName.localName.toLowerCase) =>
-            val tag: SourceTag = cursor.peek.get
-            cursor.consumeStart()
-            val kept: Xml.Element =
-              element.setChildren(unwrapRepairSeq(element.getChildren, source, cursor))
-            val name: String = kept.getName.localName.toLowerCase
-            val (continued, remaining) = takeSplitContinuations(rest, name, tag, source, cursor)
-            (kept +: continued) ++ unwrapRepairSeq(remaining, source, cursor)
-          case _ =>
-            unwrapRepairNode(node, source, cursor) ++ unwrapRepairSeq(rest, source, cursor)
-
-  // TagSoup foster-parents text out of a table and reopens the same source element.
-  // A later same-name element stays while the next source tag is still inside that element.
-  private def takeSplitContinuations(
-    nodes: Xml.Nodes,
-    name: String,
-    tag: SourceTag,
-    source: String,
-    cursor: TagCursor
-  ): (Xml.Nodes, Xml.Nodes) =
-    nodes match
-      case Seq() => (Seq.empty, Seq.empty)
-      case node +: rest =>
-        node.asElement match
-          case None =>
-            val (between, after) = rest.span(_.asElement.isEmpty)
-            after.headOption.flatMap(_.asElement) match
-              case Some(element) if isSplitContinuation(element, name, tag, source, cursor) =>
-                val kept: Xml.Element =
-                  element.setChildren(unwrapRepairSeq(element.getChildren, source, cursor))
-                val (continued, remaining) =
-                  takeSplitContinuations(after.tail, name, tag, source, cursor)
-                ((node +: between) ++ (kept +: continued), remaining)
-              case _ =>
-                (Seq.empty, nodes)
-          case Some(element) if isSplitContinuation(element, name, tag, source, cursor) =>
-            val kept: Xml.Element =
-              element.setChildren(unwrapRepairSeq(element.getChildren, source, cursor))
-            val (continued, remaining) = takeSplitContinuations(rest, name, tag, source, cursor)
-            (kept +: continued, remaining)
-          case _ =>
-            (Seq.empty, nodes)
-
-  private def isSplitContinuation(
-    element: Xml.Element,
-    name: String,
-    tag: SourceTag,
-    source: String,
-    cursor: TagCursor
-  ): Boolean =
-    element.getName.localName.equalsIgnoreCase(name) &&
-      cursor.peek.exists(next => insideSourceElement(source, tag, next))
-
-  private def insideSourceElement(source: String, tag: SourceTag, next: SourceTag): Boolean =
-    next.start > tag.start && matchingEnd(source, tag).forall(next.start < _)
+    nodes.flatMap(unwrapRepairNode(_, source, cursor))
 
   private def unwrapRepairNode(node: XmlNode, source: String, cursor: TagCursor): Xml.Nodes =
     node.asElement match
       case None => Seq(node)
       case Some(element) =>
         val name: String = element.getName.localName.toLowerCase
-        cursor.peek match
+        if cursor.peek.exists(_.name == name) then
+          cursor.consumeStart()
+          Seq(element.setChildren(unwrapRepairSeq(element.getChildren, source, cursor)))
+        // TagSoup can close and reopen the same source element around foster-parented content.
+        else if cursor.stillOpen(source, name) then
+          Seq(element.setChildren(unwrapRepairSeq(element.getChildren, source, cursor)))
+        else cursor.peek match
           case Some(tag) if repairWrappers.contains(name) && onRepairChain(name, tag.name) =>
             unwrapRepairSeq(element.getChildren, source, cursor)
           case None if repairWrappers.contains(name) =>
@@ -249,11 +197,19 @@ private[xml] object HtmlTagSoup:
 
   private final class TagCursor(tags: Seq[SourceTag]):
     private var index: Int = 0
+    private var open: List[SourceTag] = Nil
 
     def peek: Option[SourceTag] = tags.lift(index)
 
     def consumeStart(): Unit =
+      tags.lift(index).foreach(tag => open = tag +: open)
       index += 1
+
+    def stillOpen(source: String, name: String): Boolean =
+      open.find(_.name == name).exists: tag =>
+        matchingEnd(source, tag) match
+          case Some(end) => peek.exists(next => next.start > tag.start && next.start < end)
+          case None => peek.forall(_.start > tag.start)
 
   /** A source `<html` start tag with any attribute, including `xmlns` that TagSoup drops. */
   private def htmlStartTagHasAttribute(source: String): Boolean =
