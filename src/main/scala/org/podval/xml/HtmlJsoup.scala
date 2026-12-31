@@ -135,7 +135,7 @@ private[xml] object HtmlJsoup:
     case _ => Seq.empty
 
   private def toDoctype(dt: DocumentType): Option[XmlDoctype] =
-    val name: String = Option(dt.name).filter(_.nonEmpty).getOrElse("html")
+    val name: String = Option(dt.name).getOrElse("")
     val publicId: Option[String] = Option(dt.publicId).filter(_.nonEmpty)
     val systemId: Option[String] = Option(dt.systemId).filter(_.nonEmpty)
     try Some(XmlDoctype(name, publicId, systemId.orElse(publicId.map(_ => ""))))
@@ -192,27 +192,38 @@ private[xml] object HtmlJsoup:
       if start < 0 then -1
       else
         val afterLt: Int = start + 1
-        if source.startsWith("!--", afterLt) then loop(commentEnd(source, afterLt + 3))
+        if source.startsWith("!--", afterLt) then loop(commentEnd(source, start))
         else if source.startsWith("?", afterLt) then loop(piEnd(source, afterLt + 1))
         else if source.startsWith("!", afterLt) || source.startsWith("/", afterLt) then
-          loop(skipTag(source, afterLt + 1))
+          loop(skipHtmlTag(source, afterLt + 1))
         else if startsWithAsciiIgnoreCase(source, afterLt, name) && tagNameEnds(source, afterLt + name.length) then
           start
         else
           val tagName: String = source.drop(afterLt).takeWhile(isTagNameChar)
-          val afterTag: Int = skipTag(source, afterLt)
-          loop(if isRawTextElement(tagName) then skipRawText(source, afterTag, tagName) else afterTag)
+          val afterTag: Int = skipHtmlTag(source, afterLt)
+          loop(
+            if tagName.equalsIgnoreCase("plaintext") then source.length
+            else if isRawTextElement(tagName) then skipRawText(source, afterTag, tagName)
+            else afterTag
+          )
     loop(0)
 
-  /** jsoup 1.24.1 `CommentEnd` closes `-->`; `CommentEndBang` also closes `--!>`. */
-  private def commentEnd(source: String, from: Int): Int =
-    val dash: Int = source.indexOf("-->", from)
-    val bang: Int = source.indexOf("--!>", from)
-    (dash, bang) match
-      case (-1, -1) => source.length
-      case (-1, end) => end + 4
-      case (end, -1) => end + 3
-      case (dashEnd, bangEnd) => if bangEnd < dashEnd then bangEnd + 4 else dashEnd + 3
+  /** jsoup 1.24.1 `CommentStart` closes `<!-->`; `CommentStartDash` closes `<!--->`.
+    * `CommentEnd` closes `-->`; `CommentEndBang` also closes `--!>`.
+    */
+  private def commentEnd(source: String, start: Int): Int =
+    val afterOpen: String = source.drop(start + 4)
+    if afterOpen.startsWith(">") then start + 5
+    else if afterOpen.startsWith("->") then start + 6
+    else
+      val from: Int = start + 4
+      val dash: Int = source.indexOf("-->", from)
+      val bang: Int = source.indexOf("--!>", from)
+      (dash, bang) match
+        case (-1, -1) => source.length
+        case (-1, end) => end + 4
+        case (end, -1) => end + 3
+        case (dashEnd, bangEnd) => if bangEnd < dashEnd then bangEnd + 4 else dashEnd + 3
 
   /** jsoup 1.24.1 HTML `ProcessingInstructionData` closes at `>` as well as `?>`. */
   private def piEnd(source: String, from: Int): Int =
@@ -229,8 +240,10 @@ private[xml] object HtmlJsoup:
   private def isTagNameChar(c: Char): Boolean =
     c.isLetterOrDigit || c == '-' || c == ':'
 
+  /** jsoup 1.24.1 `TagSet.Html` data tags, plus `textarea` and `title` RCDATA, plus `plaintext`. */
   private def isRawTextElement(tagName: String): Boolean =
-    Seq("script", "style", "textarea", "title").exists(tagName.equalsIgnoreCase)
+    Seq("script", "style", "textarea", "title", "iframe", "noembed", "noframes", "xmp", "plaintext")
+      .exists(tagName.equalsIgnoreCase)
 
   private def skipRawText(source: String, from: Int, tagName: String): Int =
     val endTag: String = s"</$tagName"
@@ -241,7 +254,7 @@ private[xml] object HtmlJsoup:
         val endAfterName: Int = start + endTag.length
         if source.regionMatches(true, start, endTag, 0, endTag.length) &&
             tagNameEnds(source, endAfterName)
-        then skipTag(source, endAfterName)
+        then skipHtmlTag(source, endAfterName)
         else loop(start + 1)
     loop(from)
 
@@ -251,7 +264,36 @@ private[xml] object HtmlJsoup:
   private def tagNameEnds(text: String, index: Int): Boolean =
     text.drop(index).headOption.forall(c => c <= ' ' || c == '>' || c == '/')
 
-  /** Index after the next unquoted `>` of a tag, or `source.length` if the tag does not close. */
-  private def skipTag(source: String, from: Int): Int =
-    val close: Int = XmlSyntax.findUnquoted(source, from, '>')
-    if close < 0 then source.length else close + 1
+  /** Index after the next `>` of an HTML tag.
+    * jsoup 1.24.1 `AttributeValue_unquoted` keeps `'` and `"` in an unquoted value.
+    * A quote starts a quoted value only after `=`.
+    */
+  private def skipHtmlTag(source: String, from: Int): Int =
+    @scala.annotation.tailrec
+    def loop(rest: String, quote: Char, afterEquals: Boolean): Int =
+      if rest.isEmpty then source.length
+      else
+        val c: Char = rest.head
+        if quote != 0 then
+          loop(rest.tail, if c == quote then 0 else quote, afterEquals = false)
+        else if c == '>' then source.length - rest.tail.length
+        else if c == '=' then loop(rest.tail, quote = 0, afterEquals = true)
+        else if afterEquals && c <= ' ' then loop(rest.tail, quote = 0, afterEquals = true)
+        else if afterEquals && (c == '"' || c == '\'') then loop(rest.tail, quote = c, afterEquals = false)
+        else loop(rest.tail, quote = 0, afterEquals = false)
+    loop(source.drop(from), quote = 0, afterEquals = false)
+
+  /** HTML prolog scan for a doctype internal subset, using HTML comment and PI ends. */
+  private[xml] def hasHtmlInternalSubset(content: String): Boolean =
+    val source: String = prepare(content)
+    @scala.annotation.tailrec
+    def loop(rest: String): Boolean =
+      val trimmed: String = rest.dropWhile(c => c <= ' ')
+      if trimmed.startsWith("<!--") then loop(source.drop(commentEnd(source, source.length - trimmed.length)))
+      else if trimmed.startsWith("<?") then
+        loop(source.drop(piEnd(source, source.length - trimmed.length + 2)))
+      else if XmlSyntax.startsWithDoctype(trimmed, 0) then
+        val hit: Int = XmlSyntax.findUnquoted(trimmed, XmlSyntax.DoctypeOpen.length, '[', '>')
+        hit >= 0 && trimmed.drop(hit).startsWith("[")
+      else false
+    loop(source)

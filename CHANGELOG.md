@@ -199,8 +199,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   Invented `html` and attribute-less `head`/`body` unwrap.
   A real document is `Seq(html)`.
   Empty or whitespace-only input is `Seq.empty`.
-- TagSoup HTML parse sets external general entities, external parameter entities, and validation to `false`.
-  TagSoup 1.2.1 does not recognise `FEATURE_SECURE_PROCESSING`, so that feature stays unset.
+- HTML parse no longer uses a TagSoup SAX reader.
 - Owned `Xml` nodes reject ill-formed content at construction with `IllegalArgumentException`, matching `XmlName`,
   `XmlDoctype`, and `XmlDeclaration`. Text, CDATA, comments, processing instructions, and attribute values must be XML
   `Char`s. Comments must not contain `--` or end with `-`. Processing-instruction targets must be NCNames other than
