@@ -226,6 +226,12 @@ final class XmlParserSpec extends AnyFunSuite:
     val raw: Xml.Nodes =
       XmlParser.parseHtmlFragment("<textarea></textarea></textarea><li>b</li>").toOption.get
     assert(raw.flatMap(_.asElement).map(_.getName.localName) == Seq("textarea", "li"))
+    val nested: Xml.Element = XmlParser.parseHtmlOrThrow("<div><li>a</li></div>")
+    assert(nested.isNamed("div"))
+    assert(nested.childElements.map(_.getName.localName) == Seq("li"))
+    val stripped: Xml.Element = XmlParser.parseHtmlOrThrow("<html><body><li>a</li></body></html>")
+    assert(stripped.isNamed("li"))
+    assert(stripped.getText == "a")
   }
 
   test("parseHtml rejects a lowercase HTML doctype internal subset") {

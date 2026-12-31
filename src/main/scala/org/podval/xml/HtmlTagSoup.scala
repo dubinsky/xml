@@ -151,44 +151,35 @@ private[xml] object HtmlTagSoup:
   private val repairWrappers: Set[String] = repairParent.values.toSet
 
   private def unwrapRepairNodes(nodes: Xml.Nodes, source: String): Xml.Nodes =
-    val tags: Seq[SourceTag] = sourceStartTags(source)
+    val present: Set[String] = elementNames(nodes)
+    val tags: Seq[SourceTag] = sourceStartTags(source).filterNot: tag =>
+      Set("html", "head", "body").contains(tag.name) && !present.contains(tag.name)
     val cursor: TagCursor = TagCursor(tags)
-    unwrapRepairSeq(nodes, source, cursor, laterRootNames(nodes))
+    unwrapRepairSeq(nodes, source, cursor)
 
-  private def unwrapRepairSeq(
-    nodes: Xml.Nodes,
-    source: String,
-    cursor: TagCursor,
-    later: Seq[String]
-  ): Xml.Nodes =
-    nodes match
-      case Seq() => Seq.empty
-      case node +: rest =>
-        val restNames: Seq[String] = laterRootNames(rest)
-        unwrapRepairNode(node, source, cursor, restNames) ++ unwrapRepairSeq(rest, source, cursor, restNames)
+  private def elementNames(nodes: Xml.Nodes): Set[String] =
+    nodes.flatMap(_.asElement).map(_.getName.localName.toLowerCase).toSet
 
-  private def laterRootNames(nodes: Xml.Nodes): Seq[String] =
-    nodes.flatMap(_.asElement).map(_.getName.localName.toLowerCase)
+  private def unwrapRepairSeq(nodes: Xml.Nodes, source: String, cursor: TagCursor): Xml.Nodes =
+    nodes.flatMap(unwrapRepairNode(_, source, cursor))
 
-  private def unwrapRepairNode(
-    node: XmlNode,
-    source: String,
-    cursor: TagCursor,
-    later: Seq[String]
-  ): Xml.Nodes = node.asElement match
-    case None => Seq(node)
-    case Some(element) =>
-      val name: String = element.getName.localName.toLowerCase
-      cursor.peek match
-        case Some(tag) if tag.name == name =>
-          cursor.consumeKept(source, tag, later)
-          Seq(element)
-        case Some(tag) if repairWrappers.contains(name) && onRepairChain(name, tag.name) =>
-          unwrapRepairSeq(element.getChildren, source, cursor, later)
-        case None if repairWrappers.contains(name) =>
-          unwrapRepairSeq(element.getChildren, source, cursor, later)
-        case _ =>
-          Seq(element)
+  private def unwrapRepairNode(node: XmlNode, source: String, cursor: TagCursor): Xml.Nodes =
+    node.asElement match
+      case None => Seq(node)
+      case Some(element) =>
+        val name: String = element.getName.localName.toLowerCase
+        cursor.peek match
+          case Some(tag) if tag.name == name =>
+            cursor.consumeStart()
+            val children: Xml.Nodes = unwrapRepairSeq(element.getChildren, source, cursor)
+            cursor.consumeThroughEnd(source, tag)
+            Seq(element.setChildren(children))
+          case Some(tag) if repairWrappers.contains(name) && onRepairChain(name, tag.name) =>
+            unwrapRepairSeq(element.getChildren, source, cursor)
+          case None if repairWrappers.contains(name) =>
+            unwrapRepairSeq(element.getChildren, source, cursor)
+          case _ =>
+            Seq(element.setChildren(unwrapRepairSeq(element.getChildren, source, cursor)))
 
   private def onRepairChain(wrapper: String, child: String): Boolean =
     @scala.annotation.tailrec
@@ -205,16 +196,15 @@ private[xml] object HtmlTagSoup:
 
     def peek: Option[SourceTag] = tags.lift(index)
 
-    def consumeKept(source: String, tag: SourceTag, later: Seq[String]): Unit =
+    def consumeStart(): Unit =
       index += 1
+
+    def consumeThroughEnd(source: String, tag: SourceTag): Unit =
       matchingEnd(source, tag) match
         case Some(endAt) =>
           while index < tags.length && tags(index).start < endAt do index += 1
         case None =>
-          while index < tags.length && !stopsConsume(tags(index).name, later) do index += 1
-
-    private def stopsConsume(name: String, later: Seq[String]): Boolean =
-      later.exists(root => root == name || onRepairChain(root, name))
+          while index < tags.length && tags(index).start > tag.start do index += 1
 
   /** A source `<html` start tag with any attribute, including `xmlns` that TagSoup drops. */
   private def htmlStartTagHasAttribute(source: String): Boolean =
