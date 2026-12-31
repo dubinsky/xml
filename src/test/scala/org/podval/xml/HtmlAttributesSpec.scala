@@ -79,6 +79,87 @@ final class HtmlAttributesSpec extends AnyFunSuite:
     assert(rendered.indexOf("class=") < rendered.indexOf("title="), rendered)
   }
 
+  test("BooleanValue false and empty MultiValue are omitted after the last :=") {
+    val hiddenFalse: ZioBlocksHtml.Element = zio.blocks.html.Dom.Element.Generic(
+      tag = "div",
+      attributes = zio.blocks.chunk.Chunk(
+        zio.blocks.html.Dom.Attribute.KeyValue("id", zio.blocks.html.Dom.AttributeValue.StringValue("x")),
+        zio.blocks.html.Dom.Attribute.KeyValue("hidden", zio.blocks.html.Dom.AttributeValue.BooleanValue(false))
+      ),
+      children = zio.blocks.chunk.Chunk.empty
+    )
+    assert(qNames(hiddenFalse) == Seq("id" -> "x"))
+    assert(!hiddenFalse.render.contains("hidden"))
+
+    val emptyClass: ZioBlocksHtml.Element = zio.blocks.html.Dom.Element.Generic(
+      tag = "div",
+      attributes = zio.blocks.chunk.Chunk(
+        zio.blocks.html.Dom.Attribute.KeyValue(
+          "class",
+          zio.blocks.html.Dom.AttributeValue.MultiValue(
+            zio.blocks.chunk.Chunk.empty,
+            zio.blocks.html.Dom.AttributeSeparator.Space
+          )
+        )
+      ),
+      children = zio.blocks.chunk.Chunk.empty
+    )
+    assert(qNames(emptyClass).isEmpty)
+    assert(!emptyClass.render.contains("class"))
+
+    val oneEmpty: ZioBlocksHtml.Element = zio.blocks.html.Dom.Element.Generic(
+      tag = "div",
+      attributes = zio.blocks.chunk.Chunk(
+        zio.blocks.html.Dom.Attribute.KeyValue(
+          "class",
+          zio.blocks.html.Dom.AttributeValue.MultiValue(
+            zio.blocks.chunk.Chunk(""),
+            zio.blocks.html.Dom.AttributeSeparator.Space
+          )
+        )
+      ),
+      children = zio.blocks.chunk.Chunk.empty
+    )
+    assert(qNames(oneEmpty) == Seq("class" -> ""))
+
+    val replaced: ZioBlocksHtml.Element = zio.blocks.html.Dom.Element.Generic(
+      tag = "div",
+      attributes = zio.blocks.chunk.Chunk(
+        zio.blocks.html.Dom.Attribute.KeyValue("class", zio.blocks.html.Dom.AttributeValue.StringValue("old")),
+        zio.blocks.html.Dom.Attribute.KeyValue(
+          "class",
+          zio.blocks.html.Dom.AttributeValue.MultiValue(
+            zio.blocks.chunk.Chunk.empty,
+            zio.blocks.html.Dom.AttributeSeparator.Space
+          )
+        )
+      ),
+      children = zio.blocks.chunk.Chunk.empty
+    )
+    assert(qNames(replaced).isEmpty)
+
+    val appended: ZioBlocksHtml.Element = zio.blocks.html.Dom.Element.Generic(
+      tag = "div",
+      attributes = zio.blocks.chunk.Chunk(
+        zio.blocks.html.Dom.Attribute.KeyValue(
+          "class",
+          zio.blocks.html.Dom.AttributeValue.MultiValue(
+            zio.blocks.chunk.Chunk.empty,
+            zio.blocks.html.Dom.AttributeSeparator.Space
+          )
+        ),
+        zio.blocks.html.Dom.Attribute.AppendValue(
+          "class",
+          zio.blocks.html.Dom.AttributeValue.StringValue("extra"),
+          zio.blocks.html.Dom.AttributeSeparator.Space
+        )
+      ),
+      children = zio.blocks.chunk.Chunk.empty
+    )
+    assert(qNames(appended) == Seq("class" -> "extra"))
+    assert(appended.render.contains("""class="extra""""))
+  }
+
   test("false BooleanAttribute is omitted and true is kept") {
     val el: ZioBlocksHtml.Element = zio.blocks.html.Dom.Element.Generic(
       tag = "div",

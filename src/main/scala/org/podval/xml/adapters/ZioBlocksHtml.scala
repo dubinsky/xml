@@ -59,6 +59,9 @@ object ZioBlocksHtml extends XmlAst[XML.Element]:
   /** Merge ZIO Blocks multi-valued attrs (`className += …` is an AppendValue)
     * as Dom.render does: last `:=` is the base, then every `+=` in order.
     * One pair per name, in first-seen order. Boolean attributes pass through.
+    * After that last `:=`, omit the attribute when the resolved value is
+    * `BooleanValue(false)` or a `MultiValue` with no values and no later `+=`.
+    * A later `+=` after an empty base joins with no leading separator.
     */
   override def attributesOf(element: Element): Seq[(XmlName, String)] =
     val grouped: Map[String, Chunk[XML.Attribute]] = element.attributes.groupBy(attributeName)
@@ -70,23 +73,30 @@ object ZioBlocksHtml extends XmlAst[XML.Element]:
     strings.map((name, value) => XmlName.parse(name, strings, isAttribute = true) -> value)
 
   private def mergeAttribute(attributes: Chunk[XML.Attribute]): Option[String] =
-    val base: Option[String] = attributes.collect {
-      case XML.Attribute.KeyValue(_, value) => attributeValue(value)
+    val base: Option[XML.AttributeValue] = attributes.collect {
+      case XML.Attribute.KeyValue(_, value) => value
     }.lastOption
     val extras: Chunk[(String, String)] = attributes.collect {
       case XML.Attribute.AppendValue(_, value, sep) => (sep.render, attributeValue(value))
     }
-    if base.isDefined || extras.nonEmpty then
-      val start: String = base.getOrElse(extras.head._2)
-      val rest: Chunk[(String, String)] = if base.isDefined then extras else extras.tail
-      Some(rest.foldLeft(start): (acc, pair) =>
-        val (sep, value) = pair
-        s"$acc$sep$value"
-      )
-    else
-      attributes.collect {
-        case XML.Attribute.BooleanAttribute(_, enabled) => enabled
-      }.lastOption.filter(identity).map(_.toString)
+    base match
+      case Some(value) if extras.isEmpty && omitResolved(value) => None
+      case Some(value) => Some(joinAppends(attributeValue(value), extras))
+      case None if extras.nonEmpty => Some(joinAppends(extras.head._2, extras.tail))
+      case None =>
+        attributes.collect {
+          case XML.Attribute.BooleanAttribute(_, enabled) => enabled
+        }.lastOption.filter(identity).map(_.toString)
+
+  private def joinAppends(start: String, extras: Chunk[(String, String)]): String =
+    extras.foldLeft(start): (acc, pair) =>
+      val (sep, value) = pair
+      if acc.isEmpty then value else s"$acc$sep$value"
+
+  private def omitResolved(value: XML.AttributeValue): Boolean = value match
+    case XML.AttributeValue.BooleanValue(false) => true
+    case XML.AttributeValue.MultiValue(values, _) => values.isEmpty
+    case _ => false
 
   private def attributeName(attribute: XML.Attribute): String = attribute match
     case XML.Attribute.BooleanAttribute(name, _) => name

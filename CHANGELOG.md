@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- Deriving `@Modifier.config(XmlCodec.Attribute, _)` on a sequence field fails,
+  naming the field and the type.
+- `parseHtml` and `parseHtmlFragment` drop one leading `U+FEFF`. TagSoup 1.2.1
+  does that. A second leading `U+FEFF` stays as character data.
+- CR does not survive HTML parsing. TagSoup rewrites CR and CRLF in text to LF,
+  and a newline, CR, or tab in a quoted attribute becomes a space.
+- `ZioBlocksHtml` omits an attribute whose resolved value is `BooleanValue(false)`
+  or a `MultiValue` with no values, matching `Dom.render`.
+- `ScalaXml` conversion keeps `Unparsed` and `EntityRef` as text and flattens
+  `Group` children from `Group.nodes`.
+- `TermCatalog.forName` and `Stores.findByName` trim the lookup string.
 - `Xml.Element.getById` documents that it starts at this element and skips
   descendants of `code`, including `tei:code`. The walk is unchanged.
 - Default numbered-store names add a Hebrew name only when `1 <= number < 10000`.
@@ -42,7 +53,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   name, and type arguments.
 - `XmlCodec` Scaladoc says `encode` and `encodeNamed` throw `XmlError`.
 - `parseXml(String)` and `parseXmlDocument(String)` drop one leading `U+FEFF`.
-  `parseHtml(String)` keeps it. A second leading `U+FEFF` still fails the XML parse.
+  A second leading `U+FEFF` still fails the XML parse.
 - `Term` construction and `copy` trim `id`, matching decode.
 - XML parse returns `Left` for a `SAXParseException` and other non-fatal failures.
   Fatal errors propagate.

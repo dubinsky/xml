@@ -21,6 +21,7 @@ final class SelectorSpec extends AnyFunSuite:
     assert(catalog.getById("book").names.hasName("книга"))
     assert(catalog.getById("day of the week").id == "day of the week")
     assert(catalog.forName("книга").exists(_.id == "book"))
+    assert(catalog.forName(" книга ").exists(_.id == "book"))
     assert(catalog.forName("inventory").exists(_.id == "inventory"))
     assert(catalog.forName("item").isEmpty)
     val missing: IllegalArgumentException = intercept[IllegalArgumentException] { catalog.getById("item") }

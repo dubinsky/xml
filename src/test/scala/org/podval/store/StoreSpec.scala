@@ -58,6 +58,7 @@ final class StoreSpec extends AnyFunSuite:
 
   test("findByName looks up every child name") {
     assert(Root.books.findByName("Genesis").contains(Root.genesis))
+    assert(Root.books.findByName(" Genesis ").contains(Root.genesis))
     assert(Root.books.findByName("Psalms").contains(Root.psalms))
     assert(Root.books.findByName("Missing").isEmpty)
     val named: Store = new Store:
@@ -115,6 +116,7 @@ final class StoreSpec extends AnyFunSuite:
 
   test("resolve selector hops") {
     assert(Root.resolve("/book/Genesis").last eq Root.genesis)
+    assert(Root.resolve("/book/%20Genesis%20").last eq Root.genesis)
     assert(Root.resolve("/book/Psalms").last eq Root.psalms)
     assert(Root.resolve("/part/Chumash").last eq Root.chumash)
     assert(Root.resolve("/part/Chumash/book/Genesis").last eq Root.genesis)
@@ -419,8 +421,11 @@ final class StoreSpec extends AnyFunSuite:
     )(Num(_, _))
     assert(nums.findByName("2").exists(_.number == 2))
     assert(namedCalls == 0)
+    assert(nums.findByName(" 2 ").exists(_.number == 2))
+    assert(namedCalls == 0)
     assert(nums.findByName("n2").exists(_.number == 2))
     assert(namedCalls == 3)
+    assert(nums.findByName(" n2 ").exists(_.number == 2))
   }
 
   test("Alias wraps bad percent-encoding as ResolveError.BadEncoding and By.Numbered rejects invalid ranges") {

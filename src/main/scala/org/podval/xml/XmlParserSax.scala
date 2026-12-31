@@ -105,8 +105,8 @@ private[xml] object XmlParserSax:
       if fromCharacters then
         val chars: String = readCharacters(source.getCharacterStream)
         // XML character input drops one leading BOM, matching byte parse.
-        // HTML keeps a leading U+FEFF: TagSoup already accepts it, and this
-        // path must not rewrite the stream HTML parse still reads.
+        // HTML character input leaves the stream unchanged. TagSoup 1.2.1
+        // then drops one leading U+FEFF.
         val xmlChars: String =
           if rewriteEntities then stripLeadingBom(chars) else chars
         copy.setCharacterStream(StringReader(xmlChars))

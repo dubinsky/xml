@@ -17,7 +17,7 @@ trait Stores[+T <: Store] extends Store:
 
   final def storeAliases: Seq[Alias] = asStores.collect { case alias: Alias => alias }
 
-  def findByName(name: String): Option[T] = nameIndex.get(name).asInstanceOf[Option[T]]
+  def findByName(name: String): Option[T] = nameIndex.get(name.trim).asInstanceOf[Option[T]]
 
   // `T` is covariant, so the cache is stored as `Store`.
   // One volatile snapshot so a concurrent `findByName` sees a matching stores/index pair.

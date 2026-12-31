@@ -8,8 +8,10 @@ import scala.collection.mutable
 // Note: TagSoup is not suitable for case-sensitive or namespaced XML dialects such as TEI, since it:
 // - does not support namespaces at all;
 // - lower-cases element and attribute names.
-// TagSoup strips U+0000 and other C0 controls except tab, LF, and CR, and keeps
-// the last of a repeated attribute, so those inputs still parse.
+// TagSoup strips U+0000 and other C0 controls except tab and LF. CR does not
+// survive HTML parsing: CR and CRLF in text become LF, and a newline, CR, or
+// tab inside a quoted attribute becomes a space. TagSoup keeps the last of a
+// repeated attribute, so those inputs still parse.
 // TagSoup 1.2.1 does not report a CDATA section. A `<![CDATA[` section ends in
 // action `A_CDATA`, which drops the trailing `]]` and calls `ScanHandler.pcdata`.
 // The scanner never calls `ScanHandler.cdsect`. `Parser.pcdata` returns when the
