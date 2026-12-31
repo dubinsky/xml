@@ -7,7 +7,7 @@ import zio.blocks.schema.*
 import zio.blocks.schema.binding.*
 import zio.blocks.schema.binding.RegisterOffset.RegisterOffset
 import zio.blocks.schema.derive.{BindingInstance, Deriver, InstanceOverride, InstanceOverrideByType}
-import zio.blocks.typeid.TypeId
+import zio.blocks.typeid.{TypeId, TypeRepr}
 import scala.reflect.ClassTag
 
 object XmlCodecDeriver extends XmlCodecDeriver(Seq.empty, None, registerName = true):
@@ -270,9 +270,22 @@ class XmlCodecDeriver(
         Name.codec.asInstanceOf[XmlCodec[Any]]
       )
 
-  /** Schema field ids can print type arguments that `structurallyEqual` does not treat as equal. */
+  /** Schema field ids can store an applied type as `Ref(Seq[String])` rather than `Applied(Seq, String)`.
+    * Match on owner, name, and type arguments so two types that print the same simple name stay distinct.
+    */
   private def sameRegisteredType(left: TypeId[?], right: TypeId[?]): Boolean =
-    TypeId.structurallyEqual(left, right) || left.toString == right.toString
+    TypeId.structurallyEqual(left, right) || registeredTypeKey(left) == registeredTypeKey(right)
+
+  private def registeredTypeKey(typeId: TypeId[?]): String =
+    val args: List[String] = typeId.typeArgs.map(registeredReprKey)
+    if args.isEmpty then typeId.fullName
+    else s"${typeId.fullName}[${args.mkString(",")}]"
+
+  private def registeredReprKey(repr: TypeRepr): String = repr match
+    case TypeRepr.Ref(typeId) => registeredTypeKey(typeId)
+    case TypeRepr.Applied(tycon, args) =>
+      s"${registeredReprKey(tycon)}[${args.map(registeredReprKey).mkString(",")}]"
+    case other => other.toString
 
   private def containsDeferred[F[_, _]](reflect: Reflect[F, ?]): Boolean = reflect match
     case _: Reflect.Deferred[F, ?] => true
