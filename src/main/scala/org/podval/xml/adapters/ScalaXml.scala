@@ -1,8 +1,8 @@
 package org.podval.xml.adapters
 
 import org.podval.xml.{XmlAst, XmlName, XmlNamespace}
-import scala.xml.{Attribute, Comment, Elem, MetaData, NamespaceBinding, NodeSeq, PCData, PrefixedAttribute, ProcInstr,
-  Text, TopScope}
+import scala.xml.{Attribute, Comment, Elem, EntityRef, Group, MetaData, NamespaceBinding, NodeSeq, PCData,
+  PrefixedAttribute, ProcInstr, Text, TopScope, Unparsed}
 
 // XML AST for Scala XML.
 // `import org.podval.xml.adapters.ScalaXml` and `import ScalaXml.given` to convert
@@ -50,6 +50,8 @@ object ScalaXml extends XmlAst[Elem]:
     case value: PCData => cdata(value.data)
     case value: Comment => comment(value.commentText)
     case value: ProcInstr => processingInstruction(value.target, value.proctext)
+    case value: Unparsed => text(value.data)
+    case value: EntityRef => text(value.text)
     case _ => unknown
 
   override def nameOf(element: Element): XmlName = fromScope(
@@ -59,7 +61,13 @@ object ScalaXml extends XmlAst[Elem]:
     isAttribute = false
   )
 
-  override def childrenOf(element: Element): Nodes = element.child
+  // Group.child throws. Flatten Group.nodes, including a nested Group.
+  override def childrenOf(element: Element): Nodes = flattenChildren(element.child)
+
+  private def flattenChildren(nodes: Seq[scala.xml.Node]): Seq[scala.xml.Node] =
+    nodes.flatMap:
+      case group: Group => flattenChildren(group.nodes)
+      case node => Seq(node)
 
   override def attributesOf(element: Element): Seq[(XmlName, String)] = element.attributes.toSeq.map(attribute => (
     fromScope(

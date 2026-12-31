@@ -103,6 +103,27 @@ final class ScalaXmlSpec extends AnyFunSuite:
     assert(roundXiHref.uri.contains(other))
   }
 
+  test("converted keeps Unparsed, EntityRef, and flattened Group children") {
+    val nested: scala.xml.Group = scala.xml.Group(Seq(
+      scala.xml.Text("grouped"),
+      scala.xml.Group(Seq(scala.xml.Text("nested")))
+    ))
+    val source: scala.xml.Elem = scala.xml.Elem(
+      null,
+      "p",
+      scala.xml.Null,
+      scala.xml.TopScope,
+      false,
+      scala.xml.Unparsed("<b>raw</b>"),
+      scala.xml.EntityRef("nbsp"),
+      scala.xml.EntityRef("amp"),
+      nested
+    )
+    val converted: Xml.Element = ScalaXml.converted(source)
+    assert(converted.getText == "<b>raw</b>&nbsp;&groupednested")
+    assert(converted.getChildren.flatMap(_.asText) == Seq("<b>raw</b>", "&nbsp;", "&", "grouped", "nested"))
+  }
+
   test("to round-trips comments and processing instructions through ScalaXml") {
     val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p>a<!--c--><?pi d?>b</p>")
     val round: Xml.Element = ScalaXml.converted(xml.to[ScalaXml.Element])

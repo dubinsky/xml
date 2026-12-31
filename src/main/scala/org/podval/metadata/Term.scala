@@ -18,7 +18,7 @@ import zio.blocks.typeid.TypeId
   * omit it, and may not set it. Blank text in a present attribute is an error.
   *
   * The first English name of a selector term equals its id. That check is
-  * `requireSelectorEnglish` on decode and in the [[TermCatalog]] constructor.
+  * `requireSelectorEnglish` in the `Term` constructor and on decode.
   */
 final case class Term private (
   id: String,

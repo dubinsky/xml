@@ -568,13 +568,13 @@ final class XmlCodecSpec extends AnyFunSuite:
     }
     assert(fieldError.getMessage.contains("OptionalSeqHolder.items"), fieldError.getMessage)
     assert(fieldError.getMessage.contains("is not supported"), fieldError.getMessage)
-    assert(fieldError.getMessage.contains("Seq"), fieldError.getMessage)
+    assert(fieldError.getMessage.contains("Option[Seq[String]]"), fieldError.getMessage)
 
     val listError: XmlError = intercept[XmlError] {
       XmlCodec.derived(using OptionalListHolder.schema)
     }
     assert(listError.getMessage.contains("is not supported"), listError.getMessage)
-    assert(listError.getMessage.contains("List"), listError.getMessage)
+    assert(listError.getMessage.contains("Option[List[String]]"), listError.getMessage)
 
     val rootError: XmlError = intercept[XmlError] {
       XmlCodec.derived(using OptionalSeqHolder.optionSchema)
@@ -682,6 +682,37 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(nestedError.getMessage.contains("is not supported"), nestedError.getMessage)
     assert(nestedError.getMessage.contains("Seq[Option[String]]"), nestedError.getMessage)
 
+    def optionCollectionFails(holder: String, typeName: String)(derive: => Any): Unit =
+      val error: XmlError = intercept[XmlError] { derive }
+      assert(error.getMessage.contains(s"$holder.items"), error.getMessage)
+      assert(error.getMessage.contains("is not supported"), error.getMessage)
+      assert(error.getMessage.contains(typeName), error.getMessage)
+
+    optionCollectionFails("SetOptionHolder", "Set[Option[String]]") {
+      XmlCodec.derived(using SetOptionHolder.schema)
+    }
+    optionCollectionFails("ArrayOptionHolder", "Array[Option[String]]") {
+      XmlCodec.derived(using ArrayOptionHolder.schema)
+    }
+    optionCollectionFails("ChunkOptionHolder", "Chunk[Option[String]]") {
+      XmlCodec.derived(using ChunkOptionHolder.schema)
+    }
+    optionCollectionFails("IndexedSeqOptionHolder", "IndexedSeq[Option[String]]") {
+      XmlCodec.derived(using IndexedSeqOptionHolder.schema)
+    }
+    optionCollectionFails("IArrayOptionHolder", "IArray[Option[String]]") {
+      XmlCodec.derived(using IArrayOptionHolder.schema)
+    }
+    optionCollectionFails("ArraySeqOptionHolder", "ArraySeq[Option[String]]") {
+      XmlCodec.derived(using ArraySeqOptionHolder.schema)
+    }
+
+    val nestedCodec: XmlCodec[NestedSeqOptionHolder] =
+      XmlCodec.derived(SeqOptionHolder.seqOptionCodec)(using NestedSeqOptionHolder.schema)
+    val nestedDecoded: NestedSeqOptionHolder =
+      nestedCodec.decode(parse("<NestedSeqOptionHolder><items>a</items><items>b</items></NestedSeqOptionHolder>")).toOption.get
+    assert(nestedDecoded.items == Seq(Seq(Some("a")), Seq(Some("b"))))
+
     val rootCodec: XmlCodec[Seq[Option[String]]] =
       XmlCodec.derived(SeqOptionHolder.seqOptionCodec)(using SeqOptionHolder.seqOptionSchema)
     val rootDecoded: Seq[Option[String]] =
@@ -745,6 +776,12 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(namedPlainEncoded.childElements.map(_.getName.qName) == Seq("vals"))
     assert(namedPlain.decode(namedPlainEncoded).toOption.get.items == Seq(Some("a")))
 
+    val elementPlain: XmlCodec[ElementSeqOptionHolder] =
+      XmlCodec.derived(SeqOptionHolder.plainSeqOptionCodec)(using ElementSeqOptionHolder.schema)
+    val elementPlainEncoded: Xml.Element = elementPlain.encode(ElementSeqOptionHolder(Seq(Some("a"))))
+    assert(elementPlainEncoded.childElements.map(_.getName.qName) == Seq("vals"))
+    assert(elementPlain.decode(elementPlainEncoded).toOption.get.items == Seq(Some("a")))
+
     val collideA: XmlCodec[CollideAHolder] =
       XmlCodec.derived(CollideAHolder.codec, CollideBHolder.codec)(using CollideAHolder.schema)
     val collideADecoded: CollideAHolder =
@@ -761,11 +798,35 @@ final class XmlCodecSpec extends AnyFunSuite:
     val collideBEncoded: Xml.Element = collideB.encode(CollideBHolder(Seq(Some(CollideB.Item("b")))))
     assert(collideB.decode(collideBEncoded).toOption.get.items == Seq(Some(CollideB.Item("b"))))
 
+    val collideOnlyA: XmlError = intercept[XmlError] {
+      XmlCodec.derived(CollideAHolder.codec)(using CollideBHolder.schema)
+    }
+    assert(collideOnlyA.getMessage.contains("CollideBHolder.items"), collideOnlyA.getMessage)
+    assert(collideOnlyA.getMessage.contains("is not supported"), collideOnlyA.getMessage)
+
     val wrongType: XmlError = intercept[XmlError] {
       XmlCodec.derived(SeqOptionHolder.seqOptionCodec)(using SeqOptionIntHolder.schema)
     }
     assert(wrongType.getMessage.contains("SeqOptionIntHolder.items"), wrongType.getMessage)
     assert(wrongType.getMessage.contains("is not supported"), wrongType.getMessage)
+  }
+
+  test("Attribute on a sequence field fails derivation") {
+    def attributeSeqFails(holder: String, typeName: String)(derive: => Any): Unit =
+      val error: XmlError = intercept[XmlError] { derive }
+      assert(error.getMessage.contains(s"$holder.items"), error.getMessage)
+      assert(error.getMessage.contains("Attribute is not supported"), error.getMessage)
+      assert(error.getMessage.contains(typeName), error.getMessage)
+
+    attributeSeqFails("AttributeSeqStringHolder", "Seq[String]") {
+      XmlCodec.derived(using AttributeSeqStringHolder.schema)
+    }
+    attributeSeqFails("AttributeSeqIntHolder", "Seq[Int]") {
+      XmlCodec.derived(using AttributeSeqIntHolder.schema)
+    }
+    attributeSeqFails("AttributeSeqRecordHolder", "Seq[RequiredLabel]") {
+      XmlCodec.derived(using AttributeSeqRecordHolder.schema)
+    }
   }
 
   test("Include requires Seq, List, or Vector of String") {
@@ -1339,6 +1400,48 @@ object VectorOptionHolder:
 final case class NestedSeqOptionHolder(items: Seq[Seq[Option[String]]]) derives CanEqual
 object NestedSeqOptionHolder:
   given schema: Schema[NestedSeqOptionHolder] = Schema.derived
+
+final case class SetOptionHolder(items: Set[Option[String]]) derives CanEqual
+object SetOptionHolder:
+  given schema: Schema[SetOptionHolder] = Schema.derived
+
+final case class ArrayOptionHolder(items: Array[Option[String]])
+object ArrayOptionHolder:
+  given schema: Schema[ArrayOptionHolder] = Schema.derived
+
+final case class ChunkOptionHolder(items: zio.blocks.chunk.Chunk[Option[String]]) derives CanEqual
+object ChunkOptionHolder:
+  given schema: Schema[ChunkOptionHolder] = Schema.derived
+
+final case class IndexedSeqOptionHolder(items: IndexedSeq[Option[String]]) derives CanEqual
+object IndexedSeqOptionHolder:
+  given schema: Schema[IndexedSeqOptionHolder] = Schema.derived
+
+final case class IArrayOptionHolder(items: IArray[Option[String]])
+object IArrayOptionHolder:
+  given schema: Schema[IArrayOptionHolder] = Schema.derived
+
+final case class ArraySeqOptionHolder(items: ArraySeq[Option[String]]) derives CanEqual
+object ArraySeqOptionHolder:
+  given schema: Schema[ArraySeqOptionHolder] = Schema.derived
+
+final case class AttributeSeqStringHolder(
+  @Modifier.config(XmlCodec.Attribute, "") items: Seq[String]
+) derives CanEqual
+object AttributeSeqStringHolder:
+  given schema: Schema[AttributeSeqStringHolder] = Schema.derived
+
+final case class AttributeSeqIntHolder(
+  @Modifier.config(XmlCodec.Attribute, "") items: Seq[Int]
+) derives CanEqual
+object AttributeSeqIntHolder:
+  given schema: Schema[AttributeSeqIntHolder] = Schema.derived
+
+final case class AttributeSeqRecordHolder(
+  @Modifier.config(XmlCodec.Attribute, "") items: Seq[RequiredLabel]
+) derives CanEqual
+object AttributeSeqRecordHolder:
+  given schema: Schema[AttributeSeqRecordHolder] = Schema.derived
 
 final case class IncludeOnString(
   @Modifier.config(XmlCodec.Include, "") hrefs: String

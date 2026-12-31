@@ -290,8 +290,14 @@ private[xml] trait XmlCodecRecord:
     val transient: Boolean = field.modifiers.exists(_.isInstanceOf[Modifier.transient])
     val skipEncode: Boolean =
       transient || field.modifiers.exists(_.isInstanceOf[Modifier.encodeTransient])
+    val sequenceField: Boolean =
+      seqParts.isDefined || optionalSequenceOverride.isDefined || sequenceOfOptionOverride.isDefined
     val kind: FieldKind =
       if transient then FieldKind.Transient
+      else if attributeConfig.isDefined && sequenceField then
+        throw XmlError(
+          s"${recordTypeId.name}.${field.name}: Attribute is not supported on ${codecTypeName(reflect.typeId)}"
+        )
       else if optionalSequenceOverride.isDefined || sequenceOfOptionOverride.isDefined then FieldKind.Child
       else if tagBinding(recordTypeId).exists(_._1 == field.name) then FieldKind.Tag
       else if configValue(field.modifiers, XmlCodec.Include).isDefined then

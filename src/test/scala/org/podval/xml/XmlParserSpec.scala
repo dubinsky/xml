@@ -661,13 +661,38 @@ final class XmlParserSpec extends AnyFunSuite:
     Files.deleteIfExists(file)
   }
 
-  test("parseXml String drops one leading BOM and parseHtml keeps it") {
+  test("parseXml String drops one leading BOM and parseHtml drops one leading BOM") {
     val bomXml: String = "\uFEFF<p>a</p>"
     assert(XmlParser.parseXml(bomXml).toOption.get.getText == "a")
     assert(XmlParser.parseXmlDocument(bomXml).toOption.get.root.getText == "a")
     assert(XmlParser.parseXml("\uFEFF\uFEFF<p>a</p>").isLeft)
-    val html: Either[XmlError, Xml.Element] = XmlParser.parseHtml("\uFEFF<p>a</p>")
-    assert(html.isRight, html.toString)
+    val html: Xml.Element = XmlParser.parseHtmlOrThrow("\uFEFF<p>a</p>")
+    assert(html.getName.qName == "p")
+    assert(html.getText == "a")
+    assert(!html.getText.contains("\uFEFF"))
+    assert(XmlParser.parseHtml("\uFEFF\uFEFF<p>a</p>").isLeft)
+    val fragment: Xml.Nodes = XmlParser.parseHtmlFragment("\uFEFF<p>a</p>").toOption.get
+    assert(fragment.flatMap(_.asElement).map(_.getName.qName) == Seq("p"))
+    assert(fragment.flatMap(_.asText).forall(!_.contains("\uFEFF")))
+    val secondBom: Xml.Nodes = XmlParser.parseHtmlFragment("\uFEFF\uFEFF<p>a</p>").toOption.get
+    assert(secondBom.flatMap(_.asText).exists(_.startsWith("\uFEFF")))
+  }
+
+  test("HTML parse rewrites CR and expands TagSoup entities") {
+    val crText: Xml.Element = XmlParser.parseHtmlOrThrow("<p>a\rb</p>")
+    assert(crText.getText == "a\nb")
+    val crlfText: Xml.Element = XmlParser.parseHtmlOrThrow("<p>a\r\nb</p>")
+    assert(crlfText.getText == "a\nb")
+    val crAttr: Xml.Element = XmlParser.parseHtmlOrThrow("<p title=\"a\rb\">x</p>")
+    assert(crAttr.get("title").contains("a b"))
+    val crlfAttr: Xml.Element = XmlParser.parseHtmlOrThrow("<p title='a\r\nb'>x</p>")
+    assert(crlfAttr.get("title").contains("a b"))
+    val fragment: Xml.Nodes = XmlParser.parseHtmlFragment("<p>a\rb</p>").toOption.get
+    assert(fragment.flatMap(_.asElement).head.getText == "a\nb")
+    val nbsp: Xml.Element = XmlParser.parseHtmlOrThrow("<p>a&nbsp;b</p>")
+    assert(nbsp.getText == "a\u00A0b")
+    val xmlNbsp: Xml.Element = XmlParser.parseXmlOrThrow("<p>a&nbsp;b</p>")
+    assert(xmlNbsp.getChildren.flatMap(_.asText).mkString == "a&nbsp;b")
   }
 
   test("UTF-8, UTF-16, and UTF-32 BOMs decode") {

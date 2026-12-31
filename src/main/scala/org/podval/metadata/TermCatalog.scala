@@ -50,7 +50,7 @@ final case class TermCatalog(terms: Seq[Term]):
     byId.getOrElse(id, throw IllegalArgumentException(s"Unknown term: $id"))
 
   /** Axes only. The id matches only when it is also an `n`. */
-  def forName(name: String): Option[Term] = bySelectorName.get(name)
+  def forName(name: String): Option[Term] = bySelectorName.get(name.trim)
 
   def word(id: String)(using Language.Spec): String = getById(id).toLanguageString
 

@@ -56,7 +56,7 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   *    of that `name`. This is how a primitive stops being an attribute.
   *  - The same field `Element` config on a record, `Option` of a record, or
   *    `Seq` of records names that child. Use this when one type is several
-  *    tags. `@Modifier.rename` still overrides the same child name.
+  *    tags. A non-empty `Element` name wins over `@Modifier.rename`.
   *  - `Option` of a record, or a nested record: child element. Same `itemNames`
   *    order as the `Seq` row.
   *  - `Option[Seq[A]]`, `Option[List[A]]`, and `Option[Vector[A]]` fail
@@ -86,8 +86,9 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   *    That includes `Seq`, `List`, `Vector`, `IndexedSeq`, `Chunk`, `Set`,
   *    `Array`, `IArray`, and `ArraySeq` when those schemas derive. `Set`
   *    child order is the set's iteration order.
-  *    `@Modifier.config(XmlCodec.Attribute, _)` is the attribute kind instead
-  *    (chosen before the sequence test). `@Modifier.config(XmlCodec.Include, "")`
+  *    `@Modifier.config(XmlCodec.Attribute, _)` on a sequence field fails
+  *    derivation, naming the field and the type. An attribute holds one text
+  *    value, not a collection. `@Modifier.config(XmlCodec.Include, "")`
   *    gathers `xi:include/@href` instead of repeating the item. If `caseNames`
   *    is non-empty, those names (`positive` / `negative`). Encode calls
   *    `codec.encode`. A field `@Modifier.rename` or a non-empty `Element`
@@ -144,7 +145,11 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   */
 object XmlCodec:
   /** `@Modifier.config` value with no extra XML name.
-    * On `Attribute` and `Element`, this uses `@Modifier.rename` or the Scala field name.
+    * On `Attribute`, this uses `@Modifier.rename` or the Scala field name.
+    * On `Element`, an empty value falls through to the usual child-name order:
+    * rename, then the field name when the codec has `caseNames` or is identity,
+    * then the record tag, then the field name. A primitive `Element` field
+    * still uses rename or the field name.
     * On `Text`, `Include`, and `IgnoreUnknown` it is the required dummy string.
     */
   final val UseFieldName: String = ""
@@ -159,7 +164,7 @@ object XmlCodec:
     * `@Modifier.config(XmlCodec.Element, "week")` when the default class-name tag is wrong.
     * On a field, a non-empty value names that child, including a record or `Seq` of records.
     * That is how one type is several tags (`day`, `weekDay`) without a second codec.
-    * `@Modifier.rename` still overrides the same child name.
+    * A non-empty value wins over `@Modifier.rename`.
     */
   final val Element = "xml.element"
   /** Character content of this element: `@Modifier.config(XmlCodec.Text, UseFieldName)`. */
@@ -355,7 +360,10 @@ trait XmlCodec[A]:
   /** Identity `Xml.Element` field: child tag is the Scala field name unless overridden. */
   def isIdentity: Boolean = false
 
-  /** Set when this codec was derived for a type. `XmlCodec.derived(codec)` overrides that type. */
+  /** Set on a derived record, non-Option variant, or wrapper codec.
+    * Derived sequence, `Option`, and primitive codecs leave this empty.
+    * `XmlCodec.derived(codec)` overrides the registered type.
+    */
   def registeredType: Option[TypeId[?]] = None
 
   /** Name passed to `XmlCodec.derived(element = ...)`, when this codec is that root. */
