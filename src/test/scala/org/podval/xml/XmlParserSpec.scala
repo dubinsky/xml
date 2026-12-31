@@ -148,6 +148,24 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(result.isLeft)
   }
 
+  test("parseHtml follows HTML5 for xml PIs, foster text, and SVG names") {
+    val stylesheet: Xml.Nodes =
+      XmlParser.parseHtmlFragment("""<?xml-stylesheet href="a.css"?><p>a</p>""").toOption.get
+    assert(stylesheet.flatMap(_.asComment) == Seq("?xml-stylesheet href=\"a.css\"?"))
+    assert(stylesheet.flatMap(_.asElement).map(_.getName.localName) == Seq("p"))
+
+    val foster: Either[XmlError, Xml.Element] =
+      XmlParser.parseHtml("<table>x<tr><td>a</td></tr></table>")
+    assert(foster.isLeft)
+    assert(foster.swap.toOption.get.getMessage == "HTML fragment is not a single element")
+
+    val svg: Xml.Element = XmlParser.parseHtmlOrThrow("""<svg viewBox="0 0 1 1"><circle /></svg>""")
+    assert(svg.isNamed("svg"))
+    assert(svg.getName.uri.isEmpty)
+    assert(svg.get("viewBox").contains("0 0 1 1"))
+    assert(svg.childElements.head.getName.uri.isEmpty)
+  }
+
   test("parseHtml parses a fragment") {
     val xml: Xml.Element = XmlParser.parseHtmlOrThrow("<p>a<b>c</b></p>")
     assert(xml.isElement(XmlElement.P))
