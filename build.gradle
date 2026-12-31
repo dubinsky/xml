@@ -35,7 +35,7 @@ podvalPublish {
 String zioBlocksVersion = '0.0.58'
 String scalaXmlVersion = '2.5.0'
 String scalaTagsVersion = '0.13.1'
-String tagsoupVersion = '1.2.1'
+String jsoupVersion = '1.24.1'
 
 dependencies {
   api "dev.zio:zio-blocks-schema_3:$zioBlocksVersion"
@@ -47,8 +47,8 @@ dependencies {
   testImplementation "org.scala-lang.modules:scala-xml_3:$scalaXmlVersion"
   compileOnly "com.lihaoyi:scalatags_3:$scalaTagsVersion"
   testImplementation "com.lihaoyi:scalatags_3:$scalaTagsVersion"
-  compileOnly "org.ccil.cowan.tagsoup:tagsoup:$tagsoupVersion"
-  testImplementation "org.ccil.cowan.tagsoup:tagsoup:$tagsoupVersion"
+  compileOnly "org.jsoup:jsoup:$jsoupVersion"
+  testImplementation "org.jsoup:jsoup:$jsoupVersion"
   implementation 'org.typelevel:paiges-core_3:0.4.4'
   testImplementation 'org.scalatest:scalatest_3:3.2.20'
 }

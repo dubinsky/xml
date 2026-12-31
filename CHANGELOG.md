@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `parseHtml` and `parseHtmlFragment` use jsoup 1.24.1 instead of TagSoup 1.2.1.
+  HTML5 synthesizes `html`, `head`, and `body` and does not invent TagSoup
+  repair parents. A bare `<td>` or `<tr>` is dropped in body context.
+  `<![CDATA[` in HTML is a comment. The first duplicate attribute wins.
+  CR and CRLF become LF. C0 controls other than tab and LF are dropped so the
+  tree stays XML. jsoup is `compileOnly`, like TagSoup was.
 - `parseHtml` and `parseHtmlFragment` unwrap TagSoup repair parents the source
   did not name, including `form`, `table`, `tbody`, `tr`, `ul`, `dl`, `select`,
   `map`, `object`, `fieldset`, and `frameset`. A table TagSoup splits around
