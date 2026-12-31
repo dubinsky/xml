@@ -102,6 +102,10 @@ object Language extends Names.Loader[Language], HasValues.FindByDefaultName[Lang
     private val decades: List[Char] = "יכלמנסעפצ".toList
     private val hundreds: List[Char] = "קרש".toList
 
+    /** Hebrew numeral of `number`. `0` is the empty string: it has no letters.
+      * [[org.podval.store.NumberedStores.namesForNumber]] does not use that
+      * empty string as a store name. `numberFromString("")` is `0`.
+      */
     override def numberToString(number: Int): String =
       // to display 0 as empty string :)      require(number > 0)
       require(0 <= number && number < 10000)

@@ -195,16 +195,32 @@ final class MetadataSpec extends AnyFunSuite:
     assert(decodeName("""<name lang="en" n="archive" plural=""/>""").isLeft)
     assert(decodeName("""<name lang="en" n="archive" few="   "/>""").isLeft)
     intercept[IllegalArgumentException](Name("archive", en, plural = Some("   ")))
-    val constructed: Name = Name("  archive  ", en, plural = Some("  archives  "))
+    val constructed: Name = Name(
+      "  archive  ",
+      en,
+      plural = Some("  archives  "),
+      many = Some("  archives  "),
+      two = Some("  pair  ")
+    )
     assert(constructed.name == "archive")
     assert(constructed.plural.contains("archives"))
+    assert(constructed.many.contains("archives"))
+    assert(constructed.two.contains("pair"))
     assert(constructed.copy(name = "  book  ", few = Some("  books  ")).name == "book")
     assert(constructed.copy(few = Some("  books  ")).few.contains("books"))
+    assert(constructed.copy(many = Some("  many  ")).many.contains("many"))
+    assert(constructed.copy(two = Some("  two  ")).two.contains("two"))
+    intercept[IllegalArgumentException](Name("archive", en, many = Some("   ")))
+    intercept[IllegalArgumentException](Name("archive", en, two = Some("   ")))
     val duplicate: IllegalArgumentException = intercept[IllegalArgumentException] {
       Names(Seq(Name(" English ", en), Name("English", en)))
     }
     assert(duplicate.getMessage.contains("Duplicate names"), duplicate.getMessage)
     assert(duplicate.getMessage.contains("English"), duplicate.getMessage)
+    val paddedLookup: Names = Names(Seq(Name("English", en)))
+    assert(paddedLookup.hasName(" English "))
+    assert(paddedLookup.find(" English ").map(_.name).contains("English"))
+    assert(!paddedLookup.hasName(" English extra "))
   }
 
   test("Term constructor and copy trim the id") {

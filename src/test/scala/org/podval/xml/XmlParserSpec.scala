@@ -575,6 +575,18 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(template.flatMap(_.asElement).map(_.getText) == Seq("x"))
   }
 
+  test("parseHtmlFragment does not keep a CDATA section") {
+    // Same TagSoup 1.2.1 reader as parseHtml: empty CDATA yields no child.
+    val empty: Xml.Nodes = XmlParser.parseHtmlFragment("<p><![CDATA[]]></p>").toOption.get
+    val emptyP: Xml.Element = empty.flatMap(_.asElement).head
+    assert(emptyP.getChildren.flatMap(_.asCData).isEmpty)
+    assert(emptyP.getChildren.isEmpty)
+    val text: Xml.Nodes = XmlParser.parseHtmlFragment("<p><![CDATA[x]]></p>").toOption.get
+    val textP: Xml.Element = text.flatMap(_.asElement).head
+    assert(textP.getChildren.flatMap(_.asCData).isEmpty)
+    assert(textP.getText == "x")
+  }
+
   test("TagSoup rejects FEATURE_SECURE_PROCESSING and HtmlTagSoup leaves entity features off") {
     val parser: TagSoupParser = TagSoupParser()
     val thrown: SAXNotRecognizedException = intercept[SAXNotRecognizedException]:

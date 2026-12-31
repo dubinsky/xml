@@ -77,6 +77,11 @@ final class XmlAstSpec extends AnyFunSuite:
     assert(xml.getById("missing").isEmpty)
   }
 
+  test("getById finds an id on the receiver itself") {
+    val xml: Xml.Element = parse("""<div id="n1"><p>a</p></div>""")
+    assert(xml.getById("n1").contains(xml))
+  }
+
   test("getById skips descendants of code and still finds an id on code") {
     val inside: Xml.Element = parse("""<div><code><span id="n1">a</span></code></div>""")
     assert(inside.getById("n1").isEmpty)

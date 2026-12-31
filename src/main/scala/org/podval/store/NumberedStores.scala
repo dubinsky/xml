@@ -18,8 +18,8 @@ trait NumberedStores[+T <: NumberedStore] extends Stores[T]:
 
   /** Names of child `number` (`toUrl` uses English). Digit names keep URLs
     * numeric. Extra names in `number2names` still round-trip.
-    * The default adds a Hebrew name only when `0 <= number < 10000`.
-    * Outside that range the names are the digit name only.
+    * The default adds a Hebrew name only when `1 <= number < 10000`.
+    * `0` and numbers outside that range keep the digit name only.
     */
   def number2names(number: Int): Names = NumberedStores.namesForNumber(number)
 
@@ -45,12 +45,15 @@ object NumberedStores:
   def parseNumber(name: String): Option[Int] =
     name.toIntOption.filter(_.toString == name).orElse(Language.Hebrew.numberFromString(name))
 
-  /** Digit name, plus the Hebrew name when `0 <= number < 10000`.
-    * Outside that range the Hebrew numeral is not a name, and this does not throw.
+  /** Digit name, plus the Hebrew name when `1 <= number < 10000`.
+    * [[org.podval.metadata.Language.Hebrew.numberToString]] writes `0` as the
+    * empty string: `0` has no Hebrew letters. An empty string is not a store
+    * name, so `namesForNumber(0)` is the digit name only. Outside `0..9999`
+    * the Hebrew numeral is not a name, and this does not throw.
     */
   def namesForNumber(number: Int): Names =
     val digit: Name = Name(number.toString, Language.Spec.empty)
-    if 0 <= number && number < 10000 then
+    if 1 <= number && number < 10000 then
       new Names(Seq(
         digit,
         Name(Language.Hebrew.numberToString(number), Language.Hebrew.toSpec)

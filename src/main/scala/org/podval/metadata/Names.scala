@@ -10,6 +10,7 @@ import zio.blocks.schema.Schema
   * `Term.requireSelectorEnglish`.
   * Duplicate names are compared after [[Name]] trims them, so `" English "`
   * and `"English"` are the same name. The error is `Duplicate names: English`.
+  * [[find]] and [[hasName]] trim the lookup string the same way.
   */
 final case class Names(names: Seq[Name]) extends Language.ToString:
   checkNoDuplicates(names.map(_.name), "names")
@@ -20,7 +21,10 @@ final case class Names(names: Seq[Name]) extends Language.ToString:
   def getDefaultName: Option[String] =
     Option.when((names.length == 1) && names.head.languageSpec.isEmpty)(names.head.name)
 
-  def find(name: String): Option[Name] = names.find(_.name == name)
+  /** Name whose trimmed spelling equals `name.trim`. */
+  def find(name: String): Option[Name] =
+    val trimmed: String = name.trim
+    names.find(_.name == trimmed)
 
   def hasName(name: String): Boolean = find(name).isDefined
 

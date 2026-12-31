@@ -8,14 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - `Xml.Element.getById` documents that it starts at this element and skips
   descendants of `code`, including `tei:code`. The walk is unchanged.
-- Default numbered-store names add a Hebrew name only when `0 <= number < 10000`.
-  Outside that range the names are the digit name only, and reading them does
-  not throw.
+- Default numbered-store names add a Hebrew name only when `1 <= number < 10000`.
+  `Language.Hebrew.numberToString(0)` is the empty string: `0` has no Hebrew
+  letters. That empty string is not a store name, so `namesForNumber(0)` is
+  the digit name only. Outside `0..9999` the names are the digit name only,
+  and reading them does not throw.
 - XML parse keeps an empty CDATA section. Empty text is still dropped.
   `parseHtml` is unchanged: TagSoup 1.2.1 does not report a CDATA section.
 - `Name` construction and `copy` trim `name` and the grammatical attributes,
   matching decode. The constructor is private. `Names` compares the trimmed
   names, so a padded spelling and the trimmed spelling are duplicates.
+  `Names.find` and `Names.hasName` trim the lookup string.
 - `XmlAstDsl` no longer names a zio-blocks-html version. The version is in
   `build.gradle`.
 - `XmlCodec.encode` of a `Set`, `Array`, `IArray`, or `ArraySeq` field succeeds.
