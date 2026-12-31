@@ -181,7 +181,76 @@ final class XmlParserSpec extends AnyFunSuite:
     val teiN: Xml.Element = prefixed.childElements.head
     assert(teiN.getName.localName == "n")
     assert(teiN.getName.prefix.contains("tei"))
-    assert(teiN.getName.uri.isEmpty)
+    assert(teiN.getName.uri.contains("http://www.tei-c.org/ns/1.0"))
+  }
+
+  test("parseHtml binds prefixed names and HtmlXmlWriterConfig writes a remaining unbound prefix") {
+    val bound: Xml.Element =
+      XmlParser.parseHtmlOrThrow("""<div xmlns:tei="http://www.tei-c.org/ns/1.0"><tei:n>a</tei:n></div>""")
+    assert(HtmlXmlWriterConfig.render(bound).contains("""xmlns:tei="http://www.tei-c.org/ns/1.0""""))
+    assert(XmlWriterConfig.Plain.render(bound).contains("tei:n"))
+
+    val unbound: Xml.Element = XmlParser.parseHtmlOrThrow("<div><tei:n>a</tei:n></div>")
+    assert(unbound.childElements.head.getName.uri.isEmpty)
+    assert(HtmlXmlWriterConfig.render(unbound).contains("<tei:n>"))
+    val plain: XmlError = intercept[XmlError](XmlWriterConfig.Plain.render(unbound))
+    assert(plain.getMessage.contains("Unbound prefix"), plain.getMessage)
+
+    val inherited: Xml.Element =
+      XmlParser.parseHtmlOrThrow("""<div xmlns:tei="http://www.tei-c.org/ns/1.0"><p tei:n="1">a</p></div>""")
+    val inheritedName: XmlName =
+      inherited.childElements.head.getAttributes.collectFirst { case (name, _) if name.qName == "tei:n" => name }.get
+    assert(inheritedName.uri.contains("http://www.tei-c.org/ns/1.0"))
+
+    val xlink: Xml.Element = XmlParser.parseHtmlOrThrow("""<svg><a xlink:href="a.xml">x</a></svg>""")
+    val href: XmlName =
+      xlink.childElements.head.getAttributes.collectFirst { case (name, _) if name.qName == "xlink:href" => name }.get
+    assert(href.uri.contains(XmlNamespace.xlink.uri))
+    assert(HtmlXmlWriterConfig.render(xlink).contains("""xmlns:xlink="http://www.w3.org/1999/xlink""""))
+    assert(XmlWriterConfig.Plain.render(xlink).contains("""xmlns:xlink="http://www.w3.org/1999/xlink""""))
+
+    val declared: Xml.Element = XmlParser.parseHtmlOrThrow(
+      """<svg xmlns:xlink="http://example.com/other"><a xlink:href="a.xml">x</a></svg>"""
+    )
+    val declaredHref: XmlName =
+      declared.childElements.head.getAttributes.collectFirst { case (name, _) if name.qName == "xlink:href" => name }.get
+    assert(declaredHref.uri.contains("http://example.com/other"))
+
+    val empty: Xml.Element = XmlParser.parseHtmlOrThrow("""<svg xmlns:xlink="" xlink:href="a.xml"></svg>""")
+    val emptyHref: XmlName =
+      empty.getAttributes.collectFirst { case (name, _) if name.qName == "xlink:href" => name }.get
+    assert(emptyHref.uri.contains(XmlNamespace.xlink.uri))
+    val htmlConflict: XmlError = intercept[XmlError](HtmlXmlWriterConfig.render(empty))
+    assert(htmlConflict.getMessage.contains("Conflicting binding"), htmlConflict.getMessage)
+    val plainConflict: XmlError = intercept[XmlError](XmlWriterConfig.Plain.render(empty))
+    assert(plainConflict.getMessage.contains("Conflicting binding"), plainConflict.getMessage)
+
+    val xmlId: Xml.Element = XmlParser.parseHtmlOrThrow("""<p xml:id="n1">a</p>""")
+    assert(HtmlXmlWriterConfig.render(xmlId).contains("""xml:id="n1""""))
+  }
+
+  test("parseHtml keeps SVG element case and lower-cases MathML element names") {
+    val clip: Xml.Element = XmlParser.parseHtmlOrThrow("<svg><clipPath></clipPath></svg>")
+    assert(clip.childElements.head.getName.localName == "clipPath")
+    val math: Xml.Element = XmlParser.parseHtmlOrThrow("<math><definitionURL></definitionURL></math>")
+    assert(math.childElements.head.getName.localName == "definitionurl")
+    val mi: Xml.Element = XmlParser.parseHtmlOrThrow("""<math><mi definitionURL="http://example">x</mi></math>""")
+    assert(mi.childElements.head.getAttributes.exists((name, _) => name.qName == "definitionURL"))
+  }
+
+  test("parseHtml sees a head after MathML script and keeps HTML and SVG script raw") {
+    val mathHead: Xml.Element =
+      XmlParser.parseHtmlOrThrow("<math><script/></math><head><title>t</title></head>")
+    assert(mathHead.isElement(XmlElement.Html))
+    val fragment: Xml.Nodes =
+      XmlParser.parseHtmlFragment("<math><script/></math><head><title>t</title></head>").toOption.get
+    assert(fragment.flatMap(_.asElement).map(_.getName.localName) == Seq("html"))
+    val nested: Xml.Element = XmlParser.parseHtmlOrThrow("<math><script><mi>x</mi></script></math>")
+    assert(nested.childElements.head.getName.localName == "script")
+    assert(nested.childElements.head.childElements.map(_.getName.localName) == Seq("mi"))
+    assert(XmlParser.parseHtmlOrThrow("""<script>var x = '<head>';</script>""").isElement(XmlElement.Script))
+    assert(XmlParser.parseHtmlOrThrow("""<svg><script>var x = '<head>';</script></svg>""").isNamed("svg"))
+    assert(XmlParser.parseHtmlOrThrow("<svg><script/></svg><head><title>t</title></head>").isNamed("svg"))
   }
 
   test("parseHtml parses a fragment") {
@@ -683,6 +752,19 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(dup.get("id").contains("a"))
     val dupCase: Xml.Element = XmlParser.parseHtmlOrThrow("<p ID=\"a\" id=\"b\">x</p>")
     assert(dupCase.get("id").contains("a"))
+
+    val commentNul: Xml.Element = XmlParser.parseHtmlOrThrow("<p><!--a\u0000b--></p>")
+    assert(commentNul.getChildren.flatMap(_.asComment) == Seq("a\uFFFDb"))
+    val commentC0: Xml.Element = XmlParser.parseHtmlOrThrow("<p><!--a\u0001b--></p>")
+    assert(commentC0.getChildren.flatMap(_.asComment) == Seq("ab"))
+    assert(XmlParser.parseHtmlOrThrow("<textarea>a\u0000b</textarea>").getText == "a\uFFFDb")
+    assert(XmlParser.parseHtmlOrThrow("<title>a\u0000b</title>").getText == "a\uFFFDb")
+    assert(XmlParser.parseHtmlOrThrow("<script>a\u0000b</script>").getText == "a\uFFFDb")
+    assert(XmlParser.parseHtmlOrThrow("<style>a\u0000b</style>").getText == "a\uFFFDb")
+    assert(XmlParser.parseHtmlOrThrow("<svg>a\u0000b</svg>").getText == "a\uFFFDb")
+    assert(XmlParser.parseHtmlOrThrow("<svg><![CDATA[a\u0000b]]></svg>").getText == "a\uFFFDb")
+    val piNul: Xml.Nodes = XmlParser.parseHtmlFragment("<p><?pi a\u0000b?></p>").toOption.get
+    assert(piNul.flatMap(_.asElement).head.getChildren.flatMap(_.asProcessingInstruction) == Seq(("pi", "ab")))
   }
 
   test("parseXml rejects U+0000, C0 controls, and duplicate attributes") {

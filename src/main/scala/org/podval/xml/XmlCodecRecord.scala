@@ -417,6 +417,9 @@ private[xml] trait XmlCodecRecord:
     val texts: Seq[FieldInfo] = fieldInfos.toSeq.filter(_.kind == FieldKind.Text)
     if texts.length > 1 then
       throw XmlError(s"$recordName: fields ${texts.map(_.fieldName).mkString(", ")} are Text")
+    val includes: Seq[FieldInfo] = fieldInfos.toSeq.filter(_.kind == FieldKind.Include)
+    if includes.length > 1 then
+      throw XmlError(s"$recordName: fields ${includes.map(_.fieldName).mkString(", ")} are Include")
 
   protected def rejectUnknownConfig(modifiers: Seq[Modifier], where: String): Unit =
     val unknown: Seq[String] = modifiers.collect:

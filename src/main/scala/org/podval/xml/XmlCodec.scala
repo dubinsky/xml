@@ -130,7 +130,8 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   * `@Modifier.config(XmlCodec.IgnoreUnknown, "")`.
   * `@Modifier.config(XmlCodec.Include, "")` on a `Seq[String]`, `List[String]`,
   * or `Vector[String]` gathers `xi:include/@href` from the subtree and
-  * removes those includes before child fields decode.
+  * removes those includes before child fields decode. Derivation rejects
+  * more than one `Include` field on one record.
   * `@Modifier.transient` skips a field on decode and encode; the default is used.
   * `@Modifier.encodeTransient` decodes the field and omits it on encode.
   * An unknown `@Modifier.config` key fails derivation.

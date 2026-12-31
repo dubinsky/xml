@@ -11,16 +11,20 @@ import scala.util.control.NonFatal
   * `head`, and `body`. It does not invent TagSoup repair parents such as
   * `form`, `table`, or `ul`. A bare `<td>` or `<tr>` in body context is
   * dropped, and leftover text stays. HTML parse stays HTML only: HTML
-  * element names are lower-cased, SVG and MathML names keep their case,
-  * and the tree keeps local names without namespaces.
-  * `xmlns` stays an attribute and does not bind a URI. A colon in an HTML
-  * name is stored as prefix and local name, still with no URI.
+  * element names are lower-cased, SVG element names such as `clipPath`
+  * keep their case, MathML element names are lower-cased, and the MathML
+  * attribute `definitionURL` keeps its case.
+  * Default `xmlns` stays an attribute and does not bind a URI on an
+  * unprefixed name. A prefixed name takes the URI from an in-scope
+  * `xmlns:prefix`, then the `xlink` or `xi` fallback.
   *
   * jsoup 1.24.1 `Parser.parseInput(String, String)` keeps a leading `U+FEFF`
   * and a CR. This object strips one leading BOM and rewrites CR and CRLF to
   * LF before the parse. `Xml` cannot store C0 controls other than tab and LF,
-  * so those controls are dropped on conversion. A NUL in an attribute is
-  * U+FFFD and stays. An HTML comment may contain
+  * so those controls are dropped on conversion. A NUL becomes U+FFFD in an
+  * attribute, a comment, RCDATA, a raw-text element, plaintext, and SVG or
+  * MathML text and CDATA. A NUL in ordinary HTML text and in a PI is dropped.
+  * An HTML comment may contain
   * `--` or end with `-`; conversion rewrites those so the comment is an XML
   * comment.
   */
@@ -128,7 +132,7 @@ private[xml] object HtmlJsoup:
       declaration = None,
       doctype = Option(doc.documentType).flatMap(toDoctype),
       prolog = prolog,
-      root = toElement(html),
+      root = toElement(html, Map.empty),
       epilogue = epilogue
     )
 
@@ -144,14 +148,32 @@ private[xml] object HtmlJsoup:
     try Some(XmlDoctype(name, publicId, systemId.orElse(publicId.map(_ => ""))))
     catch case _: IllegalArgumentException => None
 
-  private def toElement(element: Element): Xml.Element =
-    val attrs: Seq[(XmlName, String)] = element.attributes.asList.asScala.toSeq.map: attribute =>
+  private def toElement(element: Element, inherited: Map[String, String]): Xml.Element =
+    val rawAttrs: Seq[(XmlName, String)] = element.attributes.asList.asScala.toSeq.map: attribute =>
       XmlName.parseQName(attribute.getKey) -> xmlChars(attribute.getValue)
-    val children: Seq[XmlNode] = element.childNodes.asScala.toSeq.flatMap(toNode)
-    Xml.element(XmlName.parseQName(element.tagName), attrs, children)
+    val scope: Map[String, String] = rawAttrs.foldLeft(inherited): (acc, pair) =>
+      val (name, value) = pair
+      if name.isXmlnsDeclaration && !name.isDefaultXmlns then
+        if value.isEmpty then acc - name.localName else acc.updated(name.localName, value)
+      else acc
+    val attrs: Seq[(XmlName, String)] = rawAttrs.map: (name, value) =>
+      bindHtmlName(name, isAttribute = true, scope) -> value
+    val children: Seq[XmlNode] = element.childNodes.asScala.toSeq.flatMap(toNode(_, scope))
+    Xml.element(bindHtmlName(XmlName.parseQName(element.tagName), isAttribute = false, scope), attrs, children)
 
-  private def toNode(node: Node): Seq[XmlNode] = node match
-    case element: Element => Seq(toElement(element))
+  /** Unprefixed HTML names stay without a URI. A prefixed name uses the reserved
+    * `xml`/`xmlns` binding, then an in-scope `xmlns:prefix`, then the `xlink`/`xi` fallback.
+    */
+  private def bindHtmlName(name: XmlName, isAttribute: Boolean, scope: Map[String, String]): XmlName =
+    name.prefix.filter(_.nonEmpty) match
+      case None => name
+      case Some(prefix) =>
+        val uri: Option[String] =
+          XmlNamespace.resolve(name.prefix, name.localName, isAttribute, scope.get(prefix))
+        name.copy(namespace = XmlNamespace.of(name.prefix, uri))
+
+  private def toNode(node: Node, scope: Map[String, String]): Seq[XmlNode] = node match
+    case element: Element => Seq(toElement(element, scope))
     case text: TextNode => xmlText(text.getWholeText)
     case data: DataNode => xmlText(data.getWholeData)
     case comment: Comment => xmlComment(comment.getData).toSeq
@@ -343,8 +365,11 @@ private[xml] object HtmlJsoup:
     val matchAt: Int = stack.lastIndexWhere(element => element.name.equalsIgnoreCase(rawName) || element.name.equalsIgnoreCase(tag))
     if matchAt >= 0 then stack.remove(matchAt, stack.length - matchAt)
 
+  /** jsoup 1.24.1 enters script data for HTML `script` and SVG `script`.
+    * MathML `script` is ordinary markup (`TagSet` marks `script` as data only in SVG).
+    */
   private def skipsRawText(opened: OpenElement): Boolean =
-    opened.name.equalsIgnoreCase("script") ||
+    (opened.name.equalsIgnoreCase("script") && (opened.ns == HtmlNs || opened.ns == SvgNs)) ||
       (opened.ns == HtmlNs && isRawTextElement(opened.name))
 
   private def tagSelfClosing(source: String, start: Int, afterTag: Int): Boolean =

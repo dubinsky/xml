@@ -749,4 +749,6 @@ final class XmlWriterSpec extends AnyFunSuite:
     assert(derived.selfClose == HtmlXmlWriterConfig.selfClose)
     assert(derived.selfCloseEmpty == HtmlXmlWriterConfig.selfCloseEmpty)
     assert(derived.stick == HtmlXmlWriterConfig.stick)
+    assert(derived.writeUnboundPrefixes == HtmlXmlWriterConfig.writeUnboundPrefixes)
+    assert(derived.writeUnboundPrefixes)
   }

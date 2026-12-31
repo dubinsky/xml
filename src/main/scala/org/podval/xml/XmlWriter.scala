@@ -58,7 +58,7 @@ object XmlWriter:
   private def attributesAndScope(
     element: Xml.Element,
     parent: NsScope
-  ): (Seq[(String, String)], NsScope) =
+  )(using config: XmlWriterConfig): (Seq[(String, String)], NsScope) =
     val existing: Seq[(XmlName, String)] = element.getAttributes
     val afterDeclared: NsScope = existing.foldLeft(parent): (scope, pair) =>
       val (name, value) = pair
@@ -78,14 +78,15 @@ object XmlWriter:
     elementName: XmlName,
     attrNames: Seq[XmlName],
     scope: NsScope
-  ): Unit =
+  )(using config: XmlWriterConfig): Unit =
     def checkPrefix(name: XmlName): Unit =
       if !name.isXmlnsDeclaration then
         name.prefix.filter(_.nonEmpty).foreach: prefix =>
           val bound: Option[String] = scope.get(Some(prefix))
           name.uri match
             case None if bound.isEmpty =>
-              throw XmlError(s"Unbound prefix: $prefix on ${name.qName}")
+              if !config.writeUnboundPrefixes then
+                throw XmlError(s"Unbound prefix: $prefix on ${name.qName}")
             case Some(uri) if !bound.contains(uri) =>
               throw XmlError(
                 s"Conflicting binding for prefix $prefix on ${name.qName}: declared ${bound.getOrElse("")}, expected $uri"
