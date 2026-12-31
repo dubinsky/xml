@@ -84,7 +84,8 @@ object XmlParser:
     * attribute-less `head`/`body` unwrap, including a head-less,
     * attribute-less `<html><body>…`. Invented repair parents the source did
     * not name unwrap the same way. Surrounding whitespace and comments may
-    * sit beside the single fragment element. No element is
+    * sit beside the single fragment element. Invented repair parents the
+    * source did not name unwrap the same way. No element is
     * `Left(XmlError("HTML has no element"))`. Non-whitespace text beside that
     * element is `Left(XmlError("HTML fragment is not a single element"))`.
     * TagSoup drops one leading `U+FEFF`. A second leading `U+FEFF` stays as
@@ -103,8 +104,9 @@ object XmlParser:
 
   /** Parse HTML as a node sequence.
     *
-    * Always fragment semantics: unwrap invented `html` and attribute-less
-    * `head`/`body`, and keep text, comments, PIs, and prolog/epilogue misc.
+    * Always fragment semantics: unwrap invented `html`, attribute-less
+    * `head`/`body`, and repair parents the source did not name, and keep
+    * text, comments, PIs, and prolog/epilogue misc.
     * A real document is `Right(Seq(html))`. Empty or whitespace-only input is
     * `Right(Seq.empty)`. Several roots stay in order. TagSoup drops one
     * leading `U+FEFF`. A second leading `U+FEFF` stays as a text node. CR
