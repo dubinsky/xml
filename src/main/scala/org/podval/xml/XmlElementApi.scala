@@ -193,8 +193,12 @@ private[xml] trait XmlElementApi:
   def copyAttribute(from: String, to: String): XmlNode.Element =
     get(from).fold(this)(set(to, _))
 
-  /** First descendant whose [[xmlId]] is `id`. Matches a non-empty `id`,
-    * otherwise a non-empty `xml:id`. [[getId]] stays the HTML `id` only.
+  /** First element, starting at this element, whose [[xmlId]] is `id`.
+    * Matches a non-empty `id`, otherwise a non-empty `xml:id`.
+    * [[getId]] stays the HTML `id` only.
+    * Descendants of `code`, including `tei:code`, are skipped, the same as
+    * [[gather]] with the default `stopAtCode`. An id on the `code` element
+    * itself is still found.
     */
   def getById(id: String): Option[XmlNode.Element] =
     gather(el => Option.when(el.xmlId.contains(id))(el)).headOption

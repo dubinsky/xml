@@ -81,12 +81,13 @@ private[xml] final class XmlBuilder:
     if root.isEmpty then prologBuf += misc else epilogueBuf += misc
 
   /** Parser character chunks of one text run. Consecutive Text nodes merge;
-    * CDATA stays a separate child (a CDATA section is delimited). */
+    * CDATA stays a separate child (a CDATA section is delimited), including
+    * an empty section. Empty text is dropped. */
   def text(value: String): Unit =
     if value.nonEmpty then addChild(Xml.text(value))
 
   def cdata(value: String): Unit =
-    if value.nonEmpty then addChild(Xml.cdata(value))
+    addChild(Xml.cdata(value))
 
   private def flushOpenText(): Unit =
     if frames.nonEmpty then flushText(frames.top)

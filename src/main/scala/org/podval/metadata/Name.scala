@@ -4,12 +4,15 @@ import org.podval.xml.{XmlCodec, XmlError}
 import zio.blocks.schema.{Modifier, Schema}
 import zio.blocks.typeid.TypeId
 
-/** One catalog name. `<name>` takes `n` or text, not both. `n` is trimmed.
-  * An empty `n` is a valid catalog placeholder; whitespace-only `n` trims to
+/** One catalog name. `<name>` takes `n` or text, not both.
+  * Construction, `copy`, and decode trim `name` and the grammatical attributes
+  * `plural`, `few`, `many`, and `two`.
+  * An empty `name` is a valid catalog placeholder; whitespace-only `name` trims to
   * empty. Text still requires a non-empty trimmed value.
+  * A blank grammatical attribute is an error after trim.
   * `plural`, `few`, `many`, and `two` are attributes of `<name>`.
   */
-final case class Name(
+final case class Name private (
   name: String,
   languageSpec: Language.Spec,
   plural: Option[String] = None,
@@ -17,10 +20,20 @@ final case class Name(
   many: Option[String] = None,
   two: Option[String] = None
 ) derives CanEqual:
-  plural.foreach(v => require(v.trim.nonEmpty, "Blank 'plural'"))
-  few.foreach(v => require(v.trim.nonEmpty, "Blank 'few'"))
-  many.foreach(v => require(v.trim.nonEmpty, "Blank 'many'"))
-  two.foreach(v => require(v.trim.nonEmpty, "Blank 'two'"))
+  require(name == name.trim, s"Name is not trimmed: '$name'")
+  plural.foreach(v => require(v == v.trim && v.nonEmpty, "Blank 'plural'"))
+  few.foreach(v => require(v == v.trim && v.nonEmpty, "Blank 'few'"))
+  many.foreach(v => require(v == v.trim && v.nonEmpty, "Blank 'many'"))
+  two.foreach(v => require(v == v.trim && v.nonEmpty, "Blank 'two'"))
+
+  def copy(
+    name: String = this.name,
+    languageSpec: Language.Spec = this.languageSpec,
+    plural: Option[String] = this.plural,
+    few: Option[String] = this.few,
+    many: Option[String] = this.many,
+    two: Option[String] = this.two
+  ): Name = Name(name, languageSpec, plural, few, many, two)
 
   def satisfies(spec: Language.Spec): Boolean =
     def satisfies[T](f: Language.Spec => Option[T])(using CanEqual[T, T]): Boolean = f(spec).isEmpty || (f(languageSpec) == f(spec))
@@ -34,6 +47,22 @@ final case class Name(
     case PluralCategory.Other => plural
 
 object Name:
+  def apply(
+    name: String,
+    languageSpec: Language.Spec,
+    plural: Option[String] = None,
+    few: Option[String] = None,
+    many: Option[String] = None,
+    two: Option[String] = None
+  ): Name = new Name(
+    name.trim,
+    languageSpec,
+    plural.map(_.trim),
+    few.map(_.trim),
+    many.map(_.trim),
+    two.map(_.trim)
+  )
+
   /** XML shape of `<name>` (`n` xor text, spec as attributes). Domain `Name`
     * is not this record: a derived `Language.Spec` would nest. */
   private final case class Data(

@@ -195,6 +195,16 @@ final class MetadataSpec extends AnyFunSuite:
     assert(decodeName("""<name lang="en" n="archive" plural=""/>""").isLeft)
     assert(decodeName("""<name lang="en" n="archive" few="   "/>""").isLeft)
     intercept[IllegalArgumentException](Name("archive", en, plural = Some("   ")))
+    val constructed: Name = Name("  archive  ", en, plural = Some("  archives  "))
+    assert(constructed.name == "archive")
+    assert(constructed.plural.contains("archives"))
+    assert(constructed.copy(name = "  book  ", few = Some("  books  ")).name == "book")
+    assert(constructed.copy(few = Some("  books  ")).few.contains("books"))
+    val duplicate: IllegalArgumentException = intercept[IllegalArgumentException] {
+      Names(Seq(Name(" English ", en), Name("English", en)))
+    }
+    assert(duplicate.getMessage.contains("Duplicate names"), duplicate.getMessage)
+    assert(duplicate.getMessage.contains("English"), duplicate.getMessage)
   }
 
   test("Term constructor and copy trim the id") {
