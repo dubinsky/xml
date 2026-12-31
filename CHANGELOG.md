@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   QName, including a non-enumeration variant. That variant still writes the
   case name as the element tag.
 - Option-of-sequence derivation errors name the field type.
+- Registered codecs are matched by the full normalized type, including owner,
+  name, and type arguments.
 - `XmlCodec` Scaladoc says `encode` and `encodeNamed` throw `XmlError`.
 - `parseXml(String)` and `parseXmlDocument(String)` drop one leading `U+FEFF`.
   `parseHtml(String)` keeps it. A second leading `U+FEFF` still fails the XML parse.
