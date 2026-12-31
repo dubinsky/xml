@@ -29,7 +29,11 @@ private[xml] trait XmlCodecRecord:
     rejectUnknownConfig(modifiers, typeId.name)
     private val recordName: String =
       nameFor(typeId).getOrElse(configuredElementName(typeId.name, Seq.empty, modifiers))
+    XmlCodec.requireCodecName(recordName, typeId.fullName)
+    xmlTag.foreach(_.names.foreach(name => XmlCodec.requireCodecName(name, typeId.fullName)))
     private val namespace: Option[(String, String)] = namespaceOf(modifiers)
+    namespace.foreach: (_, prefix) =>
+      if prefix.nonEmpty then XmlCodec.requireCodecName(prefix, s"${typeId.fullName} namespace prefix")
     private val nsAttrs: Seq[(XmlName, String)] = namespace match
       case Some((uri, prefix)) if prefix.nonEmpty => Seq(XmlName.xmlnsAttribute(Some(prefix), uri))
       case Some((uri, _)) => Seq(XmlName.xmlnsAttribute(None, uri))
@@ -49,7 +53,11 @@ private[xml] trait XmlCodecRecord:
         case (Some(tag), Some(info)) =>
           val regs: Registers = Registers(deconstructor.usedRegisters)
           deconstructor.deconstruct(regs, 0, value)
-          tag.toName(info.typeTag.load(regs, info.offset))
+          val name: String = tag.toName(info.typeTag.load(regs, info.offset))
+          XmlCodec.requireCodecName(name, typeId.fullName)
+          if !tag.names.contains(name) then
+            throw XmlError(s"${typeId.fullName}: XmlTag.toName returned '$name', which is not in names")
+          name
         case _ => recordName
 
     override def unsafeDecode(element: Xml.Element): A =
@@ -109,7 +117,13 @@ private[xml] trait XmlCodecRecord:
               val matched: Seq[(Xml.Element, Int)] = nodes.zipWithIndex.flatMap: (node, nodeIdx) =>
                 if !available.contains(nodeIdx) then None
                 else node.asElement.filter(el => el.getName.matchesAny(info.itemNames)).map(_ -> nodeIdx)
-              if info.sequence then
+              if info.bindsFieldValue then
+                matched.headOption match
+                  case Some((el, nodeIdx)) =>
+                    available -= nodeIdx
+                    info.typeTag.store(regs, info.offset, info.codec.unsafeDecode(el))
+                  case None => info.typeTag.store(regs, info.offset, None)
+              else if info.sequence then
                 val decodedItems: Seq[Any] = matched.map: (el, nodeIdx) =>
                   available -= nodeIdx
                   info.codec.unsafeDecode(el)
@@ -175,7 +189,12 @@ private[xml] trait XmlCodecRecord:
                 if info.codec.caseNames.nonEmpty then info.codec.encode(item)
                 else info.codec.encodeNamed(info.itemNames.head, item)
               children += encoded
-            loadItems(regs, info).foreach(appendItem)
+            if info.bindsFieldValue then
+              val value: Any = info.typeTag.load(regs, info.offset)
+              value match
+                case None => ()
+                case present => children += info.codec.encode(present)
+            else loadItems(regs, info).foreach(appendItem)
       val parsedName: XmlName = XmlName.parseQName(name)
       val expandedName: XmlName = namespace match
         case Some((uri, prefix)) if prefix.nonEmpty && parsedName.prefix.isEmpty =>
@@ -202,8 +221,16 @@ private[xml] trait XmlCodecRecord:
     val optional: Boolean = reflect.isOption
     val innerReflect: Reflect[F, ?] =
       if optional then reflect.optionInnerType.getOrElse(reflect) else reflect
+    val optionalSequenceOverride: Option[XmlCodec[Any]] =
+      if optional && innerReflect.asSequenceUnknown.isDefined then
+        registeredCodec(reflect.typeId) match
+          case Some(codec) => Some(codec)
+          case None =>
+            throw XmlError(s"${recordTypeId.name}.${field.name}: ${reflect.typeId.fullName} is not supported")
+      else None
     val (seqParts, itemReflect) =
-      (innerReflect.asSequenceUnknown match
+      if optionalSequenceOverride.isDefined then (None, reflect)
+      else (innerReflect.asSequenceUnknown match
         case Some(unknown) =>
           val seq = unknown.sequence
           val ctor = seq.seqConstructor
@@ -221,18 +248,22 @@ private[xml] trait XmlCodecRecord:
         case None =>
           (None, innerReflect)): (Option[SeqParts], Reflect[F, ?])
     val codec: XmlCodec[Any] =
-      try D.instance(itemReflect.metadata).force.asInstanceOf[XmlCodec[Any]] catch
-        case e: XmlError =>
-          throw XmlError(s"${recordTypeId.name}.${field.name}: ${e.getMessage}", e)
+      optionalSequenceOverride.getOrElse:
+        try D.instance(itemReflect.metadata).force.asInstanceOf[XmlCodec[Any]] catch
+          case e: XmlError =>
+            throw XmlError(s"${recordTypeId.name}.${field.name}: ${e.getMessage}", e)
     val attributeConfig: Option[String] = configValue(field.modifiers, XmlCodec.Attribute)
     // Empty config is not a qName: rename, else the field name. A non-empty value wins over rename.
     def attributeQName(configured: Option[String]): String =
-      configured.filter(_.nonEmpty).orElse(renameOf(field.modifiers)).getOrElse(field.name)
+      val name: String = configured.filter(_.nonEmpty).orElse(renameOf(field.modifiers)).getOrElse(field.name)
+      XmlCodec.requireCodecName(name, s"${recordTypeId.name}.${field.name}")
+      name
     val transient: Boolean = field.modifiers.exists(_.isInstanceOf[Modifier.transient])
     val skipEncode: Boolean =
       transient || field.modifiers.exists(_.isInstanceOf[Modifier.encodeTransient])
     val kind: FieldKind =
-      if transient then FieldKind.Transient
+      if optionalSequenceOverride.isDefined then FieldKind.Child
+      else if transient then FieldKind.Transient
       else if tagBinding(recordTypeId).exists(_._1 == field.name) then FieldKind.Tag
       else if configValue(field.modifiers, XmlCodec.Include).isDefined then FieldKind.Include
       else if attributeConfig.isDefined then FieldKind.Attribute(attributeQName(attributeConfig))
@@ -250,8 +281,11 @@ private[xml] trait XmlCodecRecord:
           else if codec.isRecordLike then codec.elementName
           else field.name
     val aliases: Seq[String] = field.modifiers.collect { case Modifier.alias(name) => name }
+    XmlCodec.requireCodecName(itemName, s"${recordTypeId.name}.${field.name}")
+    aliases.foreach(name => XmlCodec.requireCodecName(name, s"${recordTypeId.name}.${field.name}"))
     val itemNames: Seq[String] =
       if codec.caseNames.nonEmpty then codec.caseNames else (itemName +: aliases).distinct
+    itemNames.foreach(name => XmlCodec.requireCodecName(name, s"${recordTypeId.name}.${field.name}"))
     FieldInfo(
       fieldName = field.name,
       kind = kind,
@@ -262,7 +296,8 @@ private[xml] trait XmlCodecRecord:
       defaultValue = reflect.getDefaultValue,
       offset = offset,
       typeTag = registerKind(reflect),
-      seqParts = seqParts
+      seqParts = seqParts,
+      bindsFieldValue = optionalSequenceOverride.isDefined
     )
 
   protected def buildSeq(info: FieldInfo, items: Seq[Any]): Any =
@@ -465,7 +500,8 @@ private[xml] trait XmlCodecRecord:
     val defaultValue: Option[Any],
     val offset: RegisterOffset,
     val typeTag: RegisterKind,
-    val seqParts: Option[SeqParts]
+    val seqParts: Option[SeqParts],
+    val bindsFieldValue: Boolean = false
   ):
     def sequence: Boolean = seqParts.isDefined
 

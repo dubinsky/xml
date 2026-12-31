@@ -9,6 +9,7 @@ import java.io.StringReader
 import java.nio.ByteBuffer
 import java.nio.charset.{CharacterCodingException, Charset, CodingErrorAction, StandardCharsets}
 import java.nio.charset.{IllegalCharsetNameException, UnsupportedCharsetException}
+import scala.util.control.NonFatal
 
 // Note: written by Grok, re-written by me ;)
 private[xml] object XmlParserSax:
@@ -88,7 +89,7 @@ private[xml] object XmlParserSax:
     catch
       case e: org.xml.sax.SAXParseException =>
         Left(rewritten.fold(e)(_.relocate(e)))
-      case e: Throwable => Left(e)
+      case e if NonFatal(e) => Left(e)
 
   /** Buffer the source, reject a doctype internal subset, and keep a fresh stream for SAX. */
   private def preparedSource(
@@ -103,8 +104,13 @@ private[xml] object XmlParserSax:
     val decoded: String =
       if fromCharacters then
         val chars: String = readCharacters(source.getCharacterStream)
-        copy.setCharacterStream(StringReader(chars))
-        chars
+        // XML character input drops one leading BOM, matching byte parse.
+        // HTML keeps a leading U+FEFF: TagSoup already accepts it, and this
+        // path must not rewrite the stream HTML parse still reads.
+        val xmlChars: String =
+          if rewriteEntities then stripLeadingBom(chars) else chars
+        copy.setCharacterStream(StringReader(xmlChars))
+        xmlChars
       else
         val bytes: Array[Byte] =
           if source.getByteStream != null then source.getByteStream.readAllBytes()
@@ -116,8 +122,9 @@ private[xml] object XmlParserSax:
             try stream.readAllBytes()
             finally stream.close()
         decodeXmlBytes(bytes, source.getEncoding)
-    // Character streams are already decoded. Byte and systemId loads detect encoding
-    // and drop one leading U+FEFF before the subset scan and the entity rewrite.
+    // Character streams are already decoded. XML character input drops one
+    // leading U+FEFF. Byte and systemId loads detect encoding and drop one
+    // leading U+FEFF before the subset scan and the entity rewrite.
     // A doctype with an internal subset, including empty `[]`, is rejected.
     // PUBLIC and SYSTEM doctypes without a subset still parse; the external DTD is not loaded.
     if hasInternalSubset(decoded) then

@@ -561,6 +561,55 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(error.getMessage.contains("xml.nope"), error.getMessage)
   }
 
+  test("Option of a sequence fails derivation unless that type has a registered codec") {
+    val fieldError: XmlError = intercept[XmlError] {
+      XmlCodec.derived(using OptionalSeqHolder.schema)
+    }
+    assert(fieldError.getMessage.contains("OptionalSeqHolder.items"), fieldError.getMessage)
+    assert(fieldError.getMessage.contains("is not supported"), fieldError.getMessage)
+
+    val listError: XmlError = intercept[XmlError] {
+      XmlCodec.derived(using OptionalListHolder.schema)
+    }
+    assert(listError.getMessage.contains("is not supported"), listError.getMessage)
+
+    val rootError: XmlError = intercept[XmlError] {
+      XmlCodec.derived(using OptionalSeqHolder.optionSchema)
+    }
+    assert(rootError.getMessage.contains("is not supported"), rootError.getMessage)
+
+    val codec: XmlCodec[OptionalSeqHolder] =
+      XmlCodec.derived(OptionalSeqHolder.optionCodec)(using OptionalSeqHolder.schema)
+    val decoded: OptionalSeqHolder = codec.decode(parse("<OptionalSeqHolder><items>a</items></OptionalSeqHolder>")).toOption.get
+    assert(decoded.items.contains(Seq("a")))
+    assert(codec.decode(parse("<OptionalSeqHolder/>")).toOption.get.items.isEmpty)
+  }
+
+  test("non-NCName attribute, child, alias, tag, and derived element fail") {
+    val attributeError: XmlError = intercept[XmlError] {
+      XmlCodec.derived(using BadAttributeName.schema)
+    }
+    assert(attributeError.getMessage.contains("NCName"), attributeError.getMessage)
+
+    val childError: XmlError = intercept[XmlError] {
+      XmlCodec.derived(using BadChildName.schema)
+    }
+    assert(childError.getMessage.contains("NCName"), childError.getMessage)
+
+    val elementError: XmlError = intercept[XmlError] {
+      XmlCodec.derived(element = "1bad")(using Language.schema)
+    }
+    assert(elementError.getMessage.contains("NCName"), elementError.getMessage)
+  }
+
+  test("XmlTag.toName outside names fails encode") {
+    val codec: XmlCodec[BadTagHolder] = XmlCodec.derived("kind", BadTagHolder.badTag)(using BadTagHolder.schema)
+    val error: XmlError = intercept[XmlError] {
+      codec.encode(BadTagHolder(BadTagKind.One))
+    }
+    assert(error.getMessage.contains("toName"), error.getMessage)
+  }
+
   test("record with a Map field fails derivation and names the field") {
     val error: XmlError = intercept[XmlError] {
       XmlCodec.derived(using MapHolder.schema)
@@ -955,6 +1004,52 @@ final case class DynamicHolder(
 ) derives CanEqual
 object DynamicHolder:
   given schema: Schema[DynamicHolder] = Schema.derived
+
+final case class OptionalSeqHolder(
+  items: Option[Seq[String]] = None
+) derives CanEqual
+object OptionalSeqHolder:
+  given schema: Schema[OptionalSeqHolder] = Schema.derived
+  given optionSchema: Schema[Option[Seq[String]]] = Schema.derived
+  val optionCodec: XmlCodec[Option[Seq[String]]] = new XmlCodec[Option[Seq[String]]]:
+    override def registeredType: Option[TypeId[?]] = Some(TypeId.of[Option[Seq[String]]])
+    override def elementName: String = "items"
+    override def isRecordLike: Boolean = true
+    override def unsafeDecode(element: Xml.Element): Option[Seq[String]] =
+      Some(Seq(element.getText))
+    override def encodeNamed(name: String, value: Option[Seq[String]]): Xml.Element =
+      Xml.element(name, Seq.empty, Seq(Xml.text(value.getOrElse(Seq.empty).mkString)))
+    override def encode(value: Option[Seq[String]]): Xml.Element = encodeNamed(elementName, value)
+
+final case class OptionalListHolder(
+  items: Option[List[String]] = None
+) derives CanEqual
+object OptionalListHolder:
+  given schema: Schema[OptionalListHolder] = Schema.derived
+
+final case class BadAttributeName(
+  @Modifier.rename("1bad") ident: String
+) derives CanEqual
+object BadAttributeName:
+  given schema: Schema[BadAttributeName] = Schema.derived
+
+final case class BadChildName(
+  @Modifier.rename("1bad") child: Language
+) derives CanEqual
+object BadChildName:
+  given schema: Schema[BadChildName] = Schema.derived
+
+enum BadTagKind derives CanEqual:
+  case One
+
+final case class BadTagHolder(kind: BadTagKind) derives CanEqual
+object BadTagHolder:
+  given schema: Schema[BadTagHolder] = Schema.derived
+  val badTag: XmlTag[BadTagKind] = XmlTag(
+    toName = _ => "two",
+    fromName = name => Option.when(name == "one")(BadTagKind.One),
+    names = Seq("one")
+  )
 
 final class Dummy$Name
 

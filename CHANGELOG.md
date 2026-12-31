@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `parseXml(String)` and `parseXmlDocument(String)` drop one leading `U+FEFF`.
+  `parseHtml(String)` keeps it. A second leading `U+FEFF` still fails the XML parse.
+- `Term` construction and `copy` trim `id`, matching decode.
+- XML parse returns `Left` for a `SAXParseException` and other non-fatal failures.
+  Fatal errors propagate.
+- A standalone build accepts published conventions `0.6.0`, which has no
+  `developerId` fields, and still sets those fields when the plugin has them.
+- Deriving `Option[Seq[A]]`, `Option[List[A]]`, or `Option[Vector[A]]` fails
+  unless a codec is registered for that full type.
+- Codec derivation rejects names that are not NCNames or QNames. `XmlTag.toName`
+  must return a name from `names`.
 - chore: dependency updates
 - `@Modifier.config(XmlCodec.Element, XmlCodec.UseFieldName)` binds a primitive field as a child element named after
   `@Modifier.rename` or the Scala field name (consistent with `XmlCodec.Attribute`).

@@ -14,6 +14,7 @@ object XmlCodecDeriver extends XmlCodecDeriver(Seq.empty, None, registerName = t
   def tagged[A, K](tagField: String, tag: XmlTag[K])(using typeId: TypeId[A]): XmlCodecDeriver =
     val target: String = typeId.fullName
     val xmlTag: XmlTag[Any] = tag.erased
+    xmlTag.names.foreach(name => XmlCodec.requireCodecName(name, typeId.fullName))
     new XmlCodecDeriver(Seq.empty, None, registerName = true):
       override protected def tagBinding(id: TypeId[?]): Option[(String, XmlTag[Any])] =
         Option.when(id.fullName == target)((tagField, xmlTag))
@@ -84,7 +85,9 @@ class XmlCodecDeriver(
     if !binding.isInstanceOf[Binding[?, ?]] then binding.asInstanceOf[BindingInstance[XmlCodec, ?, A]].instance
     else if typeId.isOption then
       val inner: Reflect[F, ?] = optionInner(typeId, cases)
-      D.instance(inner.metadata).map: codec =>
+      if inner.asSequenceUnknown.isDefined then
+        Lazy(throw XmlError(s"${typeId.fullName} is not supported"))
+      else D.instance(inner.metadata).map: codec =>
         val innerCodec: XmlCodec[Any] = codec.asInstanceOf[XmlCodec[Any]]
         new XmlCodec[Option[Any]]:
           override def elementName: String = innerCodec.elementName
@@ -109,6 +112,7 @@ class XmlCodecDeriver(
         val name: String = codec.explicitElementName.getOrElse(
           configuredElementName(caseTerm.name, caseTerm.modifiers, caseTerm.value.modifiers)
         )
+        XmlCodec.requireCodecName(name, typeId.name)
         val empty: Option[A] = caseTerm.value.asRecord.filter(_.fields.isEmpty).map: record =>
           val ctor: Constructor[?] = F.record(record.recordBinding).constructor
           ctor.construct(Registers(ctor.usedRegisters), 0).asInstanceOf[A]
@@ -245,6 +249,18 @@ class XmlCodecDeriver(
   /** `fullName` of the type being derived, paired with the `element` argument. */
   private[xml] def nameFor(typeId: TypeId[?]): Option[String] =
     rootElementName.collect { case (full, name) if full == typeId.fullName => name }
+
+  private[xml] def registeredCodec(typeId: TypeId[?]): Option[XmlCodec[Any]] =
+    localCodecs.collectFirst:
+      case (id, codec) if id.fullName == typeId.fullName => codec.asInstanceOf[XmlCodec[Any]]
+    .orElse:
+      Option.when(typeId.fullName == TypeId.of[XmlNode.Element].fullName)(
+        XmlCodec.elementCodec.asInstanceOf[XmlCodec[Any]]
+      )
+    .orElse:
+      Option.when(registerName && typeId.fullName == TypeId.of[Name].fullName)(
+        Name.codec.asInstanceOf[XmlCodec[Any]]
+      )
 
   private def containsDeferred[F[_, _]](reflect: Reflect[F, ?]): Boolean = reflect match
     case _: Reflect.Deferred[F, ?] => true

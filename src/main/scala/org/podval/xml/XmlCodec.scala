@@ -59,6 +59,17 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   *    tags. `@Modifier.rename` still overrides the same child name.
   *  - `Option` of a record, or a nested record: child element. Same `itemNames`
   *    order as the `Seq` row.
+  *  - `Option[Seq[A]]`, `Option[List[A]]`, and `Option[Vector[A]]` fail
+  *    derivation, including as the root type. `Some(Seq.empty)` and `None`
+  *    encode the same way, so the round-trip is not symmetric. A registered
+  *    codec for that full optional-sequence type is used instead.
+  *    `@Modifier.config(XmlCodec.Attribute, _)` and `Include` do not rescue
+  *    the field.
+  *  - Attribute names, child names, aliases, record tags,
+  *    `XmlCodec.derived(element = ...)`, variant case names, namespace
+  *    prefixes, and `XmlTag.names` must be NCNames or QNames at derivation.
+  *    `XmlTag.toName` must return a name in `names` that is an NCName or
+  *    QName; otherwise encode throws `XmlError`.
   *  - Unannotated `Seq[A]`: repeated child elements, not an attribute.
   *    `@Modifier.config(XmlCodec.Attribute, _)` is the attribute kind instead
   *    (chosen before the sequence test). `@Modifier.config(XmlCodec.Include, "")`
@@ -147,6 +158,16 @@ object XmlCodec:
   /** `Seq[String]` field: `xi:include/@href` from this element and descendants. */
   final val Include = "xml.include"
 
+  /** NCName, or `prefix:local` with both parts NCNames. */
+  private[xml] def requireCodecName(name: String, where: String): Unit =
+    val valid: Boolean =
+      name.span(_ != ':') match
+        case (prefix, rest) if rest.nonEmpty =>
+          prefix.nonEmpty && XmlSyntax.isNcName(prefix) && XmlSyntax.isNcName(rest.drop(1)) &&
+            !rest.drop(1).contains(':')
+        case _ => XmlSyntax.isNcName(name)
+    if !valid then throw XmlError(s"$where: XML name is not an NCName or QName: $name")
+
   /** Keys accepted by `@Modifier.config`. Any other key fails derivation. */
   private[xml] val configKeys: Set[String] = Set(
     Attribute,
@@ -199,6 +220,7 @@ object XmlCodec:
         case Some(id) => (id, codec)
         case None =>
           throw XmlError("XmlCodec.derived expects a codec with registeredType set (e.g. from XmlCodec.derived)")
+    element.foreach(name => requireCodecName(name, schema.reflect.typeId.fullName))
     val rootName: Option[(String, String)] = element.map(schema.reflect.typeId.fullName -> _)
     // Deriving `Name` itself cannot read `Name.codec`: that value is this derivation.
     val registerName: Boolean = schema.reflect.typeId.fullName != TypeId.of[Name].fullName
