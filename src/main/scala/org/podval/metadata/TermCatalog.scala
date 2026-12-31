@@ -47,7 +47,7 @@ final case class TermCatalog(terms: Seq[Term]):
   def merge(extra: Seq[Term]): TermCatalog = TermCatalog(terms ++ extra)
 
   def getById(id: String): Term =
-    byId.getOrElse(id, throw IllegalArgumentException(s"Unknown term: $id"))
+    byId.getOrElse(id.trim, throw IllegalArgumentException(s"Unknown term: $id"))
 
   /** Axes only. The id matches only when it is also an `n`. */
   def forName(name: String): Option[Term] = bySelectorName.get(name.trim)

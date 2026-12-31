@@ -28,10 +28,14 @@ import java.io.StringReader
   * resolution off. A doctype with an internal subset, including empty `[]`,
   * is rejected. PUBLIC and SYSTEM doctypes without a subset still parse; the
   * external DTD is not loaded. On XML parse, undeclared entity references
-  * such as `&nbsp;` stay in the tree as text, including in attribute values.
+  * such as `&nbsp;` and `&foo:bar;` stay in the tree as text, including in
+  * attribute values.
   *
   * `parseHtml` returns one element: a real HTML document as `html`, or the
-  * single fragment root after unwrapping TagSoup's invented wrappers.
+  * single fragment root after unwrapping TagSoup's invented wrappers,
+  * including repair parents `form`, `table`, `tbody`, `tr`, `ul`, `dl`,
+  * `select`, `map`, `object`, `fieldset`, and `frameset` that the source
+  * did not name.
   * Empty, text-only, comment-only, and PI-only input is
   * `Left("HTML has no element")`. Mixed non-whitespace text plus one element
   * is `Left("HTML fragment is not a single element")`. Two fragment roots
@@ -73,18 +77,23 @@ object XmlParser:
     * TagSoup wraps the tree in `html`. A document with `html` attributes, a
     * nested `html`, `body` attributes, an explicit `<head` start tag, authored
     * `html` with both `head` and `body`, or empty `<html></html>` returns that
-    * `html`. A synthesized `head` from `<style>`, `<title>`, `<meta>`,
+    * `html`. A source `<html` start tag with any attribute, including
+    * `xmlns` that TagSoup 1.2.1 drops, is a document even without `head`.
+    * A synthesized `head` from `<style>`, `<title>`, `<meta>`,
     * `<link>`, or `<base>` is not a document. Otherwise invented `html` and
     * attribute-less `head`/`body` unwrap, including a head-less,
-    * attribute-less `<html><body>…`. Surrounding whitespace and comments may
+    * attribute-less `<html><body>…`. Invented repair parents the source did
+    * not name unwrap the same way. Surrounding whitespace and comments may
     * sit beside the single fragment element. No element is
     * `Left(XmlError("HTML has no element"))`. Non-whitespace text beside that
     * element is `Left(XmlError("HTML fragment is not a single element"))`.
-    * TagSoup strips U+0000 and other C0 controls except tab and LF. CR does
-    * not survive HTML parsing: CR and CRLF in text become LF, and a newline,
-    * CR, or tab inside a single-quoted or double-quoted attribute becomes a
-    * space. TagSoup keeps the last of a repeated attribute, so those inputs
-    * still parse.
+    * TagSoup drops one leading `U+FEFF`. A second leading `U+FEFF` stays as
+    * character data, so `parseHtml` fails because that leftover is
+    * non-whitespace text. TagSoup strips U+0000 and other C0 controls except
+    * tab and LF. CR does not survive HTML parsing: CR and CRLF in text become
+    * LF, and a newline, CR, or tab inside a single-quoted or double-quoted
+    * attribute becomes a space. TagSoup keeps the last of a repeated
+    * attribute, so those inputs still parse.
     */
   def parseHtml(content: String): Either[XmlError, Xml.Element] =
     parseHtmlDocument(content).flatMap(document => HtmlTagSoup.htmlRoot(document, content))

@@ -26,6 +26,9 @@ final class SelectorSpec extends AnyFunSuite:
     assert(catalog.forName("item").isEmpty)
     val missing: IllegalArgumentException = intercept[IllegalArgumentException] { catalog.getById("item") }
     assert(missing.getMessage.contains("Unknown term: item"))
+    assert(catalog.getById(" book ").id == "book")
+    val paddedMissing: IllegalArgumentException = intercept[IllegalArgumentException] { catalog.getById(" item ") }
+    assert(paddedMissing.getMessage.contains("Unknown term:  item "))
   }
 
   test("By(selectorId) uses catalog.selector") {

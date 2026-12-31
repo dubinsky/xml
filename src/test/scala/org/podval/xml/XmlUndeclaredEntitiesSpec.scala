@@ -93,12 +93,12 @@ final class XmlUndeclaredEntitiesSpec extends AnyFunSuite:
     assert(relocatedCr.getColumnNumber == crLine3Original.indexOf("</s>") + 3)
   }
 
-  test("rewrite handles combining marks in entity names and leaves colon names untouched") {
+  test("rewrite handles combining marks and colon names in undeclared entities") {
     val combining: String = "<p>&a\u0301;</p>"
     assert(XmlUndeclaredEntities.rewrite(combining).text == "<p>&amp;a\u0301;</p>")
 
     val withColon: String = "<p>&a:b;</p>"
-    assert(XmlUndeclaredEntities.rewrite(withColon).text eq withColon)
+    assert(XmlUndeclaredEntities.rewrite(withColon).text == "<p>&amp;a:b;</p>")
   }
 
   test("copyThrough does not match closing delimiters overlapping the opener") {

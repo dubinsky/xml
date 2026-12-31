@@ -185,6 +185,58 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(withLang.childElements.find(_.isElement(XmlElement.Body)).flatMap(_.get("class")).contains("x"))
   }
 
+  test("parseHtml keeps html when a head-less html start tag has an attribute") {
+    val xmlns: Xml.Element =
+      XmlParser.parseHtmlOrThrow("""<html xmlns="http://www.w3.org/1999/xhtml"><body><p>a</p></body></html>""")
+    assert(xmlns.isElement(XmlElement.Html))
+    assert(xmlns.getText == "a")
+    val minimized: Xml.Element = XmlParser.parseHtmlOrThrow("<html xmlns><body><p>a</p></body></html>")
+    assert(minimized.isElement(XmlElement.Html))
+    val prefixed: Xml.Element =
+      XmlParser.parseHtmlOrThrow("""<html xmlns:tei="http://www.tei-c.org/ns/1.0"><body><p>a</p></body></html>""")
+    assert(prefixed.isElement(XmlElement.Html))
+  }
+
+  test("parseHtml unwraps TagSoup repair parents the source did not name") {
+    val textarea: Xml.Element = XmlParser.parseHtmlOrThrow("<textarea>x</textarea>")
+    assert(textarea.isNamed("textarea"))
+    assert(textarea.getText == "x")
+    val td: Xml.Element = XmlParser.parseHtmlOrThrow("<td>a</td>")
+    assert(td.isNamed("td"))
+    val upper: Xml.Element = XmlParser.parseHtmlOrThrow("<LI>a</LI>")
+    assert(upper.isNamed("li"))
+    val authored: Xml.Element = XmlParser.parseHtmlOrThrow("<ul><li>a</li></ul>")
+    assert(authored.isNamed("ul"))
+    val two: Either[XmlError, Xml.Element] = XmlParser.parseHtml("<li>a</li><li>b</li>")
+    assert(two.swap.toOption.get.getMessage.contains("Multiple top-level elements"))
+    val fragment: Xml.Nodes = XmlParser.parseHtmlFragment("<li>a</li><li>b</li>").toOption.get
+    assert(fragment.flatMap(_.asElement).map(_.getName.localName) == Seq("li", "li"))
+    val mixed: Xml.Nodes = XmlParser.parseHtmlFragment("<p>a</p><li>b</li>").toOption.get
+    assert(mixed.flatMap(_.asElement).map(_.getName.localName) == Seq("p", "li"))
+    val kept: Xml.Nodes = XmlParser.parseHtmlFragment("<div><p>a</p></div><li>b</li>").toOption.get
+    assert(kept.flatMap(_.asElement).map(_.getName.localName) == Seq("div", "li"))
+    val quoted: Xml.Nodes =
+      XmlParser.parseHtmlFragment("""<div title="</div>"><p>a</p></div><li>b</li>""").toOption.get
+    assert(quoted.flatMap(_.asElement).map(_.getName.localName) == Seq("div", "li"))
+    val unquoted: Xml.Nodes =
+      XmlParser.parseHtmlFragment("<div title=keep><p>a</p></div><li>b</li>").toOption.get
+    assert(unquoted.flatMap(_.asElement).map(_.getName.localName) == Seq("div", "li"))
+    val spacedEnd: Xml.Nodes = XmlParser.parseHtmlFragment("<div><p>a</p></div ><li>b</li>").toOption.get
+    assert(spacedEnd.flatMap(_.asElement).map(_.getName.localName) == Seq("div", "li"))
+    val raw: Xml.Nodes =
+      XmlParser.parseHtmlFragment("<textarea></textarea></textarea><li>b</li>").toOption.get
+    assert(raw.flatMap(_.asElement).map(_.getName.localName) == Seq("textarea", "li"))
+  }
+
+  test("parseHtml rejects a lowercase HTML doctype internal subset") {
+    val upper: Either[XmlError, Xml.Element] = XmlParser.parseHtml("<!DOCTYPE html []><p>a</p>")
+    assert(upper.swap.toOption.get.getMessage.contains("internal subset"))
+    val lower: Either[XmlError, Xml.Element] = XmlParser.parseHtml("<!doctype html []><p>a</p>")
+    assert(lower.swap.toOption.get.getMessage.contains("internal subset"))
+    val fragment: Either[XmlError, Xml.Nodes] = XmlParser.parseHtmlFragment("<!DoCtYpE html []><p>a</p>")
+    assert(fragment.swap.toOption.get.getMessage.contains("internal subset"))
+  }
+
   test("parseHtml unwraps a head-less attribute-less html/body document") {
     val xml: Xml.Element = XmlParser.parseHtmlOrThrow("<html><body><p>a</p></body></html>")
     assert(xml.isElement(XmlElement.P))
@@ -286,6 +338,10 @@ final class XmlParserSpec extends AnyFunSuite:
   test("parseXml keeps undeclared entity references as text") {
     val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p>a&nbsp;b</p>")
     assert(xml.getChildren.flatMap(_.asText).mkString == "a&nbsp;b")
+    val colon: Xml.Element = XmlParser.parseXmlOrThrow("<p>a&foo:bar;b</p>")
+    assert(colon.getChildren.flatMap(_.asText).mkString == "a&foo:bar;b")
+    val colonAttr: Xml.Element = XmlParser.parseXmlOrThrow("""<p title="a&foo:bar;b"/>""")
+    assert(colonAttr.get("title").contains("a&foo:bar;b"))
   }
 
   test("parseXml keeps an undeclared entity reference in an attribute") {

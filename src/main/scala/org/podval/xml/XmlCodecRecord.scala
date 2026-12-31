@@ -47,6 +47,7 @@ private[xml] trait XmlCodecRecord:
     override def elementName: String = xmlTag.flatMap(_.names.headOption).getOrElse(recordName)
     override def caseNames: Seq[String] = xmlTag.fold(Seq.empty)(_.names)
     override def isRecordLike: Boolean = true
+    override private[xml] def supportsText: Boolean = false
 
     override def elementNameOf(value: A): String =
       (xmlTag, tagField) match
@@ -297,6 +298,14 @@ private[xml] trait XmlCodecRecord:
       else if attributeConfig.isDefined && sequenceField then
         throw XmlError(
           s"${recordTypeId.name}.${field.name}: Attribute is not supported on ${codecTypeName(reflect.typeId)}"
+        )
+      else if attributeConfig.isDefined && !codec.supportsText then
+        throw XmlError(
+          s"${recordTypeId.name}.${field.name}: Attribute is not supported on ${codecTypeName(reflect.typeId)}"
+        )
+      else if configValue(field.modifiers, XmlCodec.Text).isDefined && (sequenceField || !codec.supportsText) then
+        throw XmlError(
+          s"${recordTypeId.name}.${field.name}: Text is not supported on ${codecTypeName(reflect.typeId)}"
         )
       else if optionalSequenceOverride.isDefined || sequenceOfOptionOverride.isDefined then FieldKind.Child
       else if tagBinding(recordTypeId).exists(_._1 == field.name) then FieldKind.Tag

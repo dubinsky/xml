@@ -872,6 +872,55 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(seqOption.getMessage.contains("Seq[Option[String]]"), seqOption.getMessage)
   }
 
+  test("Attribute and Text fail derivation when the field codec cannot encode text") {
+    def fails(holder: String, field: String, kind: String, typeName: String)(derive: => Any): Unit =
+      val error: XmlError = intercept[XmlError] { derive }
+      assert(error.getMessage.contains(s"$holder.$field"), error.getMessage)
+      assert(error.getMessage.contains(s"$kind is not supported"), error.getMessage)
+      assert(error.getMessage.contains(typeName), error.getMessage)
+
+    fails("AttributeRecordHolder", "child", "Attribute", "RequiredLabel") {
+      XmlCodec.derived(using AttributeRecordHolder.schema)
+    }
+    fails("TextSeqHolder", "items", "Text", "Seq[String]") {
+      XmlCodec.derived(using TextSeqHolder.schema)
+    }
+    fails("TextRecordHolder", "child", "Text", "RequiredLabel") {
+      XmlCodec.derived(using TextRecordHolder.schema)
+    }
+    fails("AttributeShapeHolder", "shape", "Attribute", "Shape") {
+      XmlCodec.derived(using AttributeShapeHolder.schema)
+    }
+    fails("TextShapeHolder", "shape", "Text", "Shape") {
+      XmlCodec.derived(using TextShapeHolder.schema)
+    }
+    fails("AttributeOptionShapeHolder", "shape", "Attribute", "Option[Shape]") {
+      XmlCodec.derived(using AttributeOptionShapeHolder.schema)
+    }
+    fails("TextOptionShapeHolder", "shape", "Text", "Option[Shape]") {
+      XmlCodec.derived(using TextOptionShapeHolder.schema)
+    }
+    fails("AttributeWrappedShapeHolder", "shape", "Attribute", "WrappedShape") {
+      XmlCodec.derived(using AttributeWrappedShapeHolder.schema)
+    }
+    fails("TextWrappedShapeHolder", "shape", "Text", "WrappedShape") {
+      XmlCodec.derived(using TextWrappedShapeHolder.schema)
+    }
+
+    val instant: XmlCodec[InstantHolder] = XmlCodec.derived(InstantHolder.instantCodec)(using InstantHolder.schema)
+    val encoded: Xml.Element = instant.encode(InstantHolder(java.time.Instant.parse("2026-12-22T00:00:00Z")))
+    assert(encoded.get("at").contains("2026-12-22T00:00:00Z"))
+
+    val chapter: XmlCodec[ChapterDto] = XmlCodec.derived(using ChapterDto.schema)
+    val mapped: XmlCodec[ChapterDto] = chapter.transformDecode((_, dto) => dto, identity)
+    fails("AttributeTransformHolder", "chapter", "Attribute", "ChapterDto") {
+      XmlCodec.derived(mapped)(using AttributeTransformHolder.schema)
+    }
+    fails("TextTransformHolder", "chapter", "Text", "ChapterDto") {
+      XmlCodec.derived(mapped)(using TextTransformHolder.schema)
+    }
+  }
+
   test("a non-empty Element name wins over rename, and record UseFieldName keeps the child-name order") {
     val both: XmlCodec[ElementAndRenameHolder] = XmlCodec.derived(using ElementAndRenameHolder.schema)
     val bothEncoded: Xml.Element = both.encode(ElementAndRenameHolder(RequiredLabel("t")))
@@ -1643,6 +1692,76 @@ enum Shape derives CanEqual:
   case Square(s: Int)
 object Shape:
   given schema: Schema[Shape] = Schema.derived
+
+final case class WrappedShape(shape: Shape) derives CanEqual
+object WrappedShape:
+  given schema: Schema[WrappedShape] = Schema[Shape].transform(WrappedShape(_), _.shape)
+
+final case class AttributeRecordHolder(
+  @Modifier.config(XmlCodec.Attribute, "") child: RequiredLabel
+) derives CanEqual
+object AttributeRecordHolder:
+  given schema: Schema[AttributeRecordHolder] = Schema.derived
+
+final case class TextSeqHolder(
+  @Modifier.config(XmlCodec.Text, "") items: Seq[String]
+) derives CanEqual
+object TextSeqHolder:
+  given schema: Schema[TextSeqHolder] = Schema.derived
+
+final case class TextRecordHolder(
+  @Modifier.config(XmlCodec.Text, "") child: RequiredLabel
+) derives CanEqual
+object TextRecordHolder:
+  given schema: Schema[TextRecordHolder] = Schema.derived
+
+final case class AttributeShapeHolder(
+  @Modifier.config(XmlCodec.Attribute, "") shape: Shape
+) derives CanEqual
+object AttributeShapeHolder:
+  given schema: Schema[AttributeShapeHolder] = Schema.derived
+
+final case class TextShapeHolder(
+  @Modifier.config(XmlCodec.Text, "") shape: Shape
+) derives CanEqual
+object TextShapeHolder:
+  given schema: Schema[TextShapeHolder] = Schema.derived
+
+final case class AttributeOptionShapeHolder(
+  @Modifier.config(XmlCodec.Attribute, "") shape: Option[Shape]
+) derives CanEqual
+object AttributeOptionShapeHolder:
+  given schema: Schema[AttributeOptionShapeHolder] = Schema.derived
+
+final case class TextOptionShapeHolder(
+  @Modifier.config(XmlCodec.Text, "") shape: Option[Shape]
+) derives CanEqual
+object TextOptionShapeHolder:
+  given schema: Schema[TextOptionShapeHolder] = Schema.derived
+
+final case class AttributeWrappedShapeHolder(
+  @Modifier.config(XmlCodec.Attribute, "") shape: WrappedShape
+) derives CanEqual
+object AttributeWrappedShapeHolder:
+  given schema: Schema[AttributeWrappedShapeHolder] = Schema.derived
+
+final case class TextWrappedShapeHolder(
+  @Modifier.config(XmlCodec.Text, "") shape: WrappedShape
+) derives CanEqual
+object TextWrappedShapeHolder:
+  given schema: Schema[TextWrappedShapeHolder] = Schema.derived
+
+final case class AttributeTransformHolder(
+  @Modifier.config(XmlCodec.Attribute, "") chapter: ChapterDto
+) derives CanEqual
+object AttributeTransformHolder:
+  given schema: Schema[AttributeTransformHolder] = Schema.derived
+
+final case class TextTransformHolder(
+  @Modifier.config(XmlCodec.Text, "") chapter: ChapterDto
+) derives CanEqual
+object TextTransformHolder:
+  given schema: Schema[TextTransformHolder] = Schema.derived
 
 final case class OptionalSeqHolder(
   items: Option[Seq[String]] = None

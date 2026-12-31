@@ -51,7 +51,9 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   *    wins over rename. [[UseFieldName]] (`""`) means rename or the field name.
   *  - `@Modifier.config(XmlCodec.Text, "")`: character content of this element,
   *    not an attribute and not a child tag. [[UseFieldName]] is the required
-  *    dummy string.
+  *    dummy string. `Text` on a sequence, record, identity, non-enumeration
+  *    variant, or `transformDecode` field fails derivation, naming the field
+  *    and the type.
   *  - `@Modifier.config(XmlCodec.Element, name)` on a primitive: child element
   *    of that `name`. This is how a primitive stops being an attribute.
   *  - The same field `Element` config on a record, `Option` of a record, or
@@ -88,7 +90,8 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   *    child order is the set's iteration order.
   *    `@Modifier.config(XmlCodec.Attribute, _)` on a sequence field fails
   *    derivation, naming the field and the type. An attribute holds one text
-  *    value, not a collection. `@Modifier.config(XmlCodec.Include, "")`
+  *    value, not a collection. The same rejection applies to a record,
+  *    identity, non-enumeration variant, or `transformDecode` field. `@Modifier.config(XmlCodec.Include, "")`
   *    gathers `xi:include/@href` instead of repeating the item. If `caseNames`
   *    is non-empty, those names (`positive` / `negative`). Encode calls
   *    `codec.encode`. A field `@Modifier.rename` or a non-empty `Element`
@@ -208,6 +211,7 @@ object XmlCodec:
     override def elementName: String = "element"
     override def isRecordLike: Boolean = true
     override def isIdentity: Boolean = true
+    override private[xml] def supportsText: Boolean = false
     override def unsafeDecode(element: Xml.Element): XmlTree = element
     override def encodeNamed(name: String, value: XmlTree): Xml.Element =
       requireCodecName(name, "Xml.Element")
@@ -344,6 +348,7 @@ trait XmlCodec[A]:
         throw XmlError("XmlCodec.transformDecode does not decode from text")
       override def encodeText(value: B): String =
         throw XmlError("XmlCodec.transformDecode does not encode as text")
+      override private[xml] def supportsText: Boolean = false
 
   def unsafeDecodeText(text: String): A =
     throw XmlError("Type does not decode from text")
@@ -360,6 +365,9 @@ trait XmlCodec[A]:
 
   /** Identity `Xml.Element` field: child tag is the Scala field name unless overridden. */
   def isIdentity: Boolean = false
+
+  /** True when this codec can encode and decode text. Hand-written codecs default to true. */
+  private[xml] def supportsText: Boolean = true
 
   /** Set on a derived record, non-Option variant, or wrapper codec.
     * Derived sequence, `Option`, and primitive codecs leave this empty.

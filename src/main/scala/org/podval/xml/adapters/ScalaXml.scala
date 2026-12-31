@@ -1,7 +1,7 @@
 package org.podval.xml.adapters
 
 import org.podval.xml.{XmlAst, XmlName, XmlNamespace}
-import scala.xml.{Attribute, Comment, Elem, EntityRef, Group, MetaData, NamespaceBinding, NodeSeq, PCData,
+import scala.xml.{Atom, Attribute, Comment, Elem, EntityRef, Group, MetaData, NamespaceBinding, NodeSeq, PCData,
   PrefixedAttribute, ProcInstr, Text, TopScope, Unparsed}
 
 // XML AST for Scala XML.
@@ -52,6 +52,7 @@ object ScalaXml extends XmlAst[Elem]:
     case value: ProcInstr => processingInstruction(value.target, value.proctext)
     case value: Unparsed => text(value.data)
     case value: EntityRef => text(value.text)
+    case value: Atom[?] => text(value.data.toString)
     case _ => unknown
 
   override def nameOf(element: Element): XmlName = fromScope(

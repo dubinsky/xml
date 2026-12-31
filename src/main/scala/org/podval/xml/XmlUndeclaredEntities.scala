@@ -10,7 +10,7 @@ import scala.collection.mutable
   * declared general entities are the five predefined ones. Comments, CDATA,
   * processing instructions, and the doctype stay unchanged: those regions do
   * not expand entity references. Undeclared entity references such as
-  * `&nbsp;` stay in the tree as text, including in attribute values.
+  * `&nbsp;` and `&foo:bar;` stay in the tree as text, including in attribute values.
   */
 private[xml] object XmlUndeclaredEntities:
   private val Predefined: Set[String] = Set("amp", "lt", "gt", "quot", "apos")
@@ -83,8 +83,8 @@ private[xml] object XmlUndeclaredEntities:
         val endName: Int =
           if start < len then
             val firstCp: Int = original.codePointAt(start)
-            if XmlSyntax.isNcNameStart(firstCp) then
-              scanNcNameEnd(original, start + Character.charCount(firstCp))
+            if XmlSyntax.isXmlNameStart(firstCp) then
+              scanNameEnd(original, start + Character.charCount(firstCp))
             else start
           else start
         if endName > start && endName < len && original.charAt(endName) == ';' then
@@ -160,7 +160,7 @@ private[xml] object XmlUndeclaredEntities:
         scan(copyThrough(at, 9, "]]>"), inTag = false, 0)
       else if original.startsWith("<?", at) then
         scan(copyThrough(at, 2, "?>"), inTag = false, 0)
-      else if original.startsWith(XmlSyntax.DoctypeOpen, at) then
+      else if XmlSyntax.startsWithDoctype(original, at) then
         scan(copyDoctype(at), inTag = false, 0)
       else
         val c: Char = original.charAt(at)
@@ -177,10 +177,10 @@ private[xml] object XmlUndeclaredEntities:
     else Rewritten(out.toString, rewriteAt.toArray, original)
 
   @tailrec
-  private def scanNcNameEnd(text: String, i: Int): Int =
+  private def scanNameEnd(text: String, i: Int): Int =
     if i >= text.length then i else
       val cp: Int = text.codePointAt(i)
-      if XmlSyntax.isNcNameChar(cp) then scanNcNameEnd(text, i + Character.charCount(cp))
+      if XmlSyntax.isXmlNameChar(cp) then scanNameEnd(text, i + Character.charCount(cp))
       else i
 
   private def isHex(char: Char): Boolean =

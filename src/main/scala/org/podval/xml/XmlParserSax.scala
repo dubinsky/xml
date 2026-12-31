@@ -367,7 +367,7 @@ private[xml] object XmlParserSax:
     else if text.startsWith("<?", i) then
       val end: Int = text.indexOf("?>", i + 2)
       end >= 0 && scanProlog(text, end + 2)
-    else if text.startsWith(XmlSyntax.DoctypeOpen, i) then
+    else if XmlSyntax.startsWithDoctype(text, i) then
       val hit: Int = XmlSyntax.findUnquoted(text, i + XmlSyntax.DoctypeOpen.length, '[', '>')
       hit >= 0 && text.charAt(hit) == '['
     else false
