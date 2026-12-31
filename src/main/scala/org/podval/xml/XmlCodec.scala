@@ -71,11 +71,12 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   *    `Option`, when that schema derives. `None` cannot encode as an
   *    element, and decode never restores `None`. A registered codec for
   *    that full sequence-of-Option type is used instead. On a record field
-  *    that codec owns the field as one child: it is record-like, so decode
-  *    `itemNames` and encode agree. A missing child stores the empty
-  *    collection of the field type. Derivation fails when that registered
-  *    codec is not record-like and the field has no rename and no non-empty
-  *    `Element` config.
+  *    that codec owns the field as one child. The codec is record-like, or
+  *    the field names the child with `@Modifier.rename` or a non-empty
+  *    `@Modifier.config(XmlCodec.Element, name)`, so decode `itemNames` and
+  *    encode agree. A missing child stores the empty collection of the
+  *    field type. Derivation fails when that registered codec is not
+  *    record-like and the field does not name the child.
   *  - Attribute names, child names, aliases, record tags,
   *    `XmlCodec.derived(element = ...)`, variant case names, namespace
   *    prefixes, and `XmlTag.names` must be NCNames or QNames at derivation.
