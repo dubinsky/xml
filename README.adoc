@@ -22,7 +22,7 @@ val html: Xml.Element = XmlParser.parseHtmlOrThrow(fragment)
 ----
 
 A foreign tree converts with `element.to[Xml.Element]` (`import Xml.given`).
-`parseHtml` needs TagSoup (see Adapter dependencies).
+`parseHtml` needs jsoup (see Adapter dependencies).
 `xi:include` stays in the tree and is not expanded.
 
 == Write
@@ -137,7 +137,7 @@ Walk, attribute, and class operations on the owned `Xml.Element` are members and
 
 `zio-blocks-schema-xml` is only for the `ZioBlocksXml` adapter.
 ZIO Blocks XML, ZIO Blocks HTML, Scala XML, and ScalaTags need an extra dependency, not pulled in by default.
-`parseHtml` needs TagSoup (also not on the POM).
+`parseHtml` needs jsoup (also not on the POM).
 These adapters are `compileOnly` and are not on the POM. The versions this library is built with are in `build.gradle`.
 
 ----
@@ -145,8 +145,15 @@ implementation "dev.zio:zio-blocks-schema-xml_3"
 implementation "dev.zio:zio-blocks-html_3"
 implementation "org.scala-lang.modules:scala-xml_3"
 implementation "com.lihaoyi:scalatags_3"
-implementation "org.ccil.cowan.tagsoup:tagsoup"
+implementation "org.jsoup:jsoup"
 ----
+
+== History
+
+HTML parse used TagSoup 1.2.1 from July 2026. TagSoup repairs markup from its own schema and has been unmaintained since 2011. `parseHtml` then had to unwrap invented `form`, `table`, and `ul` parents, recover `xmlns` that TagSoup dropped, and repair tables TagSoup split around foster-parented text. Those heuristics tracked TagSoup rather than HTML.
+
+jsoup 1.24.1 implements the WHATWG HTML parsing algorithm, is maintained, and is the parser this library uses now. The synthesized `html`, `head`, and `body` follow the HTML rules. A bare `<td>` or `<tr>` is dropped in body context, which is what a browser does; xml does not guess a fragment context to put those elements back.
+
 
 == Build
 

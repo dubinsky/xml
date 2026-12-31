@@ -3,12 +3,10 @@ package org.podval.xml
 import org.podval.xml.adapters.{ScalaXml, ZioBlocksHtml}
 import ZioBlocksHtml.given
 import ScalaXml.given
-import org.ccil.cowan.tagsoup.Parser as TagSoupParser
 import org.scalatest.funsuite.AnyFunSuite
-import org.xml.sax.{SAXNotRecognizedException, SAXParseException}
+import org.xml.sax.SAXParseException
 import java.nio.charset.{Charset, StandardCharsets}
 import java.nio.file.Files
-import javax.xml.XMLConstants
 
 final class XmlParserSpec extends AnyFunSuite:
   private def children(element: Xml.Element): Seq[Xml.Element] =
@@ -145,6 +143,11 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(children(xml).map(_.getName.qName) == Seq("names"))
   }
 
+  test("parseHtml returns Left when a name is not an XML NCName") {
+    val result: Either[XmlError, Xml.Element] = XmlParser.parseHtml("""<p @click="x">y</p>""")
+    assert(result.isLeft)
+  }
+
   test("parseHtml parses a fragment") {
     val xml: Xml.Element = XmlParser.parseHtmlOrThrow("<p>a<b>c</b></p>")
     assert(xml.isElement(XmlElement.P))
@@ -169,7 +172,9 @@ final class XmlParserSpec extends AnyFunSuite:
 
     val wrapped: Xml.Element = XmlParser.parseHtmlOrThrow(s"<div>$document</div>")
     assert(wrapped.isElement(XmlElement.Html))
-    assert(wrapped.childElements.exists(_.isElement(XmlElement.Html)))
+    val wrappedDiv: Xml.Element = wrapped.childElements.find(_.isElement(XmlElement.Body)).get.childElements.head
+    assert(wrappedDiv.isElement(XmlElement.Div))
+    assert(wrappedDiv.childElements.map(_.getName.localName) == Seq("title", "p", "p"))
   }
 
   test("parseHtml returns html for a document with head or html/body attributes") {
@@ -197,12 +202,15 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(prefixed.isElement(XmlElement.Html))
   }
 
-  test("parseHtml unwraps TagSoup repair parents the source did not name") {
+  test("parseHtml keeps HTML5 fragment roots and drops table parts in body context") {
     val textarea: Xml.Element = XmlParser.parseHtmlOrThrow("<textarea>x</textarea>")
     assert(textarea.isNamed("textarea"))
     assert(textarea.getText == "x")
-    val td: Xml.Element = XmlParser.parseHtmlOrThrow("<td>a</td>")
-    assert(td.isNamed("td"))
+    val td: Either[XmlError, Xml.Element] = XmlParser.parseHtml("<td>a</td>")
+    assert(td.isLeft)
+    assert(td.swap.toOption.get.getMessage == "HTML has no element")
+    val tdFragment: Xml.Nodes = XmlParser.parseHtmlFragment("<td>a</td>").toOption.get
+    assert(tdFragment.flatMap(_.asText) == Seq("a"))
     val upper: Xml.Element = XmlParser.parseHtmlOrThrow("<LI>a</LI>")
     assert(upper.isNamed("li"))
     val authored: Xml.Element = XmlParser.parseHtmlOrThrow("<ul><li>a</li></ul>")
@@ -238,7 +246,8 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(nestedBreak.childElements.map(_.getName.localName) == Seq("br", "ul"))
     val implied: Xml.Nodes =
       XmlParser.parseHtmlFragment("<span>x<br><ul><li>a</li></ul></span>").toOption.get
-    assert(implied.flatMap(_.asElement).map(_.getName.localName) == Seq("span", "ul"))
+    assert(implied.flatMap(_.asElement).map(_.getName.localName) == Seq("span"))
+    assert(implied.flatMap(_.asElement).head.childElements.map(_.getName.localName) == Seq("br", "ul"))
     val documentLi: Xml.Element =
       XmlParser.parseHtmlOrThrow("""<html lang="en"><body><li>a</li></body></html>""")
     assert(documentLi.isElement(XmlElement.Html))
@@ -246,46 +255,47 @@ final class XmlParserSpec extends AnyFunSuite:
     val foster: Xml.Nodes =
       XmlParser.parseHtmlFragment("<table>x<tr><td>a</td></tr></table>").toOption.get
     val fosterTables: Seq[Xml.Element] = foster.flatMap(_.asElement).filter(_.isNamed("table"))
-    assert(fosterTables.exists(_.childElements.exists(_.isNamed("tr"))))
+    assert(fosterTables.exists(_.childElements.exists(child =>
+      child.isNamed("tr") || child.childElements.exists(_.isNamed("tr"))
+    )))
     assert(foster.flatMap(_.asElement).forall(element => !element.isNamed("tr")))
     val afterTable: Xml.Nodes =
       XmlParser.parseHtmlFragment("<table></table><tr><td>b</td></tr>").toOption.get
-    assert(afterTable.flatMap(_.asElement).map(_.getName.localName) == Seq("table", "tr"))
+    assert(afterTable.flatMap(_.asElement).map(_.getName.localName) == Seq("table"))
+    assert(afterTable.flatMap(_.asText) == Seq("b"))
     val fosterStyle: Xml.Nodes =
       XmlParser.parseHtmlFragment("<table><style></style>x<tr><td>a</td></tr></table>").toOption.get
-    assert(fosterStyle.flatMap(_.asElement).filter(_.isNamed("table")).exists(_.childElements.exists(_.isNamed("tr"))))
+    assert(fosterStyle.flatMap(_.asElement).filter(_.isNamed("table")).exists(_.childElements.exists(child =>
+      child.isNamed("tr") || child.childElements.exists(_.isNamed("tr"))
+    )))
     val fosterBody: Xml.Nodes =
       XmlParser.parseHtmlFragment("<tbody>x<tr><td>a</td></tr></tbody>").toOption.get
-    assert(fosterBody.flatMap(_.asElement).exists(element =>
-      element.isNamed("tbody") && element.childElements.exists(_.isNamed("tr"))
-    ))
-    assert(fosterBody.flatMap(_.asElement).forall(element => !element.isNamed("table") && !element.isNamed("tr")))
+    assert(fosterBody.flatMap(_.asText).exists(_.contains("x")))
+    assert(fosterBody.flatMap(_.asElement).forall(element => !element.isNamed("tbody") && !element.isNamed("tr")))
     val fosterCell: Xml.Nodes =
       XmlParser.parseHtmlFragment("<table><tr>x<td>a</td></tr></table>").toOption.get
     assert(fosterCell.flatMap(_.asElement).exists(table =>
-      table.isNamed("table") && table.childElements.exists(row =>
-        row.isNamed("tr") && row.childElements.exists(_.isNamed("td"))
+      table.isNamed("table") && table.childElements.exists(section =>
+        section.childElements.exists(row =>
+          row.isNamed("tr") && row.childElements.exists(_.isNamed("td"))
+        ) || (section.isNamed("tr") && section.childElements.exists(_.isNamed("td")))
       )
     ))
     val fosterRow: Xml.Nodes =
       XmlParser.parseHtmlFragment("<tr>x<td>a</td></tr>").toOption.get
-    assert(fosterRow.flatMap(_.asElement).exists(row =>
-      row.isNamed("tr") && row.childElements.exists(_.isNamed("td"))
-    ))
-    assert(fosterRow.flatMap(_.asElement).forall(element => !element.isNamed("table")))
+    assert(fosterRow.flatMap(_.asElement).isEmpty)
+    assert(fosterRow.flatMap(_.asText).mkString.contains("x"))
+    assert(fosterRow.flatMap(_.asText).mkString.contains("a"))
     val nestedFoster: Xml.Nodes = XmlParser.parseHtmlFragment(
       "<table><tr><td><table>y</table></td></tr>x<tr><td>b</td></tr></table>"
     ).toOption.get
     assert(nestedFoster.flatMap(_.asElement).exists(table =>
-      table.isNamed("table") && table.childElements.exists(row =>
-        row.isNamed("tr") && row.getText.contains("b")
-      )
+      table.isNamed("table") && table.getText.contains("b")
     ))
     val fosterHead: Xml.Nodes =
       XmlParser.parseHtmlFragment("<thead>x<tr><td>a</td></tr></thead>").toOption.get
-    assert(fosterHead.flatMap(_.asElement).exists(table =>
-      table.isNamed("table") && table.childElements.exists(_.isNamed("tr"))
-    ))
+    assert(fosterHead.flatMap(_.asElement).isEmpty)
+    assert(fosterHead.flatMap(_.asText).mkString.contains("a"))
   }
 
   test("parseHtml rejects a lowercase HTML doctype internal subset") {
@@ -311,7 +321,7 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(frameset.isNamed("frameset"))
   }
 
-  test("parseHtml rejects two fragment roots that TagSoup does not both put in body") {
+  test("parseHtml rejects two fragment roots that HTML5 does not both put in body") {
     val scripts: Either[XmlError, Xml.Element] = XmlParser.parseHtml("<script>a</script><script>b</script>")
     assert(scripts.isLeft)
     assert(scripts.swap.toOption.get.getMessage.contains("Multiple top-level elements"))
@@ -385,14 +395,12 @@ final class XmlParserSpec extends AnyFunSuite:
   }
 
   test("parseHtml does not keep a CDATA section") {
-    // TagSoup 1.2.1: action A_CDATA reports CDATA text through pcdata,
-    // Parser.pcdata drops length 0, and the scanner never calls cdsect.
     val empty: Xml.Element = XmlParser.parseHtmlOrThrow("<p><![CDATA[]]></p>")
     assert(empty.getChildren.flatMap(_.asCData).isEmpty)
-    assert(empty.getChildren.isEmpty)
+    assert(empty.getChildren.flatMap(_.asComment) == Seq("[CDATA[]]"))
     val text: Xml.Element = XmlParser.parseHtmlOrThrow("<p><![CDATA[x]]></p>")
     assert(text.getChildren.flatMap(_.asCData).isEmpty)
-    assert(text.getText == "x")
+    assert(text.getChildren.flatMap(_.asComment) == Seq("[CDATA[x]]"))
   }
 
   test("parseXml keeps undeclared entity references as text") {
@@ -565,7 +573,7 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(result.swap.toOption.get.getMessage.contains("internal subset"))
   }
 
-  test("parseHtml TagSoup strips NUL and C0 controls and keeps the last duplicate attribute") {
+  test("parseHtml drops NUL and C0 controls and keeps the first duplicate attribute") {
     val nulText: Xml.Element = XmlParser.parseHtmlOrThrow("<p>a\u0000b</p>")
     assert(nulText.getText == "ab")
     val c0Text: Xml.Element = XmlParser.parseHtmlOrThrow("<p>a\u0001b</p>")
@@ -573,14 +581,14 @@ final class XmlParserSpec extends AnyFunSuite:
     val tabText: Xml.Element = XmlParser.parseHtmlOrThrow("<p>a\tb</p>")
     assert(tabText.getText == "a\tb")
     val nulAttr: Xml.Element = XmlParser.parseHtmlOrThrow("<p title=\"a\u0000b\">x</p>")
-    assert(nulAttr.get("title").contains("ab"))
+    assert(nulAttr.get("title").contains("a\uFFFDb"))
     val c0Attr: Xml.Element = XmlParser.parseHtmlOrThrow("<p title=\"a\u0001b\">x</p>")
     assert(c0Attr.get("title").contains("ab"))
     val dup: Xml.Element = XmlParser.parseHtmlOrThrow("<p id=\"a\" id=\"b\">x</p>")
     assert(dup.getAttributes.map(_._1.qName) == Seq("id"))
-    assert(dup.get("id").contains("b"))
+    assert(dup.get("id").contains("a"))
     val dupCase: Xml.Element = XmlParser.parseHtmlOrThrow("<p ID=\"a\" id=\"b\">x</p>")
-    assert(dupCase.get("id").contains("b"))
+    assert(dupCase.get("id").contains("a"))
   }
 
   test("parseXml rejects U+0000, C0 controls, and duplicate attributes") {
@@ -692,28 +700,14 @@ final class XmlParserSpec extends AnyFunSuite:
   }
 
   test("parseHtmlFragment does not keep a CDATA section") {
-    // Same TagSoup 1.2.1 reader as parseHtml: empty CDATA yields no child.
     val empty: Xml.Nodes = XmlParser.parseHtmlFragment("<p><![CDATA[]]></p>").toOption.get
     val emptyP: Xml.Element = empty.flatMap(_.asElement).head
     assert(emptyP.getChildren.flatMap(_.asCData).isEmpty)
-    assert(emptyP.getChildren.isEmpty)
+    assert(emptyP.getChildren.flatMap(_.asComment) == Seq("[CDATA[]]"))
     val text: Xml.Nodes = XmlParser.parseHtmlFragment("<p><![CDATA[x]]></p>").toOption.get
     val textP: Xml.Element = text.flatMap(_.asElement).head
     assert(textP.getChildren.flatMap(_.asCData).isEmpty)
-    assert(textP.getText == "x")
-  }
-
-  test("TagSoup rejects FEATURE_SECURE_PROCESSING and HtmlTagSoup leaves entity features off") {
-    val parser: TagSoupParser = TagSoupParser()
-    val thrown: SAXNotRecognizedException = intercept[SAXNotRecognizedException]:
-      parser.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
-    assert(thrown.getMessage.contains("secure-processing") || thrown.getMessage.contains("Unknown feature"))
-
-    val reader = HtmlTagSoup.reader
-    assert(!reader.getFeature(TagSoupParser.externalGeneralEntitiesFeature))
-    assert(!reader.getFeature(TagSoupParser.externalParameterEntitiesFeature))
-    assert(!reader.getFeature(TagSoupParser.validationFeature))
-    assert(XmlParser.parseHtmlOrThrow("<p>a</p>").isElement(XmlElement.P))
+    assert(textP.getChildren.flatMap(_.asComment) == Seq("[CDATA[x]]"))
   }
 
   test("SAX parse rejects an internal subset from a systemId-only InputSource") {
@@ -798,31 +792,31 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(secondBom.flatMap(_.asElement).map(_.getText) == Seq("a"))
   }
 
-  test("HTML parse rewrites CR and expands TagSoup entities") {
+  test("HTML parse rewrites CR and expands HTML entities") {
     val crText: Xml.Element = XmlParser.parseHtmlOrThrow("<p>a\rb</p>")
     assert(crText.getText == "a\nb")
     val crlfText: Xml.Element = XmlParser.parseHtmlOrThrow("<p>a\r\nb</p>")
     assert(crlfText.getText == "a\nb")
     val crAttr: Xml.Element = XmlParser.parseHtmlOrThrow("<p title=\"a\rb\">x</p>")
-    assert(crAttr.get("title").contains("a b"))
+    assert(crAttr.get("title").contains("a\nb"))
     val crlfAttr: Xml.Element = XmlParser.parseHtmlOrThrow("<p title='a\r\nb'>x</p>")
-    assert(crlfAttr.get("title").contains("a b"))
+    assert(crlfAttr.get("title").contains("a\nb"))
     val tabAttr: Xml.Element = XmlParser.parseHtmlOrThrow("<p title=\"a\tb\">x</p>")
-    assert(tabAttr.get("title").contains("a b"))
+    assert(tabAttr.get("title").contains("a\tb"))
     val lfAttr: Xml.Element = XmlParser.parseHtmlOrThrow("<p title='a\nb'>x</p>")
-    assert(lfAttr.get("title").contains("a b"))
+    assert(lfAttr.get("title").contains("a\nb"))
     val fragment: Xml.Nodes = XmlParser.parseHtmlFragment("<p>a\rb</p>").toOption.get
     assert(fragment.flatMap(_.asElement).head.getText == "a\nb")
     val fragmentCrlf: Xml.Nodes = XmlParser.parseHtmlFragment("<p>a\r\nb</p>").toOption.get
     assert(fragmentCrlf.flatMap(_.asElement).head.getText == "a\nb")
     val fragmentCrAttr: Xml.Nodes = XmlParser.parseHtmlFragment("<p title=\"a\rb\">x</p>").toOption.get
-    assert(fragmentCrAttr.flatMap(_.asElement).head.get("title").contains("a b"))
+    assert(fragmentCrAttr.flatMap(_.asElement).head.get("title").contains("a\nb"))
     val fragmentCrlfAttr: Xml.Nodes = XmlParser.parseHtmlFragment("<p title='a\r\nb'>x</p>").toOption.get
-    assert(fragmentCrlfAttr.flatMap(_.asElement).head.get("title").contains("a b"))
+    assert(fragmentCrlfAttr.flatMap(_.asElement).head.get("title").contains("a\nb"))
     val fragmentTabAttr: Xml.Nodes = XmlParser.parseHtmlFragment("<p title='a\tb'>x</p>").toOption.get
-    assert(fragmentTabAttr.flatMap(_.asElement).head.get("title").contains("a b"))
+    assert(fragmentTabAttr.flatMap(_.asElement).head.get("title").contains("a\tb"))
     val fragmentLfAttr: Xml.Nodes = XmlParser.parseHtmlFragment("<p title=\"a\nb\">x</p>").toOption.get
-    assert(fragmentLfAttr.flatMap(_.asElement).head.get("title").contains("a b"))
+    assert(fragmentLfAttr.flatMap(_.asElement).head.get("title").contains("a\nb"))
     val nbsp: Xml.Element = XmlParser.parseHtmlOrThrow("<p>a&nbsp;b</p>")
     assert(nbsp.getText == "a\u00A0b")
     val xmlNbsp: Xml.Element = XmlParser.parseXmlOrThrow("<p>a&nbsp;b</p>")

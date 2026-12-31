@@ -63,10 +63,8 @@ private[xml] object XmlParserSax:
     var rewritten: Option[XmlUndeclaredEntities.Rewritten] = None
     try
       val xmlReader: XMLReader = reader
-      // TagSoup accepts HTML entity references. Rewrite only the JDK XML reader.
-      val isTagSoup: Boolean = HtmlTagSoup.isReader(xmlReader)
       val prepared: InputSource =
-        val preparedSourceResult = preparedSource(source, rewriteEntities = !isTagSoup)
+        val preparedSourceResult = preparedSource(source, rewriteEntities = true)
         rewritten = preparedSourceResult._2
         preparedSourceResult._1
       xmlReader.setFeature("http://xml.org/sax/features/namespaces", true)
@@ -105,8 +103,6 @@ private[xml] object XmlParserSax:
       if fromCharacters then
         val chars: String = readCharacters(source.getCharacterStream)
         // XML character input drops one leading BOM, matching byte parse.
-        // HTML character input leaves the stream unchanged. TagSoup 1.2.1
-        // then drops one leading U+FEFF.
         val xmlChars: String =
           if rewriteEntities then stripLeadingBom(chars) else chars
         copy.setCharacterStream(StringReader(xmlChars))
@@ -354,7 +350,7 @@ private[xml] object XmlParserSax:
     bytes.length >= octets.length && octets.zipWithIndex.forall: (octet, i) =>
       (bytes(i) & 0xff) == octet
 
-  private def hasInternalSubset(text: String): Boolean =
+  private[xml] def hasInternalSubset(text: String): Boolean =
     scanProlog(text, if text.startsWith("\uFEFF") then 1 else 0)
 
   @scala.annotation.tailrec

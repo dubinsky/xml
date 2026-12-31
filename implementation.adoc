@@ -85,6 +85,9 @@ When `site-publisher` was built in spring 2026, the XML layer was redesigned fro
 * **Parser evolution (May–July 2026):** Parsing started on JDK StAX building `zio-blocks-schema-xml` trees (May 2026),
   added an `XmlAst` typeclass for dialect/AST independence (June 2026), and then added JDK SAX + TagSoup (July 2026).
   StAX was later dropped in favor of SAX alone because JDK SAX preserves CDATA sections via `LexicalHandler`.
+  In December 2026 HTML parse moved from TagSoup 1.2.1 to jsoup 1.24.1. TagSoup had been unmaintained since 2011 and
+  repaired markup from its own schema, so `parseHtml` kept accumulating unwrap heuristics for invented parents,
+  dropped `xmlns`, and split tables. jsoup implements the WHATWG HTML parsing algorithm.
 * **Schema-derived binding (`XmlCodec`, September 2026):** Instead of maintaining hand-written ZIO state-monad
   `Parsable`/`Unparser` combinators, XML-to-Scala binding was replaced by `XmlCodec`: a `zio-blocks-schema` `Deriver`
   that derives document-shaped codecs (attributes, text content, child elements, sequences, variants, `Xml.Element`
