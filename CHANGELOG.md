@@ -8,19 +8,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - `parseHtml` and `parseHtmlFragment` use jsoup 1.24.1 instead of TagSoup 1.2.1.
   HTML5 synthesizes `html`, `head`, and `body` and does not invent TagSoup
-  repair parents. A bare `<td>` or `<tr>` is dropped in body context.
-  `<![CDATA[` in HTML is a comment. The first duplicate attribute wins.
-  CR and CRLF become LF. C0 controls other than tab and LF are dropped so the
-  tree stays XML. jsoup is `compileOnly`, like TagSoup was.
-- `parseHtml` and `parseHtmlFragment` unwrap TagSoup repair parents the source
-  did not name, including `form`, `table`, `tbody`, `tr`, `ul`, `dl`, `select`,
-  `map`, `object`, `fieldset`, and `frameset`. A table TagSoup splits around
-  foster-parented text keeps its row inside a table. While `thead`, `tfoot`,
-  or `colgroup` is still open, the table TagSoup reopens for that split stays.
+  repair parents. A bare `<td>`, `<tr>`, `<tbody>`, or `<thead>` is dropped in
+  body context. Text in front of a row is foster-parented beside the table, so
+  `parseHtml("<table>x<tr>…")` is `Left("HTML fragment is not a single element")`.
+  `<![CDATA[` in HTML is a comment. `<?xml …?>` and `<?xml-stylesheet …?>` are
+  comments. The first duplicate attribute wins. CR and CRLF become LF. C0
+  controls other than tab and LF are dropped so the tree stays XML. A name that
+  is not an XML NCName is `Left`. SVG and MathML keep local names such as
+  `viewBox`. jsoup is `compileOnly`, like TagSoup was.
 - A doctype internal subset is rejected when the doctype keyword is ASCII
   case-insensitive, including HTML `<!doctype html []>`.
-- A source `<html` start tag with any attribute, including `xmlns` that TagSoup
-  drops, is an HTML document.
+- A source `<html` start tag with any attribute, including `xmlns`, is an HTML
+  document.
 - `ZioBlocksHtml` conversion keeps `Dom.Element.Void` children such as `img`,
   `br`, and `input`.
 - `ScalaXml` conversion keeps a raw `Atom` child as text.
@@ -34,11 +33,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   such as `&foo:bar;`, as text.
 - Deriving `@Modifier.config(XmlCodec.Attribute, _)` on a sequence field fails,
   naming the field and the type.
-- `parseHtml` and `parseHtmlFragment` drop one leading `U+FEFF`. TagSoup 1.2.1
-  does that. A second leading `U+FEFF` stays as character data, so `parseHtml`
-  fails and `parseHtmlFragment` keeps that leftover text.
-- CR does not survive HTML parsing. TagSoup rewrites CR and CRLF in text to LF,
-  and a newline, CR, or tab in a quoted attribute becomes a space.
+- `parseHtml` and `parseHtmlFragment` drop one leading `U+FEFF`. A second
+  leading `U+FEFF` stays as character data, so `parseHtml` fails and
+  `parseHtmlFragment` keeps that leftover text.
+- CR and CRLF become LF in HTML text and attributes. Tab and LF stay in a
+  quoted attribute.
 - `ZioBlocksHtml` omits an attribute whose resolved value is `BooleanValue(false)`
   or a `MultiValue` with no values, matching `Dom.render`.
 - `ScalaXml` conversion keeps `Unparsed` and `EntityRef` as text and flattens
@@ -54,8 +53,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `NumberedStores.parseNumber("")` is empty. `Language.Hebrew.numberFromString("")`
   stays `0`.
 - XML parse keeps an empty CDATA section. Empty text is still dropped.
-  `parseHtml` and `parseHtmlFragment` are unchanged: TagSoup 1.2.1 does not
-  report a CDATA section.
+  HTML parse reports `<![CDATA[` as a comment.
 - `Name` construction and `copy` trim `name` and the grammatical attributes,
   matching decode. The constructor is private. `Names` compares the trimmed
   names, so a padded spelling and the trimmed spelling are duplicates.

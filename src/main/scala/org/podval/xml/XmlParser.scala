@@ -34,15 +34,17 @@ import java.io.StringReader
   * `parseHtml` returns one element: a real HTML document as `html`, or the
   * single fragment root after unwrapping the `html`, `head`, and `body`
   * that HTML5 synthesizes. A bare `<td>` or `<tr>` is dropped in body
-  * context, and leftover text stays.
+  * context, and leftover text stays. Text in front of a table row is
+  * foster-parented beside the table.
   * Empty, text-only, comment-only, and PI-only input is
   * `Left("HTML has no element")`. Mixed non-whitespace text plus one element
   * is `Left("HTML fragment is not a single element")`. Two fragment roots
   * stay `Left(Multiple top-level elements: ...)`.
   *
   * `parseHtmlFragment` always uses fragment semantics and returns every
-  * top-level node, including text, comments, and PIs. A real document is
-  * `Seq(html)`. Empty or whitespace-only input is `Seq.empty`.
+  * top-level node, including text, comments, and PIs. `<?xml …?>` and
+  * `<?xml-stylesheet …?>` are comments. A real document is `Seq(html)`.
+  * Empty or whitespace-only input is `Seq.empty`.
   *
   * `parseXml` / `parseResource` return the document element. Prolog/epilogue
   * comments, PIs, and the doctype are on [[XmlDocument]] from
@@ -87,7 +89,8 @@ object XmlParser:
     * stays as character data, so `parseHtml` fails because that leftover is
     * non-whitespace text. CR and CRLF become LF. C0 controls other than tab
     * and LF are dropped so the tree stays XML. The first of a repeated
-    * attribute wins.
+    * attribute wins. `<?xml …?>` and `<?xml-stylesheet …?>` are comments.
+    * A name that is not an XML NCName is `Left`.
     */
   def parseHtml(content: String): Either[XmlError, Xml.Element] =
     parseHtmlDocument(content).flatMap(document => HtmlJsoup.htmlRoot(document, HtmlJsoup.prepare(content)))
@@ -102,7 +105,7 @@ object XmlParser:
     * A real document is `Right(Seq(html))`. Empty or whitespace-only input is
     * `Right(Seq.empty)`. Several roots stay in order. One leading `U+FEFF` is
     * dropped. A second leading `U+FEFF` stays as a text node. CR and CRLF
-    * become LF.
+    * become LF. A name that is not an XML NCName is `Left`.
     */
   def parseHtmlFragment(content: String): Either[XmlError, Xml.Nodes] =
     parseHtmlDocumentAllowEmpty(content).map:
