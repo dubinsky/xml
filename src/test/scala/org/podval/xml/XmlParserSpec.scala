@@ -628,6 +628,15 @@ final class XmlParserSpec extends AnyFunSuite:
     Files.deleteIfExists(file)
   }
 
+  test("parseXml String drops one leading BOM and parseHtml keeps it") {
+    val bomXml: String = "\uFEFF<p>a</p>"
+    assert(XmlParser.parseXml(bomXml).toOption.get.getText == "a")
+    assert(XmlParser.parseXmlDocument(bomXml).toOption.get.root.getText == "a")
+    assert(XmlParser.parseXml("\uFEFF\uFEFF<p>a</p>").isLeft)
+    val html: Either[XmlError, Xml.Element] = XmlParser.parseHtml("\uFEFF<p>a</p>")
+    assert(html.isRight, html.toString)
+  }
+
   test("UTF-8, UTF-16, and UTF-32 BOMs decode") {
     val body: String = """<?xml version="1.0"?><r>é</r>"""
     val utf8: Array[Byte] = Array[Byte](0xEF.toByte, 0xBB.toByte, 0xBF.toByte) ++ body.getBytes(StandardCharsets.UTF_8)

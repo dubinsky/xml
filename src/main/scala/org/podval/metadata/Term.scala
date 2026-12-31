@@ -8,8 +8,8 @@ import zio.blocks.typeid.TypeId
   *
   * Absent `selector` is false. Catalogs may author `selector="yes"`. Decode
   * accepts that spelling; encode writes `selector="true"`. Ids keep dots and
-  * spaces (`nav.menu`, `day of the week`). Ends are trimmed. They are not
-  * slugified. A term with no `<name>` is an error.
+  * spaces (`nav.menu`, `day of the week`). The constructor and `copy` trim
+  * the ends. They are not slugified. A term with no `<name>` is an error.
   *
   * `plural`, `few`, `many`, and `two` are attributes of `<name>`, in lexicon
   * case. `one` is the name itself. There is no `one` attribute. `hasName` /
@@ -20,16 +20,23 @@ import zio.blocks.typeid.TypeId
   * The first English name of a selector term equals its id. That check is
   * `requireSelectorEnglish` on decode and in the [[TermCatalog]] constructor.
   */
-final case class Term(
+final case class Term private (
   id: String,
   override val names: Names,
   /** Axis flag. Not `org.podval.store.Selector`. Lookup is `import org.podval.store.selector` (the extension in `Selector.scala`). */
   selector: Boolean = false
 ) extends HasNames derives CanEqual:
   require(id.trim.nonEmpty, "Blank 'id'")
+  require(id == id.trim, s"Term id is not trimmed: '$id'")
   require(names.names.nonEmpty, "No names")
   Term.checkGrammatical(id, names.names)
   requireSelectorEnglish()
+
+  def copy(
+    id: String = this.id,
+    names: Names = this.names,
+    selector: Boolean = this.selector
+  ): Term = Term(id, names, selector)
 
   def plural(spec: Language.Spec): Option[String] = names.doFind(spec).plural
 
@@ -49,6 +56,9 @@ final case class Term(
     require(english.name == id, s"Selector $id: first English name is '${english.name}'")
 
 object Term:
+  def apply(id: String, names: Names, selector: Boolean = false): Term =
+    new Term(id.trim, names, selector)
+
   private final case class Data(
     id: String,
     selector: Option[Boolean] = None,

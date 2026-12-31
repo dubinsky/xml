@@ -197,6 +197,14 @@ final class MetadataSpec extends AnyFunSuite:
     intercept[IllegalArgumentException](Name("archive", en, plural = Some("   ")))
   }
 
+  test("Term constructor and copy trim the id") {
+    val names: Names = Names(Seq(Name("book", Language.English.toSpec)))
+    val term: Term = Term("  book  ", names)
+    assert(term.id == "book")
+    assert(term.copy(id = "  note  ").id == "note")
+    intercept[IllegalArgumentException](Term("   ", names))
+  }
+
   test("term codec: selector yes, ids, and where a grammatical attribute may sit") {
     val facsimile: Term = decodeTerm(
       """<term id="facsimile" selector="yes">

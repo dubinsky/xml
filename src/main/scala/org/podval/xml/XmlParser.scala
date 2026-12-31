@@ -11,6 +11,9 @@ import java.io.StringReader
   * `parseXmlDocument` returns `Either[XmlError, XmlDocument[Xml.Element]]`.
   * `parseHtmlFragment` returns `Either[XmlError, Xml.Nodes]`.
   * `parseXml(String)` and `parseHtml(String)` take already-decoded characters.
+  * `parseXml(String)` and `parseXmlDocument(String)` drop one leading
+  * `U+FEFF` before the parse. A second leading `U+FEFF` is character data
+  * and fails the parse. `parseHtml(String)` keeps a leading `U+FEFF`.
   * Byte streams, `parseResource`, and `systemId` loads detect encoding from
   * the BOM or first octets, then the XML declaration, then `InputSource`
   * encoding, then UTF-8.
@@ -46,7 +49,9 @@ import java.io.StringReader
   * `element.to[Xml.Element]`).
   *
   * I/O returns `Either[XmlError, _]`. Parse/decode I/O wraps the cause in
-  * [[XmlError]]. `parseXmlOrThrow`, `parseXmlDocumentOrThrow`,
+  * [[XmlError]]. A `SAXParseException` and other non-fatal failures become
+  * `Left`. Fatal errors (`InterruptedException`, `LinkageError`,
+  * `VirtualMachineError`) propagate. `parseXmlOrThrow`, `parseXmlDocumentOrThrow`,
   * `parseResourceOrThrow`, and `parseHtmlOrThrow` throw that `XmlError`.
   * A SAX parse error keeps the parser message and the `SAXParseException`
   * cause, and prefixes the classpath resource name (or the system id) and
