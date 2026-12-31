@@ -88,6 +88,9 @@ private[xml] final class XmlBuilder:
   def text(value: String): Unit =
     if value.nonEmpty then addChild(Xml.text(value))
 
+  /** CDATA child, including an empty section. Empty text is still dropped
+    * by [[text]].
+    */
   def cdata(value: String): Unit =
     addChild(Xml.cdata(value))
 
