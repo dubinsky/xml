@@ -588,6 +588,18 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(decoded.items.contains(Seq("a")))
     assert(codec.decode(parse("<OptionalSeqHolder/>")).toOption.get.items.isEmpty)
 
+    val transientOptional: XmlCodec[TransientOptionalSeqHolder] =
+      XmlCodec.derived(OptionalSeqHolder.optionCodec)(using TransientOptionalSeqHolder.schema)
+    val transientOptionalDecoded: TransientOptionalSeqHolder =
+      transientOptional.decode(parse("<TransientOptionalSeqHolder/>")).toOption.get
+    assert(transientOptionalDecoded.items.contains(Seq("kept")))
+    val transientOptionalEncoded: Xml.Element =
+      transientOptional.encode(TransientOptionalSeqHolder(Some(Seq("other"))))
+    assert(transientOptionalEncoded.childElements.isEmpty)
+    val transientOptionalStray: Either[XmlError, TransientOptionalSeqHolder] =
+      transientOptional.decode(parse("<TransientOptionalSeqHolder><items>a</items></TransientOptionalSeqHolder>"))
+    assert(transientOptionalStray.swap.toOption.get.getMessage.contains("items"))
+
     val renamed: XmlCodec[RenamedOptionalSeqHolder] =
       XmlCodec.derived(OptionalSeqHolder.optionCodec)(using RenamedOptionalSeqHolder.schema)
     val renamedDecoded: RenamedOptionalSeqHolder =
@@ -690,6 +702,18 @@ final class XmlCodecSpec extends AnyFunSuite:
     val defaultCodec: XmlCodec[SeqOptionDefaultHolder] =
       XmlCodec.derived(SeqOptionHolder.seqOptionCodec)(using SeqOptionDefaultHolder.schema)
     assert(defaultCodec.decode(parse("<SeqOptionDefaultHolder/>")).toOption.get.items.isEmpty)
+
+    val transientSeq: XmlCodec[TransientSeqOptionHolder] =
+      XmlCodec.derived(SeqOptionHolder.seqOptionCodec)(using TransientSeqOptionHolder.schema)
+    val transientSeqDecoded: TransientSeqOptionHolder =
+      transientSeq.decode(parse("<TransientSeqOptionHolder/>")).toOption.get
+    assert(transientSeqDecoded.items == Seq(Some("kept")))
+    val transientSeqEncoded: Xml.Element =
+      transientSeq.encode(TransientSeqOptionHolder(Seq(Some("other"))))
+    assert(transientSeqEncoded.childElements.isEmpty)
+    val transientSeqStray: Either[XmlError, TransientSeqOptionHolder] =
+      transientSeq.decode(parse("<TransientSeqOptionHolder><items>a</items></TransientSeqOptionHolder>"))
+    assert(transientSeqStray.swap.toOption.get.getMessage.contains("items"))
 
     val renamed: XmlCodec[RenamedSeqOptionHolder] =
       XmlCodec.derived(SeqOptionHolder.seqOptionCodec)(using RenamedSeqOptionHolder.schema)
@@ -1282,6 +1306,12 @@ final case class SeqOptionDefaultHolder(
 object SeqOptionDefaultHolder:
   given schema: Schema[SeqOptionDefaultHolder] = Schema.derived
 
+final case class TransientSeqOptionHolder(
+  @Modifier.transient() items: Seq[Option[String]] = Seq(Some("kept"))
+) derives CanEqual
+object TransientSeqOptionHolder:
+  given schema: Schema[TransientSeqOptionHolder] = Schema.derived
+
 final case class RenamedSeqOptionHolder(
   @Modifier.rename("vals") items: Seq[Option[String]]
 ) derives CanEqual
@@ -1360,6 +1390,12 @@ object OptionalSeqHolder:
     override def encodeNamed(name: String, value: Option[Seq[String]]): Xml.Element =
       Xml.element(name, Seq.empty, Seq(Xml.text(value.getOrElse(Seq.empty).mkString)))
     override def encode(value: Option[Seq[String]]): Xml.Element = encodeNamed(elementName, value)
+
+final case class TransientOptionalSeqHolder(
+  @Modifier.transient() items: Option[Seq[String]] = Some(Seq("kept"))
+) derives CanEqual
+object TransientOptionalSeqHolder:
+  given schema: Schema[TransientOptionalSeqHolder] = Schema.derived
 
 final case class RenamedOptionalSeqHolder(
   @Modifier.rename("vals") items: Option[Seq[String]] = None

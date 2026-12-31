@@ -291,8 +291,8 @@ private[xml] trait XmlCodecRecord:
     val skipEncode: Boolean =
       transient || field.modifiers.exists(_.isInstanceOf[Modifier.encodeTransient])
     val kind: FieldKind =
-      if optionalSequenceOverride.isDefined || sequenceOfOptionOverride.isDefined then FieldKind.Child
-      else if transient then FieldKind.Transient
+      if transient then FieldKind.Transient
+      else if optionalSequenceOverride.isDefined || sequenceOfOptionOverride.isDefined then FieldKind.Child
       else if tagBinding(recordTypeId).exists(_._1 == field.name) then FieldKind.Tag
       else if configValue(field.modifiers, XmlCodec.Include).isDefined then
         if !isIncludeStringSeq(reflect.typeId) then
