@@ -86,7 +86,7 @@ class XmlCodecDeriver(
     else if typeId.isOption then
       val inner: Reflect[F, ?] = optionInner(typeId, cases)
       if inner.asSequenceUnknown.isDefined then
-        Lazy(throw XmlError(s"${typeId.fullName} is not supported"))
+        Lazy(throw XmlError(s"${codecTypeName(typeId)} is not supported"))
       else D.instance(inner.metadata).map: codec =>
         val innerCodec: XmlCodec[Any] = codec.asInstanceOf[XmlCodec[Any]]
         new XmlCodec[Option[Any]]:
@@ -97,9 +97,11 @@ class XmlCodecDeriver(
           override def isEnumeration: Boolean = innerCodec.isEnumeration
           override def unsafeDecode(element: Xml.Element): Option[Any] =
             Some(innerCodec.unsafeDecode(element))
-          override def encodeNamed(name: String, value: Option[Any]): Xml.Element = value match
-            case Some(innerValue) => innerCodec.encodeNamed(name, innerValue)
-            case None => throw XmlError("Cannot encode None as an element")
+          override def encodeNamed(name: String, value: Option[Any]): Xml.Element =
+            XmlCodec.requireCodecName(name, codecTypeName(typeId))
+            value match
+              case Some(innerValue) => innerCodec.encodeNamed(name, innerValue)
+              case None => throw XmlError("Cannot encode None as an element")
           override def unsafeDecodeText(text: String): Option[Any] =
             Some(innerCodec.unsafeDecodeText(text))
           override def encodeText(value: Option[Any]): String = value match
@@ -140,7 +142,9 @@ class XmlCodecDeriver(
         override def encodeNamed(name: String, value: A): Xml.Element =
           val idx: Int = discriminator.discriminate(value)
           val (caseName, codec, _) = caseCodecs(idx)
-          if enumeration then Xml.element(name, Seq.empty, Seq(Xml.text(caseName)))
+          if enumeration then
+            XmlCodec.requireCodecName(name, codecTypeName(typeId))
+            Xml.element(name, Seq.empty, Seq(Xml.text(caseName)))
           else codec.encodeNamed(caseName, value)
         override def encode(value: A): Xml.Element =
           val idx: Int = discriminator.discriminate(value)
@@ -166,6 +170,8 @@ class XmlCodecDeriver(
     examples: Seq[C[A]]
   )(using F: HasBinding[F], D: HasInstance[F]): Lazy[XmlCodec[C[A]]] =
     if !binding.isInstanceOf[Binding[?, ?]] then binding.asInstanceOf[BindingInstance[XmlCodec, ?, C[A]]].instance
+    else if element.isOption then
+      Lazy(throw XmlError(s"${codecTypeName(typeId)} is not supported"))
     else
       val seqBinding: Binding.Seq[C, A] = binding
       val itemClassTag: ClassTag[A] = element.typeId.classTag.asInstanceOf[ClassTag[A]]
@@ -185,6 +191,7 @@ class XmlCodecDeriver(
               seqBinding.constructor.add(builder, itemCodec.unsafeDecode(child))
             seqBinding.constructor.result(builder)
           override def encodeNamed(name: String, value: C[A]): Xml.Element =
+            XmlCodec.requireCodecName(name, codecTypeName(typeId))
             val items: Iterator[A] = seqBinding.deconstructor.deconstruct(value)
             val children: Seq[XmlNode] = items.map: item =>
               if itemCodec.caseNames.nonEmpty then itemCodec.encode(item)
@@ -242,6 +249,7 @@ class XmlCodecDeriver(
           override def isEnumeration: Boolean = inner.isEnumeration
           override def unsafeDecode(element: Xml.Element): A = wrapperBinding.wrap(inner.unsafeDecode(element))
           override def encodeNamed(name: String, value: A): Xml.Element =
+            XmlCodec.requireCodecName(name, codecTypeName(typeId))
             inner.encodeNamed(name, wrapperBinding.unwrap(value))
           override def unsafeDecodeText(text: String): A = wrapperBinding.wrap(inner.unsafeDecodeText(text))
           override def encodeText(value: A): String = inner.encodeText(wrapperBinding.unwrap(value))
@@ -349,6 +357,7 @@ class XmlCodecDeriver(
       override def elementName: String = name
       override def unsafeDecode(element: Xml.Element): A = unsafeDecodeText(characterData(element))
       override def encodeNamed(elementName: String, value: A): Xml.Element =
+        XmlCodec.requireCodecName(elementName, name)
         val text: String = format(value)
         Xml.element(
           elementName,
