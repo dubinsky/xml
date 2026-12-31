@@ -189,6 +189,7 @@ private[xml] object HtmlJsoup:
       rest.nonEmpty && rest.head != '>' && rest.head != '/'
 
   private def indexOfStartTag(source: String, name: String): Int =
+    val stack: scala.collection.mutable.ArrayBuffer[OpenElement] = scala.collection.mutable.ArrayBuffer.empty
     @scala.annotation.tailrec
     def loop(from: Int): Int =
       val start: Int = source.indexOf('<', from)
@@ -197,18 +198,187 @@ private[xml] object HtmlJsoup:
         val afterLt: Int = start + 1
         if source.startsWith("!--", afterLt) then loop(commentEnd(source, start))
         else if source.startsWith("?", afterLt) then loop(piEnd(source, afterLt + 1))
-        else if source.startsWith("!", afterLt) || source.startsWith("/", afterLt) then
+        else if source.startsWith("![CDATA[", afterLt) && cdataAllowed(stack) then
+          loop(cdataEnd(source, afterLt + "![CDATA[".length))
+        else if source.startsWith("!", afterLt) then loop(skipHtmlTag(source, afterLt + 1))
+        else if source.startsWith("/", afterLt) then
+          val tagName: String = source.drop(afterLt + 1).takeWhile(isTagNameChar)
+          closeElement(stack, tagName)
           loop(skipHtmlTag(source, afterLt + 1))
         else if startsWithAsciiIgnoreCase(source, afterLt, name) && tagNameEnds(source, afterLt + name.length) then
           start
         else
-          val tagName: String = source.drop(afterLt).takeWhile(isTagNameChar)
+          val rawName: String = source.drop(afterLt).takeWhile(isTagNameChar)
           val afterTag: Int = skipHtmlTag(source, afterLt)
+          val opened: OpenElement = openElement(stack, source, start, afterTag, rawName)
           loop(
-            if tagName.equalsIgnoreCase("plaintext") then source.length
-            else if isRawTextElement(tagName) then skipRawText(source, afterTag, tagName)
+            if opened.name.equalsIgnoreCase("plaintext") && opened.ns == HtmlNs then source.length
+            else if skipsRawText(opened) then skipRawText(source, afterTag, rawName)
             else afterTag
           )
+    loop(0)
+
+  private val HtmlNs: String = "html"
+  private val SvgNs: String = "svg"
+  private val MathNs: String = "math"
+
+  private final case class OpenElement(name: String, ns: String, encoding: Option[String])
+
+  /** jsoup 1.24.1 SVG tag-name case. Other foreign names are lower-cased. */
+  private val SvgTagNames: Seq[String] = Seq(
+    "altGlyph", "altGlyphDef", "altGlyphItem", "animateColor", "animateMotion",
+    "animateTransform", "clipPath", "feBlend", "feColorMatrix", "feComponentTransfer",
+    "feComposite", "feConvolveMatrix", "feDiffuseLighting", "feDisplacementMap", "feDistantLight",
+    "feDropShadow", "feFlood", "feFuncA", "feFuncB", "feFuncG", "feFuncR",
+    "feGaussianBlur", "feImage", "feMerge", "feMergeNode", "feMorphology",
+    "feOffset", "fePointLight", "feSpecularLighting", "feSpotLight", "feTile",
+    "feTurbulence", "foreignObject", "glyphRef", "linearGradient", "radialGradient", "textPath"
+  )
+
+  private val HtmlVoid: Set[String] = Set(
+    "meta", "link", "base", "frame", "img", "br", "wbr", "embed", "hr", "input",
+    "keygen", "col", "area", "basefont", "bgsound", "param", "source", "track"
+  )
+
+  private val InForeignToHtml: Set[String] = Set(
+    "b", "big", "blockquote", "body", "br", "center", "code", "dd", "div", "dl", "dt",
+    "em", "embed", "h1", "h2", "h3", "h4", "h5", "h6", "head", "hr", "i", "img", "li",
+    "listing", "menu", "meta", "nobr", "ol", "p", "pre", "ruby", "s", "small", "span",
+    "strike", "strong", "sub", "sup", "table", "tt", "u", "ul", "var"
+  )
+
+  private def cdataAllowed(stack: scala.collection.mutable.ArrayBuffer[OpenElement]): Boolean =
+    stack.lastOption.exists(_.ns != HtmlNs)
+
+  private def cdataEnd(source: String, from: Int): Int =
+    val close: Int = source.indexOf("]]>", from)
+    if close < 0 then source.length else close + 3
+
+  private def foreignName(rawName: String, ns: String): String =
+    if ns == SvgNs then SvgTagNames.find(_.equalsIgnoreCase(rawName)).getOrElse(rawName.toLowerCase)
+    else rawName.toLowerCase
+
+  private def isHtmlIntegration(element: OpenElement): Boolean =
+    (element.ns == SvgNs && (element.name == "foreignObject" || element.name == "desc" || element.name == "title")) ||
+      (element.ns == MathNs && element.name == "annotation-xml" && element.encoding.exists: encoding =>
+        encoding.equalsIgnoreCase("text/html") || encoding.equalsIgnoreCase("application/xhtml+xml"))
+
+  private def isMathTextIntegration(element: OpenElement): Boolean =
+    element.ns == MathNs && Set("mi", "mn", "mo", "ms", "mtext").contains(element.name)
+
+  private def useHtmlInsertion(
+    stack: scala.collection.mutable.ArrayBuffer[OpenElement],
+    tag: String
+  ): Boolean =
+    stack.lastOption match
+      case None => true
+      case Some(current) =>
+        current.ns == HtmlNs ||
+          isHtmlIntegration(current) ||
+          (isMathTextIntegration(current) && tag != "mglyph" && tag != "malignmark") ||
+          (current.ns == MathNs && current.name == "annotation-xml" && tag == "svg")
+
+  private def openElement(
+    stack: scala.collection.mutable.ArrayBuffer[OpenElement],
+    source: String,
+    start: Int,
+    afterTag: Int,
+    rawName: String
+  ): OpenElement =
+    val tag: String = rawName.toLowerCase
+    if useHtmlInsertion(stack, tag) then insertHtmlStart(stack, source, start, afterTag, tag)
+    else insertForeignStart(stack, source, start, afterTag, tag)
+
+  private def insertHtmlStart(
+    stack: scala.collection.mutable.ArrayBuffer[OpenElement],
+    source: String,
+    start: Int,
+    afterTag: Int,
+    tag: String
+  ): OpenElement =
+    val ns: String =
+      if tag == "svg" then SvgNs
+      else if tag == "math" then MathNs
+      else HtmlNs
+    val opened: OpenElement = OpenElement(foreignName(tag, ns), ns, tagEncoding(source, start, afterTag, tag))
+    val selfClosing: Boolean = tagSelfClosing(source, start, afterTag)
+    val staysOpen: Boolean =
+      if ns != HtmlNs then !selfClosing
+      else !HtmlVoid.contains(tag)
+    if staysOpen then stack += opened
+    opened
+
+  private def insertForeignStart(
+    stack: scala.collection.mutable.ArrayBuffer[OpenElement],
+    source: String,
+    start: Int,
+    afterTag: Int,
+    tag: String
+  ): OpenElement =
+    val breaksOut: Boolean =
+      InForeignToHtml.contains(tag) ||
+        (tag == "font" && Seq("color", "face", "size").exists(attr => tagHasAttribute(source, start, afterTag, attr)))
+    if breaksOut then
+      breakoutToHtml(stack)
+      insertHtmlStart(stack, source, start, afterTag, tag)
+    else
+      val ns: String = stack.last.ns
+      val opened: OpenElement = OpenElement(foreignName(tag, ns), ns, tagEncoding(source, start, afterTag, tag))
+      if !tagSelfClosing(source, start, afterTag) then stack += opened
+      opened
+
+  @scala.annotation.tailrec
+  private def breakoutToHtml(stack: scala.collection.mutable.ArrayBuffer[OpenElement]): Unit =
+    stack.lastOption match
+      case Some(current) if current.ns != HtmlNs && !isMathTextIntegration(current) && !isHtmlIntegration(current) =>
+        stack.remove(stack.length - 1)
+        breakoutToHtml(stack)
+      case _ => ()
+
+  private def closeElement(stack: scala.collection.mutable.ArrayBuffer[OpenElement], rawName: String): Unit =
+    val tag: String = rawName.toLowerCase
+    if stack.lastOption.exists(_.ns != HtmlNs) && (tag == "br" || tag == "p") then breakoutToHtml(stack)
+    val matchAt: Int = stack.lastIndexWhere(element => element.name.equalsIgnoreCase(rawName) || element.name.equalsIgnoreCase(tag))
+    if matchAt >= 0 then stack.remove(matchAt, stack.length - matchAt)
+    else if stack.exists(_.ns == HtmlNs) then
+      val htmlAt: Int = stack.lastIndexWhere(_.name.equalsIgnoreCase(tag))
+      if htmlAt >= 0 then stack.remove(htmlAt, stack.length - htmlAt)
+
+  private def skipsRawText(opened: OpenElement): Boolean =
+    opened.name.equalsIgnoreCase("script") ||
+      (opened.ns == HtmlNs && isRawTextElement(opened.name))
+
+  private def tagSelfClosing(source: String, start: Int, afterTag: Int): Boolean =
+    tagSlice(source, start, afterTag).dropRight(1).reverse.dropWhile(_ <= ' ').headOption.contains('/')
+
+  private def tagEncoding(source: String, start: Int, afterTag: Int, tag: String): Option[String] =
+    if tag != "annotation-xml" then None
+    else tagAttribute(source, start, afterTag, "encoding")
+
+  private def tagHasAttribute(source: String, start: Int, afterTag: Int, name: String): Boolean =
+    tagAttribute(source, start, afterTag, name).isDefined
+
+  private def tagSlice(source: String, start: Int, afterTag: Int): String =
+    source.substring(start, math.min(source.length, afterTag))
+
+  private def tagAttribute(source: String, start: Int, afterTag: Int, name: String): Option[String] =
+    val tag: String = tagSlice(source, start, afterTag)
+    val lower: String = tag.toLowerCase
+    val key: String = name.toLowerCase
+    @scala.annotation.tailrec
+    def loop(from: Int): Option[String] =
+      val at: Int = lower.indexOf(key, from)
+      if at < 0 then None
+      else
+        val beforeOk: Boolean = at == 0 || !isTagNameChar(tag.charAt(at - 1))
+        val after: String = tag.drop(at + key.length).dropWhile(_ <= ' ')
+        if beforeOk && after.startsWith("=") then
+          val value: String = after.drop(1).dropWhile(_ <= ' ')
+          value.headOption match
+            case Some('"') => Some(value.drop(1).takeWhile(_ != '"'))
+            case Some('\'') => Some(value.drop(1).takeWhile(_ != '\''))
+            case _ => Some(value.takeWhile(c => c > ' ' && c != '>'))
+        else loop(at + 1)
     loop(0)
 
   /** jsoup 1.24.1 `CommentStart` closes `<!-->`; `CommentStartDash` closes `<!--->`.
@@ -234,8 +404,9 @@ private[xml] object HtmlJsoup:
     if close < 0 then source.length else close + 1
 
   /** ASCII case-insensitive start tag, scanned by index.
-    * Comments, PIs, declarations, end tags, quoted attribute values, and raw-text
-    * element content are skipped so a `<head` inside those is not an explicit start tag.
+    * Comments, PIs, declarations, end tags, quoted attribute values, raw-text
+    * element content, and SVG or MathML CDATA are skipped so a `<head` inside
+    * those is not an explicit start tag.
     */
   private def hasAsciiStartTag(source: String, name: String): Boolean =
     indexOfStartTag(prepare(source), name) >= 0

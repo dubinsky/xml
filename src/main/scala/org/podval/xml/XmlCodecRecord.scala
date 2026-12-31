@@ -27,6 +27,7 @@ private[xml] trait XmlCodecRecord:
     xmlTag: Option[XmlTag[Any]]
   ) extends XmlCodec[A]:
     rejectUnknownConfig(modifiers, typeId.name)
+    if !fieldInfos.contains(null) then rejectAmbiguousBindings(typeId.name, fieldInfos)
     private val recordName: String =
       nameFor(typeId).getOrElse(configuredElementName(typeId.name, Seq.empty, modifiers))
     XmlCodec.requireCodecName(recordName, typeId.fullName)
@@ -62,6 +63,7 @@ private[xml] trait XmlCodecRecord:
         case _ => recordName
 
     override def unsafeDecode(element: Xml.Element): A =
+      rejectAmbiguousBindings(typeId.name, fieldInfos)
       val hasIncludes: Boolean = fieldInfos.exists(_.kind == FieldKind.Include)
       val includeHrefs: Seq[String] =
         if hasIncludes then gatherIncludeHrefs(element)
@@ -167,6 +169,7 @@ private[xml] trait XmlCodecRecord:
       constructor.construct(regs, 0)
 
     override def encodeNamed(name: String, value: A): Xml.Element =
+      rejectAmbiguousBindings(typeId.name, fieldInfos)
       XmlCodec.requireCodecName(name, typeId.fullName)
       val regs: Registers = Registers(deconstructor.usedRegisters)
       deconstructor.deconstruct(regs, 0, value)
@@ -399,6 +402,24 @@ private[xml] trait XmlCodecRecord:
     typeId.isEquivalentTo(TypeId.of[Seq[String]]) ||
       typeId.isEquivalentTo(TypeId.of[List[String]]) ||
       typeId.isEquivalentTo(TypeId.of[Vector[String]])
+
+  protected def rejectAmbiguousBindings(recordName: String, fieldInfos: Array[FieldInfo]): Unit =
+    val attributes: Seq[FieldInfo] = fieldInfos.toSeq.filter:
+      case info => info.kind match
+        case FieldKind.Attribute(_) => true
+        case _ => false
+    attributes.groupBy:
+      case info => info.kind match
+        case FieldKind.Attribute(name) => name
+        case _ => ""
+    .foreach: (qName, group) =>
+      if group.length > 1 then
+        throw XmlError(
+          s"$recordName: fields ${group.map(_.fieldName).mkString(", ")} bind the same attribute $qName"
+        )
+    val texts: Seq[FieldInfo] = fieldInfos.toSeq.filter(_.kind == FieldKind.Text)
+    if texts.length > 1 then
+      throw XmlError(s"$recordName: fields ${texts.map(_.fieldName).mkString(", ")} are Text")
 
   protected def rejectUnknownConfig(modifiers: Seq[Modifier], where: String): Unit =
     val unknown: Seq[String] = modifiers.collect:

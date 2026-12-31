@@ -91,6 +91,22 @@ final class XmlDoctypeSpec extends AnyFunSuite:
     }
   }
 
+  test("parse keeps empty doctype public and system identifiers") {
+    val system: XmlDocument[Xml.Element] =
+      XmlParser.parseXmlDocumentOrThrow("""<!DOCTYPE x SYSTEM ""><x/>""")
+    assert(system.doctype.contains(XmlDoctype(name = "x", systemId = Some(""))))
+    val systemDump: String = XmlWriterConfig.Plain.render(system)
+    assert(systemDump.contains("""<!DOCTYPE x SYSTEM "">"""), systemDump)
+    val publicEmpty: XmlDocument[Xml.Element] =
+      XmlParser.parseXmlDocumentOrThrow("""<!DOCTYPE x PUBLIC "" "a.dtd"><x/>""")
+    assert(publicEmpty.doctype.contains(XmlDoctype(name = "x", publicId = Some(""), systemId = Some("a.dtd"))))
+    val publicDump: String = XmlWriterConfig.Plain.render(publicEmpty)
+    assert(publicDump.contains("""<!DOCTYPE x PUBLIC "" "a.dtd">"""), publicDump)
+    val emptySystem: XmlDocument[Xml.Element] =
+      XmlParser.parseXmlDocumentOrThrow("""<!DOCTYPE x PUBLIC "-//A//EN" ""><x/>""")
+    assert(emptySystem.doctype.contains(XmlDoctype(name = "x", publicId = Some("-//A//EN"), systemId = Some(""))))
+  }
+
   test("parse keeps a systemId that contains a double quote") {
     val doc: XmlDocument[Xml.Element] =
       XmlParser.parseXmlDocumentOrThrow("""<!DOCTYPE x SYSTEM 'foo"bar.dtd'><x/>""")

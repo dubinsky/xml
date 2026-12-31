@@ -432,8 +432,8 @@ private final class XmlParserSax(
     inDtd = true
     builder.doctype(
       name,
-      Option(publicId).filter(_.nonEmpty),
-      Option(systemId).filter(_.nonEmpty)
+      Option(publicId),
+      Option(systemId)
     )
 
   override def endDTD(): Unit =

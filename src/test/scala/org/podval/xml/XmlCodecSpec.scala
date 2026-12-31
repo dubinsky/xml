@@ -554,6 +554,28 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(missed.isLeft)
   }
 
+  test("two fields bound to the same attribute fail derivation") {
+    val error: XmlError = intercept[XmlError] {
+      XmlCodec.derived(using DupAttr.schema)
+    }
+    assert(error.getMessage.contains("ident"), error.getMessage)
+    assert(error.getMessage.contains("other"), error.getMessage)
+    val renamed: XmlCodec[Box] = XmlCodec.derived(using Box.schema)
+    assert(renamed.decode(parse("""<Box n="1"/>""")).toOption.get.n == "1")
+    val distinct: XmlCodec[TwoAttrs] = XmlCodec.derived(using TwoAttrs.schema)
+    assert(distinct.decode(parse("""<TwoAttrs ident="a" other="b"/>""")).toOption.get == TwoAttrs("a", "b"))
+  }
+
+  test("two Text fields fail derivation") {
+    val error: XmlError = intercept[XmlError] {
+      XmlCodec.derived(using TwoText.schema)
+    }
+    assert(error.getMessage.contains("a"), error.getMessage)
+    assert(error.getMessage.contains("b"), error.getMessage)
+    val one: XmlCodec[TextCount] = XmlCodec.derived(using TextCount.schema)
+    assert(one.decode(parse("<TextCount>1</TextCount>")).toOption.get.n == 1)
+  }
+
   test("unknown config key fails derivation") {
     val error: XmlError = intercept[XmlError] {
       val codec: XmlCodec[BadConfig] = XmlCodec.derived(using BadConfig.schema)
@@ -1185,6 +1207,27 @@ final case class Box(
 ) derives CanEqual
 object Box:
   given schema: Schema[Box] = Schema.derived
+
+final case class DupAttr(
+  ident: String,
+  @Modifier.rename("ident") other: String
+) derives CanEqual
+object DupAttr:
+  given schema: Schema[DupAttr] = Schema.derived
+
+final case class TwoAttrs(
+  ident: String,
+  other: String
+) derives CanEqual
+object TwoAttrs:
+  given schema: Schema[TwoAttrs] = Schema.derived
+
+final case class TwoText(
+  @Modifier.config(XmlCodec.Text, "") a: String,
+  @Modifier.config(XmlCodec.Text, "") b: String
+) derives CanEqual
+object TwoText:
+  given schema: Schema[TwoText] = Schema.derived
 
 final case class Count(
   n: Int

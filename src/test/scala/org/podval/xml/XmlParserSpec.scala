@@ -460,6 +460,32 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(mathCdata.getText == "x<y")
   }
 
+  test("parseHtml keeps SVG and MathML CDATA from hiding a fragment root") {
+    def fragment(source: String): Xml.Element = XmlParser.parseHtmlOrThrow(source)
+    assert(fragment("<svg><![CDATA[x>y<head>z]]></svg>").isNamed("svg"))
+    assert(fragment("<math><![CDATA[x>y<head>z]]></math>").isNamed("math"))
+    assert(fragment("<div><svg><![CDATA[x>y<head>z]]></svg></div>").isNamed("div"))
+    assert(fragment("<svg><![CDATA[x><html lang=en>]]></svg>").isNamed("svg"))
+    assert(fragment("<svg><![CDATA[x>y]]></svg>").isNamed("svg"))
+    val nodes: Xml.Nodes = XmlParser.parseHtmlFragment("<svg><![CDATA[x>y<head>z]]></svg>").toOption.get
+    assert(nodes.flatMap(_.asElement).map(_.getName.localName) == Seq("svg"))
+    assert(XmlParser.parseHtmlOrThrow("<p><![CDATA[x>y<head>z]]></p>").isElement(XmlElement.Html))
+    assert(XmlParser.parseHtmlOrThrow("<svg><p><![CDATA[x>y<head>z]]></p></svg>").isElement(XmlElement.Html))
+    assert(fragment("<svg><foreignObject><svg><![CDATA[x>y<head>z]]></svg></foreignObject></svg>").isNamed("svg"))
+    assert(fragment("<svg><math><mi><foo><![CDATA[x>y<head>z]]></foo></mi></math></svg>").isNamed("svg"))
+    assert(XmlParser.parseHtmlOrThrow(
+      "<math><annotation-xml><svg><foreignObject><foo><![CDATA[x>y<head>z]]></foo></foreignObject></svg></annotation-xml></math>"
+    ).isElement(XmlElement.Html))
+    assert(fragment("<math><mi><svg><foo><![CDATA[x>y<head>z]]></foo></svg></mi></math>").isNamed("math"))
+    assert(fragment("<svg><script>var x = '<head>';</script></svg>").isNamed("svg"))
+    assert(XmlParser.parseHtmlOrThrow(
+      "<svg><foreignObject><div/><![CDATA[x>y<head>z]]></foreignObject></svg>"
+    ).isElement(XmlElement.Html))
+    val prolog: Xml.Nodes =
+      XmlParser.parseHtmlFragment("<![CDATA[x>y]]><svg><![CDATA[x>y<head>z]]></svg>").toOption.get
+    assert(prolog.flatMap(_.asElement).map(_.getName.localName) == Seq("svg"))
+  }
+
   test("parseXml keeps undeclared entity references as text") {
     val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p>a&nbsp;b</p>")
     assert(xml.getChildren.flatMap(_.asText).mkString == "a&nbsp;b")

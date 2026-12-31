@@ -64,6 +64,7 @@ class XmlCodecDeriver(
             created(idx) = fieldInfo(typeId, field, offset)
             offset = RegisterOffset.add(registerKind(field.value).step, offset)
           created
+      if !fieldInfos.contains(null) then rejectAmbiguousBindings(typeId.name, fieldInfos)
       new RecordCodec[A](
         typeId = typeId,
         modifiers = modifiers,

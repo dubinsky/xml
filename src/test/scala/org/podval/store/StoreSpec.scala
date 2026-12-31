@@ -122,6 +122,36 @@ final class StoreSpec extends AnyFunSuite:
     assert(Root.resolve("/part/Chumash/book/Genesis").last eq Root.genesis)
   }
 
+  test("nested alias resolve keeps the canonical path") {
+    val genesis: Store = Leaf("Genesis")
+    val books: By[Store] = By("book", Seq(genesis))
+    val chumash: Stores[Store] = new Stores.With[Store](Seq(
+      books,
+      Alias(Names("G"), Seq("part", "Chumash", "book", "Genesis"))
+    )):
+      override def names: Names = Names("Chumash")
+    val parts: By[Store] = By("part", Seq(chumash))
+    object Root extends Stores[Store]:
+      override def names: Names = Names("Root")
+      override def stores: Seq[Store] = Seq(parts)
+    val canonical: Path = Root.resolve("/part/Chumash/book/Genesis")
+    val viaAlias: Path = Root.resolve("/part/Chumash/G")
+    assert(viaAlias.structureNames == canonical.structureNames)
+    assert(viaAlias.toUrl == "/part/Chumash/book/Genesis")
+    assert(Root.resolve(viaAlias.toUrl).structureNames == canonical.structureNames)
+    val chumashAlias: Stores[Store] = new Stores.With[Store](Seq(
+      books,
+      Alias(Names("C"), Seq("part", "Chumash"))
+    )):
+      override def names: Names = Names("Chumash")
+    val partsWithAlias: By[Store] = By("part", Seq(chumashAlias))
+    object TailRoot extends Stores[Store]:
+      override def names: Names = Names("Root")
+      override def stores: Seq[Store] = Seq(partsWithAlias)
+    val viaTail: Path = TailRoot.resolve("/part/Chumash/C/book/Genesis")
+    assert(viaTail.structureNames == Seq("part", "Chumash", "book", "Genesis"))
+  }
+
   test("alias expands to the canonical path") {
     val viaAlias: Path = Root.resolve("/Chumash")
     val canonical: Path = Root.resolve("/part/Chumash")
