@@ -195,10 +195,15 @@ private[xml] trait XmlCodecRecord:
               children += encoded
             if info.bindsFieldValue then
               val value: Any = info.typeTag.load(regs, info.offset)
+              def appendField(fieldValue: Any): Unit =
+                val encoded: Xml.Element =
+                  if info.codec.caseNames.nonEmpty then info.codec.encode(fieldValue)
+                  else info.codec.encodeNamed(info.itemNames.head, fieldValue)
+                children += encoded
               if info.optional then value match
                 case None => ()
-                case present => children += info.codec.encode(present)
-              else children += info.codec.encode(value)
+                case present => appendField(present)
+              else appendField(value)
             else loadItems(regs, info).foreach(appendItem)
       val parsedName: XmlName = XmlName.parseQName(name)
       val expandedName: XmlName = namespace match

@@ -667,6 +667,21 @@ final class XmlCodecSpec extends AnyFunSuite:
     val encoded: Xml.Element = codec.encode(SeqOptionHolder(Seq(Some("a"))))
     assert(encoded.childElements.map(_.getName.qName) == Seq("items"))
     assert(codec.decode(encoded).toOption.get.items == Seq(Some("a")))
+
+    val renamed: XmlCodec[RenamedSeqOptionHolder] =
+      XmlCodec.derived(SeqOptionHolder.seqOptionCodec)(using RenamedSeqOptionHolder.schema)
+    val renamedDecoded: RenamedSeqOptionHolder =
+      renamed.decode(parse("<RenamedSeqOptionHolder><vals>a</vals></RenamedSeqOptionHolder>")).toOption.get
+    assert(renamedDecoded.items == Seq(Some("a")))
+    val renamedEncoded: Xml.Element = renamed.encode(RenamedSeqOptionHolder(Seq(Some("a"))))
+    assert(renamedEncoded.childElements.map(_.getName.qName) == Seq("vals"))
+    assert(renamed.decode(renamedEncoded).toOption.get.items == Seq(Some("a")))
+
+    val wrongType: XmlError = intercept[XmlError] {
+      XmlCodec.derived(SeqOptionHolder.seqOptionCodec)(using SeqOptionIntHolder.schema)
+    }
+    assert(wrongType.getMessage.contains("SeqOptionIntHolder.items"), wrongType.getMessage)
+    assert(wrongType.getMessage.contains("is not supported"), wrongType.getMessage)
   }
 
   test("Include requires Seq, List, or Vector of String") {
@@ -1184,6 +1199,16 @@ object SeqOptionHolder:
     override def encodeNamed(name: String, value: Seq[Option[String]]): Xml.Element =
       Xml.element(name, Seq.empty, Seq(Xml.text(value.flatten.mkString)))
     override def encode(value: Seq[Option[String]]): Xml.Element = encodeNamed(elementName, value)
+
+final case class RenamedSeqOptionHolder(
+  @Modifier.rename("vals") items: Seq[Option[String]]
+) derives CanEqual
+object RenamedSeqOptionHolder:
+  given schema: Schema[RenamedSeqOptionHolder] = Schema.derived
+
+final case class SeqOptionIntHolder(items: Seq[Option[Int]]) derives CanEqual
+object SeqOptionIntHolder:
+  given schema: Schema[SeqOptionIntHolder] = Schema.derived
 
 final case class ListOptionHolder(items: List[Option[String]]) derives CanEqual
 object ListOptionHolder:
