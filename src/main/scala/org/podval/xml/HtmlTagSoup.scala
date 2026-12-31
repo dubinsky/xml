@@ -164,7 +164,65 @@ private[xml] object HtmlTagSoup:
     nodes.flatMap(_.asElement).map(_.getName.localName.toLowerCase).toSet
 
   private def unwrapRepairSeq(nodes: Xml.Nodes, source: String, cursor: TagCursor): Xml.Nodes =
-    nodes.flatMap(unwrapRepairNode(_, source, cursor))
+    nodes match
+      case Seq() => Seq.empty
+      case node +: rest =>
+        node.asElement match
+          case Some(element) if cursor.peek.exists(_.name == element.getName.localName.toLowerCase) =>
+            val tag: SourceTag = cursor.peek.get
+            cursor.consumeStart()
+            val kept: Xml.Element =
+              element.setChildren(unwrapRepairSeq(element.getChildren, source, cursor))
+            val name: String = kept.getName.localName.toLowerCase
+            val (continued, remaining) = takeSplitContinuations(rest, name, tag, source, cursor)
+            (kept +: continued) ++ unwrapRepairSeq(remaining, source, cursor)
+          case _ =>
+            unwrapRepairNode(node, source, cursor) ++ unwrapRepairSeq(rest, source, cursor)
+
+  // TagSoup foster-parents text out of a table and reopens the same source element.
+  // A later same-name element stays while the next source tag is still inside that element.
+  private def takeSplitContinuations(
+    nodes: Xml.Nodes,
+    name: String,
+    tag: SourceTag,
+    source: String,
+    cursor: TagCursor
+  ): (Xml.Nodes, Xml.Nodes) =
+    nodes match
+      case Seq() => (Seq.empty, Seq.empty)
+      case node +: rest =>
+        node.asElement match
+          case None =>
+            val (between, after) = rest.span(_.asElement.isEmpty)
+            after.headOption.flatMap(_.asElement) match
+              case Some(element) if isSplitContinuation(element, name, tag, source, cursor) =>
+                val kept: Xml.Element =
+                  element.setChildren(unwrapRepairSeq(element.getChildren, source, cursor))
+                val (continued, remaining) =
+                  takeSplitContinuations(after.tail, name, tag, source, cursor)
+                ((node +: between) ++ (kept +: continued), remaining)
+              case _ =>
+                (Seq.empty, nodes)
+          case Some(element) if isSplitContinuation(element, name, tag, source, cursor) =>
+            val kept: Xml.Element =
+              element.setChildren(unwrapRepairSeq(element.getChildren, source, cursor))
+            val (continued, remaining) = takeSplitContinuations(rest, name, tag, source, cursor)
+            (kept +: continued, remaining)
+          case _ =>
+            (Seq.empty, nodes)
+
+  private def isSplitContinuation(
+    element: Xml.Element,
+    name: String,
+    tag: SourceTag,
+    source: String,
+    cursor: TagCursor
+  ): Boolean =
+    element.getName.localName.equalsIgnoreCase(name) &&
+      cursor.peek.exists(next => insideSourceElement(source, tag, next))
+
+  private def insideSourceElement(source: String, tag: SourceTag, next: SourceTag): Boolean =
+    next.start > tag.start && matchingEnd(source, tag).forall(next.start < _)
 
   private def unwrapRepairNode(node: XmlNode, source: String, cursor: TagCursor): Xml.Nodes =
     node.asElement match
@@ -172,10 +230,6 @@ private[xml] object HtmlTagSoup:
       case Some(element) =>
         val name: String = element.getName.localName.toLowerCase
         cursor.peek match
-          case Some(tag) if tag.name == name =>
-            cursor.consumeStart()
-            val children: Xml.Nodes = unwrapRepairSeq(element.getChildren, source, cursor)
-            Seq(element.setChildren(children))
           case Some(tag) if repairWrappers.contains(name) && onRepairChain(name, tag.name) =>
             unwrapRepairSeq(element.getChildren, source, cursor)
           case None if repairWrappers.contains(name) =>
@@ -233,6 +287,59 @@ private[xml] object HtmlTagSoup:
           from = if isRawTextElement(name) then skipRawText(source, afterTag, name) else afterTag
     found.result()
 
+  private def matchingEnd(source: String, tag: SourceTag): Option[Int] =
+    if isRawTextElement(tag.name) then rawTextEnd(source, tag.after, tag.name)
+    else nestedEnd(source, tag.after, tag.name, 1)
+
+  private def rawTextEnd(source: String, from: Int, name: String): Option[Int] =
+    val endTag: String = s"</$name"
+    @scala.annotation.tailrec
+    def loop(pos: Int): Option[Int] =
+      val start: Int = source.indexOf('<', pos)
+      if start < 0 then None
+      else
+        val endAfterName: Int = start + endTag.length
+        if source.regionMatches(true, start, endTag, 0, endTag.length) && tagNameEnds(source, endAfterName)
+        then Some(start)
+        else loop(start + 1)
+    loop(from)
+
+  private def nestedEnd(source: String, from: Int, name: String, depth: Int): Option[Int] =
+    val len: Int = source.length
+    var pos: Int = from
+    var open: Int = depth
+    var found: Option[Int] = None
+    while pos < len && found.isEmpty do
+      val start: Int = source.indexOf('<', pos)
+      if start < 0 then pos = len
+      else
+        val afterLt: Int = start + 1
+        if source.startsWith("!--", afterLt) then
+          val end: Int = source.indexOf("-->", afterLt + 3)
+          pos = if end < 0 then len else end + 3
+        else if afterLt < len && source.charAt(afterLt) == '?' then
+          val end: Int = source.indexOf("?>", afterLt + 1)
+          pos = if end < 0 then len else end + 2
+        else if afterLt < len && source.charAt(afterLt) == '!' then
+          pos = skipMarkupTag(source, afterLt + 1)
+        else if afterLt < len && source.charAt(afterLt) == '/' then
+          val nameEnd: Int = tagNameEnd(source, afterLt + 1)
+          val endName: String = source.substring(afterLt + 1, nameEnd).toLowerCase
+          val afterEnd: Int = skipEndTag(source, nameEnd)
+          if endName == name then
+            open -= 1
+            if open == 0 then found = Some(start)
+          pos = afterEnd
+        else
+          val nameEnd: Int = tagNameEnd(source, afterLt)
+          val child: String = source.substring(afterLt, nameEnd).toLowerCase
+          val afterTag: Int = skipMarkupTag(source, afterLt)
+          if child == name then open += 1
+          pos =
+            if isRawTextElement(child) then skipRawText(source, afterTag, child)
+            else afterTag
+    found
+
   private def tagNameEnd(source: String, from: Int): Int =
     var nameEnd: Int = from
     while nameEnd < source.length && isTagNameChar(source.charAt(nameEnd)) do nameEnd += 1
@@ -268,6 +375,11 @@ private[xml] object HtmlTagSoup:
         done = true
       else i += 1
     i
+
+  /** Skip an end tag, including trailing whitespace before `>`. */
+  private def skipEndTag(source: String, from: Int): Int =
+    val close: Int = source.indexOf('>', from)
+    if close < 0 then source.length else close + 1
 
   /** ASCII case-insensitive start tag, scanned by index.
     * Comments, PIs, declarations, end tags, quoted attribute values, and raw-text
