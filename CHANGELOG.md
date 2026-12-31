@@ -8,7 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - `parseHtml` and `parseHtmlFragment` unwrap TagSoup repair parents the source
   did not name, including `form`, `table`, `tbody`, `tr`, `ul`, `dl`, `select`,
-  `map`, `object`, `fieldset`, and `frameset`.
+  `map`, `object`, `fieldset`, and `frameset`. A table TagSoup splits around
+  foster-parented text keeps its row inside a table.
 - A doctype internal subset is rejected when the doctype keyword is ASCII
   case-insensitive, including HTML `<!doctype html []>`.
 - A source `<html` start tag with any attribute, including `xmlns` that TagSoup

@@ -243,6 +243,14 @@ final class XmlParserSpec extends AnyFunSuite:
       XmlParser.parseHtmlOrThrow("""<html lang="en"><body><li>a</li></body></html>""")
     assert(documentLi.isElement(XmlElement.Html))
     assert(documentLi.childElements.find(_.isElement(XmlElement.Body)).get.childElements.map(_.getName.localName) == Seq("li"))
+    val foster: Xml.Nodes =
+      XmlParser.parseHtmlFragment("<table>x<tr><td>a</td></tr></table>").toOption.get
+    val fosterTables: Seq[Xml.Element] = foster.flatMap(_.asElement).filter(_.isNamed("table"))
+    assert(fosterTables.exists(_.childElements.exists(_.isNamed("tr"))))
+    assert(foster.flatMap(_.asElement).forall(element => !element.isNamed("tr")))
+    val afterTable: Xml.Nodes =
+      XmlParser.parseHtmlFragment("<table></table><tr><td>b</td></tr>").toOption.get
+    assert(afterTable.flatMap(_.asElement).map(_.getName.localName) == Seq("table", "tr"))
   }
 
   test("parseHtml rejects a lowercase HTML doctype internal subset") {
