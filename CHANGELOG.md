@@ -11,10 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Default numbered-store names add a Hebrew name only when `1 <= number < 10000`.
   `Language.Hebrew.numberToString(0)` is the empty string: `0` has no Hebrew
   letters. That empty string is not a store name, so `namesForNumber(0)` is
-  the digit name only. Outside `0..9999` the names are the digit name only,
-  and reading them does not throw.
+  the digit name only. Numbers `10000` and above, and negative numbers, keep
+  the digit name only, and reading them does not throw.
+- `NumberedStores.parseNumber("")` is empty. `Language.Hebrew.numberFromString("")`
+  stays `0`.
 - XML parse keeps an empty CDATA section. Empty text is still dropped.
-  `parseHtml` is unchanged: TagSoup 1.2.1 does not report a CDATA section.
+  `parseHtml` and `parseHtmlFragment` are unchanged: TagSoup 1.2.1 does not
+  report a CDATA section.
 - `Name` construction and `copy` trim `name` and the grammatical attributes,
   matching decode. The constructor is private. `Names` compares the trimmed
   names, so a padded spelling and the trimmed spelling are duplicates.

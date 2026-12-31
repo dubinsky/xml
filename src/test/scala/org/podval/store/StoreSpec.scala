@@ -155,6 +155,8 @@ final class StoreSpec extends AnyFunSuite:
       val verses: By.Numbered[Num] = By.Numbered("verse", 0, 0)(Num(_, _))
       override def stores: Seq[Store] = Seq(verses)
     assert(Zero.verses.findByName("0").exists(_.number == 0))
+    assert(Zero.verses.findByName("").isEmpty)
+    assert(NumberedStores.parseNumber("").isEmpty)
     assert(Zero.verses.get(0).names.names.map(_.name) == Seq("0"))
     assert(Zero.resolve("/verse/0").toUrl == "/verse/0")
     assert(Zero.resolve("/verse/0").lastAs[Num].number == 0)
@@ -178,6 +180,7 @@ final class StoreSpec extends AnyFunSuite:
   test("parseNumber accepts canonical decimal and Hebrew, not leading zeros") {
     assert(NumberedStores.parseNumber("1").contains(1))
     assert(NumberedStores.parseNumber("0").contains(0))
+    assert(NumberedStores.parseNumber("").isEmpty)
     assert(NumberedStores.parseNumber("2").contains(2))
     assert(NumberedStores.parseNumber("ב").contains(2))
     assert(NumberedStores.parseNumber("01").isEmpty)

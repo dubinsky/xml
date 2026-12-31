@@ -13,7 +13,9 @@ trait NumberedStores[+T <: NumberedStore] extends Stores[T]:
 
   final def contains(number: Int): Boolean = minNumber <= number && number <= maxNumber
 
-  /** Digit parse for `findByName`; extra names live in `number2names`. */
+  /** Digit parse for `findByName`; extra names live in `number2names`.
+    * The empty string is not a number.
+    */
   def name2number(name: String): Option[Int] = NumberedStores.parseNumber(name)
 
   /** Names of child `number` (`toUrl` uses English). Digit names keep URLs
@@ -42,14 +44,19 @@ trait NumberedStores[+T <: NumberedStore] extends Stores[T]:
 object NumberedStores:
   private val nextParentId: AtomicInteger = AtomicInteger()
 
+  /** Canonical decimal or Hebrew numeral. The empty string is not a number,
+    * even though [[org.podval.metadata.Language.Hebrew.numberFromString]]
+    * reads `""` as `0`.
+    */
   def parseNumber(name: String): Option[Int] =
-    name.toIntOption.filter(_.toString == name).orElse(Language.Hebrew.numberFromString(name))
+    if name.isEmpty then None
+    else name.toIntOption.filter(_.toString == name).orElse(Language.Hebrew.numberFromString(name))
 
   /** Digit name, plus the Hebrew name when `1 <= number < 10000`.
     * [[org.podval.metadata.Language.Hebrew.numberToString]] writes `0` as the
     * empty string: `0` has no Hebrew letters. An empty string is not a store
-    * name, so `namesForNumber(0)` is the digit name only. Outside `0..9999`
-    * the Hebrew numeral is not a name, and this does not throw.
+    * name, so `namesForNumber(0)` is the digit name only. Other numbers
+    * outside `1..9999` keep the digit name only, and this does not throw.
     */
   def namesForNumber(number: Int): Names =
     val digit: Name = Name(number.toString, Language.Spec.empty)
