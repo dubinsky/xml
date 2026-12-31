@@ -37,7 +37,7 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   *
   * Decode and encode take `Xml.Element`. `decode` and `decodeCatalog` return
   * `Either[XmlError, _]`. `decodeOrThrow` and `decodeCatalogOrThrow` throw that
-  * `XmlError`. A foreign tree is `element.to[Xml.Element]` before decode
+  * `XmlError`. `encode` and `encodeNamed` throw `XmlError`. A foreign tree is `element.to[Xml.Element]` before decode
   * (`ScalaXml.converted` when `NodeSeq.to` would shadow it), and
   * `codec.encode(value).to[TO]` after encode.
   * Other packages `import XmlCodec.given` (or `import org.podval.xml.given`)
@@ -65,12 +65,24 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   *    codec for that full optional-sequence type is used instead.
   *    `@Modifier.config(XmlCodec.Attribute, _)` and `Include` do not rescue
   *    the field.
+  *  - A sequence of `Option` fails derivation, including as the root type
+  *    and as a nested sequence element: `Seq[Option[A]]`, `List`, `Vector`,
+  *    `IndexedSeq`, `Chunk`, `Set`, `Array`, `IArray`, and `ArraySeq` of
+  *    `Option`, when that schema derives. `None` cannot encode as an
+  *    element, and decode never restores `None`. A registered codec for
+  *    that full sequence-of-Option type is used instead. On a record field
+  *    that codec owns the field as one child: it is record-like, so decode
+  *    `itemNames` and encode agree. A missing child stores the empty
+  *    collection of the field type.
   *  - Attribute names, child names, aliases, record tags,
   *    `XmlCodec.derived(element = ...)`, variant case names, namespace
   *    prefixes, and `XmlTag.names` must be NCNames or QNames at derivation.
   *    `XmlTag.toName` must return a name in `names` that is an NCName or
   *    QName; otherwise encode throws `XmlError`.
-  *  - Unannotated `Seq[A]`: repeated child elements, not an attribute.
+  *  - Unannotated sequence field: repeated child elements, not an attribute.
+  *    That includes `Seq`, `List`, `Vector`, `IndexedSeq`, `Chunk`, `Set`,
+  *    `Array`, `IArray`, and `ArraySeq` when those schemas derive. `Set`
+  *    child order is the set's iteration order.
   *    `@Modifier.config(XmlCodec.Attribute, _)` is the attribute kind instead
   *    (chosen before the sequence test). `@Modifier.config(XmlCodec.Include, "")`
   *    gathers `xi:include/@href` instead of repeating the item. If `caseNames`
@@ -107,9 +119,9 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   *
   * Leftover parent content is an error unless
   * `@Modifier.config(XmlCodec.IgnoreUnknown, "")`.
-  * `@Modifier.config(XmlCodec.Include, "")` on a `Seq[String]` gathers
-  * `xi:include/@href` from the subtree and removes those includes before
-  * child fields decode.
+  * `@Modifier.config(XmlCodec.Include, "")` on a `Seq[String]`, `List[String]`,
+  * or `Vector[String]` gathers `xi:include/@href` from the subtree and
+  * removes those includes before child fields decode.
   * `@Modifier.transient` skips a field on decode and encode; the default is used.
   * `@Modifier.encodeTransient` decodes the field and omits it on encode.
   * An unknown `@Modifier.config` key fails derivation.
@@ -155,7 +167,7 @@ object XmlCodec:
   final val NamespacePrefix = "xml.namespace.prefix"
   /** Record: do not fail on leftover attributes, elements, or character content. */
   final val IgnoreUnknown = "xml.ignoreUnknown"
-  /** `Seq[String]` field: `xi:include/@href` from this element and descendants. */
+  /** `Seq[String]`, `List[String]`, or `Vector[String]` field: `xi:include/@href` from this element and descendants. */
   final val Include = "xml.include"
 
   /** NCName, or `prefix:local` with both parts NCNames. */
@@ -188,7 +200,9 @@ object XmlCodec:
     override def isRecordLike: Boolean = true
     override def isIdentity: Boolean = true
     override def unsafeDecode(element: Xml.Element): XmlTree = element
-    override def encodeNamed(name: String, value: XmlTree): Xml.Element = Xml.withName(value, name)
+    override def encodeNamed(name: String, value: XmlTree): Xml.Element =
+      requireCodecName(name, "Xml.Element")
+      Xml.withName(value, name)
     override def encode(value: XmlTree): Xml.Element = value
 
   val deriver: Deriver[XmlCodec] = XmlCodecDeriver
@@ -312,6 +326,7 @@ trait XmlCodec[A]:
       override def unsafeDecode(element: Xml.Element): B =
         to(element, inner.unsafeDecode(element))
       override def encodeNamed(name: String, value: B): Xml.Element =
+        XmlCodec.requireCodecName(name, typeId.fullName)
         inner.encodeNamed(name, from(value))
       override def unsafeDecodeText(text: String): B =
         throw XmlError("XmlCodec.transformDecode does not decode from text")
