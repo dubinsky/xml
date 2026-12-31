@@ -8,6 +8,8 @@ object XmlWriterConfig:
   * `render` writes [[Xml.Element]] and needs no given.
   * An empty element is `<e></e>` unless its local name is in `selfClose`, or
   * `selfCloseEmpty` is set.
+  * `writeUnboundPrefixes` writes a prefixed name that has no URI and no
+  * binding as that qName. The default rejects that name.
   */
 // Describes how to write an XML dialect. Element-name sets match local names.
 open class XmlWriterConfig(
@@ -26,7 +28,9 @@ open class XmlWriterConfig(
   // Every empty element is `<e/>`. `selfClose` still applies when this is false.
   val selfCloseEmpty: Boolean = false,
   // Keep the tags on the content's first and last line. Does not cling to the previous element.
-  val stick: Set[String] = Set.empty
+  val stick: Set[String] = Set.empty,
+  // HTML dialect: write a still-unbound prefixed name as its qName.
+  val writeUnboundPrefixes: Boolean = false
 ):
   def copy(
     preformat: Set[String] = this.preformat,
@@ -38,7 +42,8 @@ open class XmlWriterConfig(
     cling: Set[String] = this.cling,
     selfClose: Set[String] = this.selfClose,
     selfCloseEmpty: Boolean = this.selfCloseEmpty,
-    stick: Set[String] = this.stick
+    stick: Set[String] = this.stick,
+    writeUnboundPrefixes: Boolean = this.writeUnboundPrefixes
   ): XmlWriterConfig = XmlWriterConfig(
     preformat = preformat,
     rawText = rawText,
@@ -49,7 +54,8 @@ open class XmlWriterConfig(
     cling = cling,
     selfClose = selfClose,
     selfCloseEmpty = selfCloseEmpty,
-    stick = stick
+    stick = stick,
+    writeUnboundPrefixes = writeUnboundPrefixes
   )
 
   def render(element: Xml.Element): String =

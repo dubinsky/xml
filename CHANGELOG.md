@@ -6,9 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `parseHtml` and `parseHtmlFragment` skip `script` as raw text only where
+  jsoup 1.24.1 enters script data: HTML `script` and SVG `script`. MathML
+  `script` is ordinary markup, so
+  `parseHtml("<math><script/></math><head>…")` returns `html`.
+- HTML conversion binds a prefixed name from an in-scope `xmlns:prefix`,
+  then the `xlink` or `xi` fallback. Default `xmlns` still does not bind an
+  unprefixed name. `HtmlXmlWriterConfig` writes a remaining unbound prefix
+  as that qName. XML writers still reject it.
+- HTML parse docs say where a NUL becomes U+FFFD, and that SVG element
+  names keep their case while MathML element names are lower-cased.
+- `XmlCodec` derivation rejects more than one `Include` field on one record.
 - `parseHtml` and `parseHtmlFragment` skip SVG and MathML CDATA through `]]>`,
   so a `<head` inside that CDATA does not turn a fragment into a document.
-  Every `script` element, including SVG `script`, is still skipped as raw text.
 - XML parse keeps a declared empty doctype public or system identifier.
 - `XmlCodec` derivation rejects two fields bound to the same attribute name,
   and more than one `Text` field on one record.
@@ -24,14 +34,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   `parseHtml("<table>x<tr>…")` is `Left("HTML fragment is not a single element")`.
   `<![CDATA[` in HTML is a comment. `<?xml …?>` and `<?xml-stylesheet …?>` are
   comments. The first duplicate attribute wins. CR and CRLF become LF. C0
-  controls other than tab and LF are dropped so the tree stays XML. A NUL in
-  an attribute becomes U+FFFD. HTML element names are lower-cased. SVG
-  names such as `clipPath` and MathML names such as `definitionURL` keep
-  their case. A colon name such as `tei:n` is stored as prefix and local
-  name, with no URI. A name whose parts are not XML NCNames is `Left`.
+  controls other than tab and LF are dropped so the tree stays XML. A NUL
+  becomes U+FFFD in an attribute, a comment, RCDATA, a raw-text element,
+  plaintext, and SVG or MathML text and CDATA. A NUL in ordinary HTML text
+  and in a PI is dropped. HTML element names are lower-cased. SVG element
+  names such as `clipPath` keep their case. MathML element names are
+  lower-cased. The MathML attribute `definitionURL` keeps its case. A
+  prefixed name such as `tei:n` takes the URI from an in-scope
+  `xmlns:prefix`, then the `xlink` or `xi` fallback. A name whose parts are
+  not XML NCNames is `Left`.
   An HTML comment that contains `--` or ends with `-` is rewritten so the
   comment is an XML comment. SVG and MathML keep local names such as
-  `viewBox`. `xmlns` stays an attribute and does not bind a URI.
+  `viewBox`. Default `xmlns` stays an attribute and does not bind a URI on
+  an unprefixed name.
   HTML-namespace `<![CDATA[` is a comment. SVG and MathML `<![CDATA[` is
   text. jsoup is `compileOnly`, like TagSoup was.
 - A doctype internal subset is rejected when the doctype keyword is ASCII

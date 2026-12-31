@@ -576,6 +576,18 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(one.decode(parse("<TextCount>1</TextCount>")).toOption.get.n == 1)
   }
 
+  test("two Include fields fail derivation") {
+    val error: XmlError = intercept[XmlError] {
+      XmlCodec.derived(using TwoInclude.schema)
+    }
+    assert(error.getMessage.contains("opening"), error.getMessage)
+    assert(error.getMessage.contains("closing"), error.getMessage)
+    val one: XmlCodec[IncludeDoc] = XmlCodec.derived(using IncludeDoc.schema)
+    assert(one.decode(parse(
+      """<IncludeDoc><includeChild n="1"/><xi:include xmlns:xi="http://www.w3.org/2001/XInclude" href="a.xml"/></IncludeDoc>"""
+    )).toOption.get.hrefs == Seq("a.xml"))
+  }
+
   test("unknown config key fails derivation") {
     val error: XmlError = intercept[XmlError] {
       val codec: XmlCodec[BadConfig] = XmlCodec.derived(using BadConfig.schema)
@@ -1228,6 +1240,13 @@ final case class TwoText(
 ) derives CanEqual
 object TwoText:
   given schema: Schema[TwoText] = Schema.derived
+
+final case class TwoInclude(
+  @Modifier.config(XmlCodec.Include, "") opening: Seq[String] = Seq.empty,
+  @Modifier.config(XmlCodec.Include, "") closing: Seq[String] = Seq.empty
+) derives CanEqual
+object TwoInclude:
+  given schema: Schema[TwoInclude] = Schema.derived
 
 final case class Count(
   n: Int

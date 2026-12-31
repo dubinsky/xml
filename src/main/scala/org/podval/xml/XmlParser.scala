@@ -22,12 +22,14 @@ import java.io.StringReader
   * encoding, then UTF-8.
   *
   * `xi:include` is not expanded. The element stays in the tree. HTML uses
-  * jsoup (`parseHtml`, `parseHtmlFragment`): HTML only, no namespaces;
-  * not for TEI. HTML element names are lower-cased. SVG names such as
-  * `clipPath` and MathML names such as `definitionURL` keep their case.
-  * `xmlns` stays an attribute and does not bind a URI. A colon in an HTML
-  * name, such as `tei:n`, is stored as prefix and local name, still with
-  * no URI. A name whose parts are not XML NCNames is `Left`.
+  * jsoup (`parseHtml`, `parseHtmlFragment`): HTML only, not for TEI.
+  * HTML element names are lower-cased. SVG element names such as
+  * `clipPath` keep their case. MathML element names are lower-cased.
+  * The MathML attribute `definitionURL` keeps its case.
+  * Default `xmlns` stays an attribute and does not bind a URI on an
+  * unprefixed name. A prefixed name, such as `tei:n`, takes the URI from
+  * an in-scope `xmlns:prefix`, then the `xlink` or `xi` fallback. A name
+  * whose parts are not XML NCNames is `Left`.
   * An HTML comment that contains `--` or ends with `-` is rewritten so
   * the comment is an XML comment: `--` becomes `- -`, and a trailing `-`
   * gains a space. HTML parse expands HTML entities,
@@ -98,11 +100,14 @@ object XmlParser:
     * element"))`. One leading `U+FEFF` is dropped. A second leading `U+FEFF`
     * stays as character data, so `parseHtml` fails because that leftover is
     * non-whitespace text. CR and CRLF become LF. C0 controls other than tab
-    * and LF are dropped so the tree stays XML. A NUL in an attribute becomes
-    * U+FFFD. The first of a repeated
+    * and LF are dropped so the tree stays XML. A NUL becomes U+FFFD in an
+    * attribute, a comment, RCDATA, a raw-text element, plaintext, and SVG or
+    * MathML text and CDATA. A NUL in ordinary HTML text and in a PI is dropped.
+    * The first of a repeated
     * attribute wins. `<?xml …?>` and `<?xml-stylesheet …?>` are comments.
-    * A colon name such as `tei:n` is stored as prefix and local name, with
-    * no URI. A name whose parts are not XML NCNames is `Left`.
+    * A prefixed name such as `tei:n` takes the URI from an in-scope
+    * `xmlns:prefix`, then the `xlink` or `xi` fallback. A name whose parts
+    * are not XML NCNames is `Left`.
     * An HTML comment that contains `--` or ends with `-` is rewritten so
     * the comment is an XML comment.
     */
@@ -119,10 +124,13 @@ object XmlParser:
     * A real document is `Right(Seq(html))`. Empty or whitespace-only input is
     * `Right(Seq.empty)`. Several roots stay in order. One leading `U+FEFF` is
     * dropped. A second leading `U+FEFF` stays as a text node. CR and CRLF
-    * become LF. C0 controls other than tab and LF are dropped, except a NUL
-    * in an attribute becomes U+FFFD. The first of a repeated attribute wins.
-    * A colon name such as `tei:n` is stored as prefix and local name, with
-    * no URI. A name whose parts are not XML NCNames is `Left`.
+    * become LF. C0 controls other than tab and LF are dropped. A NUL becomes
+    * U+FFFD in an attribute, a comment, RCDATA, a raw-text element, plaintext,
+    * and SVG or MathML text and CDATA. A NUL in ordinary HTML text and in a
+    * PI is dropped. The first of a repeated attribute wins.
+    * A prefixed name such as `tei:n` takes the URI from an in-scope
+    * `xmlns:prefix`, then the `xlink` or `xi` fallback. A name whose parts
+    * are not XML NCNames is `Left`.
     * An HTML comment that contains `--` or ends with `-` is rewritten so
     * the comment is an XML comment.
     */
