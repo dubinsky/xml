@@ -144,6 +144,22 @@ final class StoreSpec extends AnyFunSuite:
     assert(Root.resolve("/verse/ב").toUrl == "/verse/2")
   }
 
+  test("default numbered names for 0 are digit-only") {
+    // Hebrew.numberToString(0) is the empty string: 0 has no Hebrew letters.
+    // namesForNumber does not add that empty string as a store name.
+    assert(Language.Hebrew.numberToString(0) == "")
+    assert(Language.Hebrew.numberFromString("").contains(0))
+    assert(NumberedStores.namesForNumber(0).names.map(_.name) == Seq("0"))
+    object Zero extends Stores[?]:
+      override def names: Names = Names("Zero")
+      val verses: By.Numbered[Num] = By.Numbered("verse", 0, 0)(Num(_, _))
+      override def stores: Seq[Store] = Seq(verses)
+    assert(Zero.verses.findByName("0").exists(_.number == 0))
+    assert(Zero.verses.get(0).names.names.map(_.name) == Seq("0"))
+    assert(Zero.resolve("/verse/0").toUrl == "/verse/0")
+    assert(Zero.resolve("/verse/0").lastAs[Num].number == 0)
+  }
+
   test("default numbered names above 9999 are digit-only and do not throw") {
     assert(NumberedStores.namesForNumber(9999).names.map(_.name).contains("9999"))
     assert(NumberedStores.namesForNumber(9999).names.length == 2)
