@@ -260,15 +260,19 @@ class XmlCodecDeriver(
 
   private[xml] def registeredCodec(typeId: TypeId[?]): Option[XmlCodec[Any]] =
     localCodecs.collectFirst:
-      case (id, codec) if id.fullName == typeId.fullName => codec.asInstanceOf[XmlCodec[Any]]
+      case (id, codec) if sameRegisteredType(id, typeId) => codec.asInstanceOf[XmlCodec[Any]]
     .orElse:
-      Option.when(typeId.fullName == TypeId.of[XmlNode.Element].fullName)(
+      Option.when(sameRegisteredType(typeId, TypeId.of[XmlNode.Element]))(
         XmlCodec.elementCodec.asInstanceOf[XmlCodec[Any]]
       )
     .orElse:
-      Option.when(registerName && typeId.fullName == TypeId.of[Name].fullName)(
+      Option.when(registerName && sameRegisteredType(typeId, TypeId.of[Name]))(
         Name.codec.asInstanceOf[XmlCodec[Any]]
       )
+
+  /** Schema field ids can print type arguments that `structurallyEqual` does not treat as equal. */
+  private def sameRegisteredType(left: TypeId[?], right: TypeId[?]): Boolean =
+    TypeId.structurallyEqual(left, right) || left.toString == right.toString
 
   private def containsDeferred[F[_, _]](reflect: Reflect[F, ?]): Boolean = reflect match
     case _: Reflect.Deferred[F, ?] => true
