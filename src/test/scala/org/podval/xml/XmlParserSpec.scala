@@ -164,6 +164,24 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(svg.getName.uri.isEmpty)
     assert(svg.get("viewBox").contains("0 0 1 1"))
     assert(svg.childElements.head.getName.uri.isEmpty)
+
+    val svgXmlns: Xml.Element =
+      XmlParser.parseHtmlOrThrow("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><circle /></svg>""")
+    assert(svgXmlns.getName.uri.isEmpty)
+    assert(svgXmlns.get("xmlns").contains("http://www.w3.org/2000/svg"))
+    assert(svgXmlns.childElements.head.getName.uri.isEmpty)
+
+    val divXmlns: Xml.Element =
+      XmlParser.parseHtmlOrThrow("""<div xmlns="http://www.w3.org/1999/xhtml">a</div>""")
+    assert(divXmlns.getName.uri.isEmpty)
+    assert(divXmlns.get("xmlns").contains("http://www.w3.org/1999/xhtml"))
+
+    val prefixed: Xml.Element =
+      XmlParser.parseHtmlOrThrow("""<div xmlns:tei="http://www.tei-c.org/ns/1.0"><tei:n>a</tei:n></div>""")
+    val teiN: Xml.Element = prefixed.childElements.head
+    assert(teiN.getName.localName == "n")
+    assert(teiN.getName.prefix.contains("tei"))
+    assert(teiN.getName.uri.isEmpty)
   }
 
   test("parseHtml parses a fragment") {
@@ -329,6 +347,15 @@ final class XmlParserSpec extends AnyFunSuite:
     val afterPi: Either[XmlError, Xml.Element] =
       XmlParser.parseHtml("<?pi d><!DOCTYPE html []><p>a</p>")
     assert(afterPi.swap.toOption.get.getMessage.contains("internal subset"))
+    val afterBogus: Either[XmlError, Xml.Element] =
+      XmlParser.parseHtml("<!foo><!DOCTYPE html []><p>a</p>")
+    assert(afterBogus.swap.toOption.get.getMessage.contains("internal subset"))
+    val afterCdata: Either[XmlError, Xml.Element] =
+      XmlParser.parseHtml("<![CDATA[x]]><!DOCTYPE html []><p>a</p>")
+    assert(afterCdata.swap.toOption.get.getMessage.contains("internal subset"))
+    val secondDoctype: Either[XmlError, Xml.Element] =
+      XmlParser.parseHtml("<!DOCTYPE html><!DOCTYPE html []><p>a</p>")
+    assert(secondDoctype.swap.toOption.get.getMessage.contains("internal subset"))
   }
 
   test("parseHtml unwraps a head-less attribute-less html/body document") {
@@ -425,6 +452,9 @@ final class XmlParserSpec extends AnyFunSuite:
     val text: Xml.Element = XmlParser.parseHtmlOrThrow("<p><![CDATA[x]]></p>")
     assert(text.getChildren.flatMap(_.asCData).isEmpty)
     assert(text.getChildren.flatMap(_.asComment) == Seq("[CDATA[x]]"))
+    val svgCdata: Xml.Element = XmlParser.parseHtmlOrThrow("<svg><![CDATA[x<y]]></svg>")
+    assert(svgCdata.getChildren.flatMap(_.asCData).isEmpty)
+    assert(svgCdata.getText == "x<y")
   }
 
   test("parseXml keeps undeclared entity references as text") {
@@ -675,6 +705,14 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(abruptDash.isElement(XmlElement.Html))
     val iframeHead: Xml.Element = XmlParser.parseHtmlOrThrow("<iframe><head></iframe>")
     assert(iframeHead.isNamed("iframe"))
+    val noembedHead: Xml.Element = XmlParser.parseHtmlOrThrow("<noembed><head></noembed>")
+    assert(noembedHead.isNamed("noembed"))
+    val noframesHead: Xml.Element = XmlParser.parseHtmlOrThrow("<noframes><head></noframes>")
+    assert(noframesHead.isNamed("noframes"))
+    val xmpHead: Xml.Element = XmlParser.parseHtmlOrThrow("<xmp><head></xmp>")
+    assert(xmpHead.isNamed("xmp"))
+    val plaintextHead: Xml.Element = XmlParser.parseHtmlOrThrow("<plaintext><head>")
+    assert(plaintextHead.isNamed("plaintext"))
     val apostrophe: Xml.Element =
       XmlParser.parseHtmlOrThrow("<p title=it's>a</p><head><title>t</title></head>")
     assert(apostrophe.isElement(XmlElement.Html))
