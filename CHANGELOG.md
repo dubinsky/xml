@@ -14,14 +14,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   `<![CDATA[` in HTML is a comment. `<?xml …?>` and `<?xml-stylesheet …?>` are
   comments. The first duplicate attribute wins. CR and CRLF become LF. C0
   controls other than tab and LF are dropped so the tree stays XML. A NUL in
-  an attribute becomes U+FFFD. A name that is not an XML NCName is `Left`.
-  SVG and MathML keep local names such as `viewBox`. `xmlns` stays an
-  attribute and does not bind a URI. HTML-namespace `<![CDATA[` is a comment.
-  SVG and MathML `<![CDATA[` is text. jsoup is `compileOnly`,
-  like TagSoup was.
+  an attribute becomes U+FFFD. HTML element names are lower-cased. SVG
+  names such as `clipPath` and MathML names such as `definitionURL` keep
+  their case. A colon name such as `tei:n` is stored as prefix and local
+  name, with no URI. A name whose parts are not XML NCNames is `Left`.
+  An HTML comment that contains `--` or ends with `-` is rewritten so the
+  comment is an XML comment. SVG and MathML keep local names such as
+  `viewBox`. `xmlns` stays an attribute and does not bind a URI.
+  HTML-namespace `<![CDATA[` is a comment. SVG and MathML `<![CDATA[` is
+  text. jsoup is `compileOnly`, like TagSoup was.
 - A doctype internal subset is rejected when the doctype keyword is ASCII
   case-insensitive, including HTML `<!doctype html []>`. The HTML scan skips
-  comments, PIs, and bogus `<!` declarations before that doctype.
+  comments, PIs, and bogus `<!` declarations before that doctype, and stops
+  at the first start tag.
 - A source `<html` start tag with any attribute, including `xmlns`, is an HTML
   document.
 - `ZioBlocksHtml` conversion keeps `Dom.Element.Void` children such as `img`,

@@ -10,8 +10,9 @@ import scala.util.control.NonFatal
   * jsoup implements the WHATWG HTML parsing algorithm. It synthesizes `html`,
   * `head`, and `body`. It does not invent TagSoup repair parents such as
   * `form`, `table`, or `ul`. A bare `<td>` or `<tr>` in body context is
-  * dropped, and leftover text stays. HTML parse stays HTML only: names are
-  * lower-cased, and the tree keeps local names without namespaces.
+  * dropped, and leftover text stays. HTML parse stays HTML only: HTML
+  * element names are lower-cased, SVG and MathML names keep their case,
+  * and the tree keeps local names without namespaces.
   * `xmlns` stays an attribute and does not bind a URI. A colon in an HTML
   * name is stored as prefix and local name, still with no URI.
   *

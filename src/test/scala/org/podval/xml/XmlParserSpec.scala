@@ -455,6 +455,9 @@ final class XmlParserSpec extends AnyFunSuite:
     val svgCdata: Xml.Element = XmlParser.parseHtmlOrThrow("<svg><![CDATA[x<y]]></svg>")
     assert(svgCdata.getChildren.flatMap(_.asCData).isEmpty)
     assert(svgCdata.getText == "x<y")
+    val mathCdata: Xml.Element = XmlParser.parseHtmlOrThrow("<math><![CDATA[x<y]]></math>")
+    assert(mathCdata.getChildren.flatMap(_.asCData).isEmpty)
+    assert(mathCdata.getText == "x<y")
   }
 
   test("parseXml keeps undeclared entity references as text") {

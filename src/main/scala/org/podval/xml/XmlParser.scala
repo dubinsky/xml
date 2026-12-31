@@ -22,10 +22,15 @@ import java.io.StringReader
   * encoding, then UTF-8.
   *
   * `xi:include` is not expanded. The element stays in the tree. HTML uses
-  * jsoup (`parseHtml`, `parseHtmlFragment`): HTML only, no namespaces,
-  * names lower-cased; not for TEI. `xmlns` stays an attribute and does not
-  * bind a URI. A colon in an HTML name is stored as prefix and local name,
-  * still with no URI. HTML parse expands HTML entities,
+  * jsoup (`parseHtml`, `parseHtmlFragment`): HTML only, no namespaces;
+  * not for TEI. HTML element names are lower-cased. SVG names such as
+  * `clipPath` and MathML names such as `definitionURL` keep their case.
+  * `xmlns` stays an attribute and does not bind a URI. A colon in an HTML
+  * name, such as `tei:n`, is stored as prefix and local name, still with
+  * no URI. A name whose parts are not XML NCNames is `Left`.
+  * An HTML comment that contains `--` or ends with `-` is rewritten so
+  * the comment is an XML comment: `--` becomes `- -`, and a trailing `-`
+  * gains a space. HTML parse expands HTML entities,
   * so `&nbsp;` becomes U+00A0. XML parse leaves external DTD and entity
   * resolution off. A prolog doctype with an internal subset, including empty
   * `[]`, is rejected. The HTML scan skips comments, PIs, and bogus `<!`
@@ -96,7 +101,10 @@ object XmlParser:
     * and LF are dropped so the tree stays XML. A NUL in an attribute becomes
     * U+FFFD. The first of a repeated
     * attribute wins. `<?xml …?>` and `<?xml-stylesheet …?>` are comments.
-    * A name that is not an XML NCName is `Left`.
+    * A colon name such as `tei:n` is stored as prefix and local name, with
+    * no URI. A name whose parts are not XML NCNames is `Left`.
+    * An HTML comment that contains `--` or ends with `-` is rewritten so
+    * the comment is an XML comment.
     */
   def parseHtml(content: String): Either[XmlError, Xml.Element] =
     parseHtmlDocument(content).flatMap(document => HtmlJsoup.htmlRoot(document, HtmlJsoup.prepare(content)))
@@ -113,7 +121,10 @@ object XmlParser:
     * dropped. A second leading `U+FEFF` stays as a text node. CR and CRLF
     * become LF. C0 controls other than tab and LF are dropped, except a NUL
     * in an attribute becomes U+FFFD. The first of a repeated attribute wins.
-    * A name that is not an XML NCName is `Left`.
+    * A colon name such as `tei:n` is stored as prefix and local name, with
+    * no URI. A name whose parts are not XML NCNames is `Left`.
+    * An HTML comment that contains `--` or ends with `-` is rewritten so
+    * the comment is an XML comment.
     */
   def parseHtmlFragment(content: String): Either[XmlError, Xml.Nodes] =
     parseHtmlDocumentAllowEmpty(content).map: document =>
