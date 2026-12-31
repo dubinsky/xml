@@ -670,12 +670,16 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(html.getName.qName == "p")
     assert(html.getText == "a")
     assert(!html.getText.contains("\uFEFF"))
-    assert(XmlParser.parseHtml("\uFEFF\uFEFF<p>a</p>").isLeft)
+    val secondHtml: Either[XmlError, Xml.Element] = XmlParser.parseHtml("\uFEFF\uFEFF<p>a</p>")
+    assert(secondHtml.isLeft)
+    assert(secondHtml.swap.toOption.get.getMessage.contains("HTML fragment is not a single element"))
     val fragment: Xml.Nodes = XmlParser.parseHtmlFragment("\uFEFF<p>a</p>").toOption.get
     assert(fragment.flatMap(_.asElement).map(_.getName.qName) == Seq("p"))
+    assert(fragment.flatMap(_.asElement).map(_.getText) == Seq("a"))
     assert(fragment.flatMap(_.asText).forall(!_.contains("\uFEFF")))
     val secondBom: Xml.Nodes = XmlParser.parseHtmlFragment("\uFEFF\uFEFF<p>a</p>").toOption.get
     assert(secondBom.flatMap(_.asText).exists(_.startsWith("\uFEFF")))
+    assert(secondBom.flatMap(_.asElement).map(_.getText) == Seq("a"))
   }
 
   test("HTML parse rewrites CR and expands TagSoup entities") {
@@ -687,8 +691,20 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(crAttr.get("title").contains("a b"))
     val crlfAttr: Xml.Element = XmlParser.parseHtmlOrThrow("<p title='a\r\nb'>x</p>")
     assert(crlfAttr.get("title").contains("a b"))
+    val tabAttr: Xml.Element = XmlParser.parseHtmlOrThrow("<p title=\"a\tb\">x</p>")
+    assert(tabAttr.get("title").contains("a b"))
+    val lfAttr: Xml.Element = XmlParser.parseHtmlOrThrow("<p title='a\nb'>x</p>")
+    assert(lfAttr.get("title").contains("a b"))
     val fragment: Xml.Nodes = XmlParser.parseHtmlFragment("<p>a\rb</p>").toOption.get
     assert(fragment.flatMap(_.asElement).head.getText == "a\nb")
+    val fragmentCrlf: Xml.Nodes = XmlParser.parseHtmlFragment("<p>a\r\nb</p>").toOption.get
+    assert(fragmentCrlf.flatMap(_.asElement).head.getText == "a\nb")
+    val fragmentCrAttr: Xml.Nodes = XmlParser.parseHtmlFragment("<p title=\"a\rb\">x</p>").toOption.get
+    assert(fragmentCrAttr.flatMap(_.asElement).head.get("title").contains("a b"))
+    val fragmentTabAttr: Xml.Nodes = XmlParser.parseHtmlFragment("<p title='a\tb'>x</p>").toOption.get
+    assert(fragmentTabAttr.flatMap(_.asElement).head.get("title").contains("a b"))
+    val fragmentLfAttr: Xml.Nodes = XmlParser.parseHtmlFragment("<p title=\"a\nb\">x</p>").toOption.get
+    assert(fragmentLfAttr.flatMap(_.asElement).head.get("title").contains("a b"))
     val nbsp: Xml.Element = XmlParser.parseHtmlOrThrow("<p>a&nbsp;b</p>")
     assert(nbsp.getText == "a\u00A0b")
     val xmlNbsp: Xml.Element = XmlParser.parseXmlOrThrow("<p>a&nbsp;b</p>")

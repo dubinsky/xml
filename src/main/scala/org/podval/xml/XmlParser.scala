@@ -99,8 +99,8 @@ object XmlParser:
     * A real document is `Right(Seq(html))`. Empty or whitespace-only input is
     * `Right(Seq.empty)`. Several roots stay in order. TagSoup drops one
     * leading `U+FEFF`. A second leading `U+FEFF` stays as a text node. CR
-    * does not survive: text CR and CRLF become LF, and a quoted-attribute
-    * newline becomes a space.
+    * does not survive: text CR and CRLF become LF, and a newline, CR, or tab
+    * inside a single-quoted or double-quoted attribute becomes a space.
     */
   def parseHtmlFragment(content: String): Either[XmlError, Xml.Nodes] =
     parseHtmlDocumentAllowEmpty(content).map:

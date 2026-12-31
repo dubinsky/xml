@@ -573,6 +573,7 @@ final class XmlCodecSpec extends AnyFunSuite:
     val listError: XmlError = intercept[XmlError] {
       XmlCodec.derived(using OptionalListHolder.schema)
     }
+    assert(listError.getMessage.contains("OptionalListHolder.items"), listError.getMessage)
     assert(listError.getMessage.contains("is not supported"), listError.getMessage)
     assert(listError.getMessage.contains("Option[List[String]]"), listError.getMessage)
 
@@ -580,7 +581,7 @@ final class XmlCodecSpec extends AnyFunSuite:
       XmlCodec.derived(using OptionalSeqHolder.optionSchema)
     }
     assert(rootError.getMessage.contains("is not supported"), rootError.getMessage)
-    assert(rootError.getMessage.contains("Seq"), rootError.getMessage)
+    assert(rootError.getMessage.contains("Option[Seq[String]]"), rootError.getMessage)
 
     val codec: XmlCodec[OptionalSeqHolder] =
       XmlCodec.derived(OptionalSeqHolder.optionCodec)(using OptionalSeqHolder.schema)
@@ -712,6 +713,10 @@ final class XmlCodecSpec extends AnyFunSuite:
     val nestedDecoded: NestedSeqOptionHolder =
       nestedCodec.decode(parse("<NestedSeqOptionHolder><items>a</items><items>b</items></NestedSeqOptionHolder>")).toOption.get
     assert(nestedDecoded.items == Seq(Seq(Some("a")), Seq(Some("b"))))
+    val nestedEncoded: Xml.Element =
+      nestedCodec.encode(NestedSeqOptionHolder(Seq(Seq(Some("a")), Seq(Some("b")))))
+    assert(nestedEncoded.childElements.map(_.getName.qName) == Seq("items", "items"))
+    assert(nestedCodec.decode(nestedEncoded).toOption.get.items == Seq(Seq(Some("a")), Seq(Some("b"))))
 
     val rootCodec: XmlCodec[Seq[Option[String]]] =
       XmlCodec.derived(SeqOptionHolder.seqOptionCodec)(using SeqOptionHolder.seqOptionSchema)
@@ -826,6 +831,30 @@ final class XmlCodecSpec extends AnyFunSuite:
     }
     attributeSeqFails("AttributeSeqRecordHolder", "Seq[RequiredLabel]") {
       XmlCodec.derived(using AttributeSeqRecordHolder.schema)
+    }
+    attributeSeqFails("AttributeListHolder", "List[String]") {
+      XmlCodec.derived(using AttributeListHolder.schema)
+    }
+    attributeSeqFails("AttributeVectorHolder", "Vector[String]") {
+      XmlCodec.derived(using AttributeVectorHolder.schema)
+    }
+    attributeSeqFails("AttributeIndexedSeqHolder", "IndexedSeq[String]") {
+      XmlCodec.derived(using AttributeIndexedSeqHolder.schema)
+    }
+    attributeSeqFails("AttributeChunkHolder", "Chunk[String]") {
+      XmlCodec.derived(using AttributeChunkHolder.schema)
+    }
+    attributeSeqFails("AttributeSetHolder", "Set[String]") {
+      XmlCodec.derived(using AttributeSetHolder.schema)
+    }
+    attributeSeqFails("AttributeArrayHolder", "Array[String]") {
+      XmlCodec.derived(using AttributeArrayHolder.schema)
+    }
+    attributeSeqFails("AttributeIArrayHolder", "IArray[String]") {
+      XmlCodec.derived(using AttributeIArrayHolder.schema)
+    }
+    attributeSeqFails("AttributeArraySeqHolder", "ArraySeq[String]") {
+      XmlCodec.derived(using AttributeArraySeqHolder.schema)
     }
   }
 
@@ -1442,6 +1471,54 @@ final case class AttributeSeqRecordHolder(
 ) derives CanEqual
 object AttributeSeqRecordHolder:
   given schema: Schema[AttributeSeqRecordHolder] = Schema.derived
+
+final case class AttributeListHolder(
+  @Modifier.config(XmlCodec.Attribute, "") items: List[String]
+) derives CanEqual
+object AttributeListHolder:
+  given schema: Schema[AttributeListHolder] = Schema.derived
+
+final case class AttributeVectorHolder(
+  @Modifier.config(XmlCodec.Attribute, "") items: Vector[String]
+) derives CanEqual
+object AttributeVectorHolder:
+  given schema: Schema[AttributeVectorHolder] = Schema.derived
+
+final case class AttributeIndexedSeqHolder(
+  @Modifier.config(XmlCodec.Attribute, "") items: IndexedSeq[String]
+) derives CanEqual
+object AttributeIndexedSeqHolder:
+  given schema: Schema[AttributeIndexedSeqHolder] = Schema.derived
+
+final case class AttributeChunkHolder(
+  @Modifier.config(XmlCodec.Attribute, "") items: zio.blocks.chunk.Chunk[String]
+) derives CanEqual
+object AttributeChunkHolder:
+  given schema: Schema[AttributeChunkHolder] = Schema.derived
+
+final case class AttributeSetHolder(
+  @Modifier.config(XmlCodec.Attribute, "") items: Set[String]
+) derives CanEqual
+object AttributeSetHolder:
+  given schema: Schema[AttributeSetHolder] = Schema.derived
+
+final case class AttributeArrayHolder(
+  @Modifier.config(XmlCodec.Attribute, "") items: Array[String]
+)
+object AttributeArrayHolder:
+  given schema: Schema[AttributeArrayHolder] = Schema.derived
+
+final case class AttributeIArrayHolder(
+  @Modifier.config(XmlCodec.Attribute, "") items: IArray[String]
+)
+object AttributeIArrayHolder:
+  given schema: Schema[AttributeIArrayHolder] = Schema.derived
+
+final case class AttributeArraySeqHolder(
+  @Modifier.config(XmlCodec.Attribute, "") items: ArraySeq[String]
+) derives CanEqual
+object AttributeArraySeqHolder:
+  given schema: Schema[AttributeArraySeqHolder] = Schema.derived
 
 final case class IncludeOnString(
   @Modifier.config(XmlCodec.Include, "") hrefs: String

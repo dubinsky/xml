@@ -9,7 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Deriving `@Modifier.config(XmlCodec.Attribute, _)` on a sequence field fails,
   naming the field and the type.
 - `parseHtml` and `parseHtmlFragment` drop one leading `U+FEFF`. TagSoup 1.2.1
-  does that. A second leading `U+FEFF` stays as character data.
+  does that. A second leading `U+FEFF` stays as character data, so `parseHtml`
+  fails and `parseHtmlFragment` keeps that leftover text.
 - CR does not survive HTML parsing. TagSoup rewrites CR and CRLF in text to LF,
   and a newline, CR, or tab in a quoted attribute becomes a space.
 - `ZioBlocksHtml` omits an attribute whose resolved value is `BooleanValue(false)`
