@@ -23,10 +23,15 @@ import java.io.StringReader
   *
   * `xi:include` is not expanded. The element stays in the tree. HTML uses
   * jsoup (`parseHtml`, `parseHtmlFragment`): HTML only, no namespaces,
-  * names lower-cased; not for TEI. HTML parse expands HTML entities,
+  * names lower-cased; not for TEI. `xmlns` stays an attribute and does not
+  * bind a URI. A colon in an HTML name is stored as prefix and local name,
+  * still with no URI. HTML parse expands HTML entities,
   * so `&nbsp;` becomes U+00A0. XML parse leaves external DTD and entity
-  * resolution off. A doctype with an internal subset, including empty `[]`,
-  * is rejected. PUBLIC and SYSTEM doctypes without a subset still parse; the
+  * resolution off. A prolog doctype with an internal subset, including empty
+  * `[]`, is rejected. The HTML scan skips comments, PIs, and bogus `<!`
+  * declarations before that doctype, and stops at the first start tag.
+  * HTML ignores a doctype after the first start tag. PUBLIC and SYSTEM
+  * doctypes without a subset still parse; the
   * external DTD is not loaded. On XML parse, undeclared entity references
   * such as `&nbsp;` and `&foo:bar;` stay in the tree as text, including in
   * attribute values.

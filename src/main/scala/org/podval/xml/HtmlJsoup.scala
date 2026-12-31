@@ -12,6 +12,8 @@ import scala.util.control.NonFatal
   * `form`, `table`, or `ul`. A bare `<td>` or `<tr>` in body context is
   * dropped, and leftover text stays. HTML parse stays HTML only: names are
   * lower-cased, and the tree keeps local names without namespaces.
+  * `xmlns` stays an attribute and does not bind a URI. A colon in an HTML
+  * name is stored as prefix and local name, still with no URI.
   *
   * jsoup 1.24.1 `Parser.parseInput(String, String)` keeps a leading `U+FEFF`
   * and a CR. This object strips one leading BOM and rewrites CR and CRLF to
@@ -142,10 +144,10 @@ private[xml] object HtmlJsoup:
     catch case _: IllegalArgumentException => None
 
   private def toElement(element: Element): Xml.Element =
-    val attrs: Seq[(String, String)] = element.attributes.asList.asScala.toSeq.map: attribute =>
-      attribute.getKey -> xmlChars(attribute.getValue)
+    val attrs: Seq[(XmlName, String)] = element.attributes.asList.asScala.toSeq.map: attribute =>
+      XmlName.parseQName(attribute.getKey) -> xmlChars(attribute.getValue)
     val children: Seq[XmlNode] = element.childNodes.asScala.toSeq.flatMap(toNode)
-    Xml.element(element.tagName, attrs, children)
+    Xml.element(XmlName.parseQName(element.tagName), attrs, children)
 
   private def toNode(node: Node): Seq[XmlNode] = node match
     case element: Element => Seq(toElement(element))
@@ -283,7 +285,13 @@ private[xml] object HtmlJsoup:
         else loop(rest.tail, quote = 0, afterEquals = false)
     loop(source.drop(from), quote = 0, afterEquals = false)
 
-  /** HTML prolog scan for a doctype internal subset, using HTML comment and PI ends. */
+  /** HTML prolog scan for a doctype internal subset.
+    * Comments, PIs, and bogus `<!` declarations are skipped. jsoup 1.24.1
+    * `MarkupDeclarationOpen` turns `<!foo>` and HTML `<![CDATA[` into a bogus
+    * comment that ends at `>`. A doctype without a subset is skipped so a
+    * later prolog doctype subset is still seen. The scan stops at the first
+    * start tag. HTML ignores a doctype after that.
+    */
   private[xml] def hasHtmlInternalSubset(content: String): Boolean =
     val source: String = prepare(content)
     @scala.annotation.tailrec
@@ -294,6 +302,12 @@ private[xml] object HtmlJsoup:
         loop(source.drop(piEnd(source, source.length - trimmed.length + 2)))
       else if XmlSyntax.startsWithDoctype(trimmed, 0) then
         val hit: Int = XmlSyntax.findUnquoted(trimmed, XmlSyntax.DoctypeOpen.length, '[', '>')
-        hit >= 0 && trimmed.drop(hit).startsWith("[")
+        if hit >= 0 && trimmed.drop(hit).startsWith("[") then true
+        else
+          val end: Int = XmlSyntax.findUnquoted(trimmed, XmlSyntax.DoctypeOpen.length, '>')
+          end >= 0 && loop(trimmed.drop(end + 1))
+      else if trimmed.startsWith("<!") then
+        val close: Int = trimmed.indexOf('>')
+        close >= 0 && loop(trimmed.drop(close + 1))
       else false
     loop(source)
