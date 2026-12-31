@@ -144,6 +144,21 @@ final class StoreSpec extends AnyFunSuite:
     assert(Root.resolve("/verse/ב").toUrl == "/verse/2")
   }
 
+  test("default numbered names above 9999 are digit-only and do not throw") {
+    assert(NumberedStores.namesForNumber(9999).names.map(_.name).contains("9999"))
+    assert(NumberedStores.namesForNumber(9999).names.length == 2)
+    assert(NumberedStores.namesForNumber(10000).names.map(_.name) == Seq("10000"))
+    assert(NumberedStores.namesForNumber(-1).names.map(_.name) == Seq("-1"))
+    object Big extends Stores[?]:
+      override def names: Names = Names("Big")
+      val verses: By.Numbered[Num] = By.Numbered("verse", 10000, 10000)(Num(_, _))
+      override def stores: Seq[Store] = Seq(verses)
+    assert(Big.verses.findByName("10000").exists(_.number == 10000))
+    assert(Big.verses.get(10000).names.names.map(_.name) == Seq("10000"))
+    assert(Big.resolve("/verse/10000").toUrl == "/verse/10000")
+    assert(Big.resolve("/verse/10000").lastAs[Num].number == 10000)
+  }
+
   test("parseNumber accepts canonical decimal and Hebrew, not leading zeros") {
     assert(NumberedStores.parseNumber("1").contains(1))
     assert(NumberedStores.parseNumber("0").contains(0))

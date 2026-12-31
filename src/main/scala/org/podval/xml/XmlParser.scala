@@ -109,6 +109,7 @@ object XmlParser:
     .left.map(asXmlError())
 
   /** SAX, not StAX: JDK SAX preserves CDATA via `LexicalHandler`.
+    * An empty CDATA section is kept as an empty CDATA child.
     * `content` is already-decoded characters. Returns the document element.
     */
   def parseXml(content: String): Either[XmlError, Xml.Element] =

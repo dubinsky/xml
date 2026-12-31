@@ -73,13 +73,13 @@ final class XmlBuilderSpec extends AnyFunSuite:
     assert(xml.getChildren.flatMap(_.asText) == Seq("inside"))
   }
 
-  test("empty text and CDATA are dropped") {
+  test("empty text is dropped and empty CDATA is kept") {
     val xml: Xml.Element = parse: b =>
       b.text("")
       b.cdata("")
       b.text("a")
     assert(xml.getChildren.flatMap(_.asText) == Seq("a"))
-    assert(xml.getChildren.flatMap(_.asCData).isEmpty)
+    assert(xml.getChildren.flatMap(_.asCData) == Seq(""))
   }
 
   test("comments before and after the root go on the document") {

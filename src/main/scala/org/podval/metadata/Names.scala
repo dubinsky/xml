@@ -8,6 +8,8 @@ import zio.blocks.schema.Schema
   * `Name(name, Language.Spec.empty)`. There is no `apply(Name)`.
   * `Names(id)` is not an English name and throws from
   * `Term.requireSelectorEnglish`.
+  * Duplicate names are compared after [[Name]] trims them, so `" English "`
+  * and `"English"` are the same name. The error is `Duplicate names: English`.
   */
 final case class Names(names: Seq[Name]) extends Language.ToString:
   checkNoDuplicates(names.map(_.name), "names")

@@ -262,6 +262,27 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(xml.getChildren.flatMap(_.asCData) == Seq("a", "b"))
   }
 
+  test("parseXml keeps an empty CDATA section") {
+    val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p><![CDATA[]]></p>")
+    assert(xml.getChildren.flatMap(_.asCData) == Seq(""))
+    assert(xml.getTextOpt.contains(""))
+    val dumped: String = XmlWriterConfig.Plain.render(xml)
+    assert(dumped.contains("<![CDATA[]]>"), dumped)
+    val round: Xml.Element = XmlParser.parseXmlOrThrow(dumped)
+    assert(round.getChildren.flatMap(_.asCData) == Seq(""))
+  }
+
+  test("parseHtml does not keep a CDATA section") {
+    // TagSoup 1.2.1: HTMLScanner reports CDATA text through pcdata, Parser.pcdata
+    // drops length 0, and the scanner never calls cdsect.
+    val empty: Xml.Element = XmlParser.parseHtmlOrThrow("<p><![CDATA[]]></p>")
+    assert(empty.getChildren.flatMap(_.asCData).isEmpty)
+    assert(empty.getChildren.isEmpty)
+    val text: Xml.Element = XmlParser.parseHtmlOrThrow("<p><![CDATA[x]]></p>")
+    assert(text.getChildren.flatMap(_.asCData).isEmpty)
+    assert(text.getText == "x")
+  }
+
   test("parseXml keeps undeclared entity references as text") {
     val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p>a&nbsp;b</p>")
     assert(xml.getChildren.flatMap(_.asText).mkString == "a&nbsp;b")
