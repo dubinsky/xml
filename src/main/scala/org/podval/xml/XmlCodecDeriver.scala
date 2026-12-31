@@ -7,7 +7,7 @@ import zio.blocks.schema.*
 import zio.blocks.schema.binding.*
 import zio.blocks.schema.binding.RegisterOffset.RegisterOffset
 import zio.blocks.schema.derive.{BindingInstance, Deriver, InstanceOverride, InstanceOverrideByType}
-import zio.blocks.typeid.{TypeId, TypeRepr}
+import zio.blocks.typeid.{Member, TypeId, TypeRepr}
 import scala.reflect.ClassTag
 
 object XmlCodecDeriver extends XmlCodecDeriver(Seq.empty, None, registerName = true):
@@ -142,9 +142,8 @@ class XmlCodecDeriver(
         override def encodeNamed(name: String, value: A): Xml.Element =
           val idx: Int = discriminator.discriminate(value)
           val (caseName, codec, _) = caseCodecs(idx)
-          if enumeration then
-            XmlCodec.requireCodecName(name, codecTypeName(typeId))
-            Xml.element(name, Seq.empty, Seq(Xml.text(caseName)))
+          XmlCodec.requireCodecName(name, codecTypeName(typeId))
+          if enumeration then Xml.element(name, Seq.empty, Seq(Xml.text(caseName)))
           else codec.encodeNamed(caseName, value)
         override def encode(value: A): Xml.Element =
           val idx: Int = discriminator.discriminate(value)
@@ -272,20 +271,81 @@ class XmlCodecDeriver(
 
   /** Schema field ids can store an applied type as `Ref(Seq[String])` rather than `Applied(Seq, String)`.
     * Match on owner, name, and type arguments so two types that print the same simple name stay distinct.
+    * `TypeId.normalize` resolves aliases before the key is built.
     */
   private def sameRegisteredType(left: TypeId[?], right: TypeId[?]): Boolean =
     TypeId.structurallyEqual(left, right) || registeredTypeKey(left) == registeredTypeKey(right)
 
   private def registeredTypeKey(typeId: TypeId[?]): String =
-    val args: List[String] = typeId.typeArgs.map(registeredReprKey)
-    if args.isEmpty then typeId.fullName
-    else s"${typeId.fullName}[${args.mkString(",")}]"
+    val normalized: TypeId[?] = TypeId.normalize(typeId)
+    val args: List[String] = normalized.typeArgs.map(registeredReprKey)
+    val base: String =
+      if args.isEmpty then normalized.fullName
+      else s"${normalized.fullName}[${args.mkString(",")}]"
+    normalized.aliasedTo match
+      case Some(target) => s"$base=${registeredReprKey(target)}"
+      case None => base
 
   private def registeredReprKey(repr: TypeRepr): String = repr match
     case TypeRepr.Ref(typeId) => registeredTypeKey(typeId)
     case TypeRepr.Applied(tycon, args) =>
       s"${registeredReprKey(tycon)}[${args.map(registeredReprKey).mkString(",")}]"
-    case other => other.toString
+    case TypeRepr.ParamRef(param, binderDepth) =>
+      s"${param.name}#${param.index}@$binderDepth"
+    case TypeRepr.Structural(parents, members) =>
+      s"${parents.map(registeredReprKey).mkString(" with ")}{${members.map(registeredMemberKey).mkString(";")}}"
+    case union: TypeRepr.Union =>
+      union.types.map(registeredReprKey).sorted.mkString(" | ")
+    case intersection: TypeRepr.Intersection =>
+      intersection.types.map(registeredReprKey).sorted.mkString(" & ")
+    case TypeRepr.Tuple(elems) =>
+      elems.map(elem => elem.label.fold(registeredReprKey(elem.tpe))(label => s"$label:${registeredReprKey(elem.tpe)}")).mkString("(", ",", ")")
+    case TypeRepr.Function(params, result) =>
+      s"(${params.map(registeredReprKey).mkString(",")})=>${registeredReprKey(result)}"
+    case TypeRepr.ContextFunction(params, result) =>
+      s"(${params.map(registeredReprKey).mkString(",")})?=>${registeredReprKey(result)}"
+    case TypeRepr.TypeLambda(params, body) =>
+      s"[${params.map(param => s"${param.name}#${param.index}").mkString(",")}]=>${registeredReprKey(body)}"
+    case TypeRepr.ByName(underlying) => s"=>${registeredReprKey(underlying)}"
+    case TypeRepr.Repeated(element) => s"${registeredReprKey(element)}*"
+    case TypeRepr.Wildcard(bounds) =>
+      val lower: String = bounds.lower.fold("")(bound => s" >: ${registeredReprKey(bound)}")
+      val upper: String = bounds.upper.fold("")(bound => s" <: ${registeredReprKey(bound)}")
+      s"?$lower$upper"
+    case TypeRepr.Singleton(path) => s"${path.asString}.type"
+    case TypeRepr.ThisType(owner) => s"${owner.asString}.this.type"
+    case TypeRepr.TypeProjection(qualifier, name) => s"${registeredReprKey(qualifier)}#$name"
+    case TypeRepr.TypeSelect(qualifier, name) => s"${registeredReprKey(qualifier)}.$name"
+    case TypeRepr.Annotated(underlying, _) => registeredReprKey(underlying)
+    case TypeRepr.Constant.IntConst(value) => value.toString
+    case TypeRepr.Constant.LongConst(value) => s"${value}L"
+    case TypeRepr.Constant.FloatConst(value) => s"${value}f"
+    case TypeRepr.Constant.DoubleConst(value) => value.toString
+    case TypeRepr.Constant.BooleanConst(value) => value.toString
+    case TypeRepr.Constant.CharConst(value) => s"'$value'"
+    case TypeRepr.Constant.StringConst(value) => s"\"$value\""
+    case TypeRepr.Constant.NullConst => "null"
+    case TypeRepr.Constant.UnitConst => "()"
+    case TypeRepr.Constant.ClassOfConst(tpe) => s"classOf[${registeredReprKey(tpe)}]"
+    case TypeRepr.AnyType => "Any"
+    case TypeRepr.NothingType => "Nothing"
+    case TypeRepr.NullType => "Null"
+    case TypeRepr.UnitType => "Unit"
+    case TypeRepr.AnyKindType => "AnyKind"
+
+  private def registeredMemberKey(member: Member): String = member match
+    case Member.Val(name, tpe, isVar) =>
+      val keyword: String = if isVar then "var" else "val"
+      s"$keyword $name: ${registeredReprKey(tpe)}"
+    case Member.Def(name, typeParams, paramLists, result) =>
+      val params: String = typeParams.map(param => s"${param.name}#${param.index}").mkString("[", ",", "]")
+      val lists: String = paramLists.map(list => list.map(param => s"${param.name}: ${registeredReprKey(param.tpe)}").mkString("(", ",", ")")).mkString
+      s"def $name$params$lists: ${registeredReprKey(result)}"
+    case Member.TypeMember(name, typeParams, lower, upper) =>
+      val params: String = typeParams.map(param => s"${param.name}#${param.index}").mkString("[", ",", "]")
+      val lowerKey: String = lower.fold("")(bound => s" >: ${registeredReprKey(bound)}")
+      val upperKey: String = upper.fold("")(bound => s" <: ${registeredReprKey(bound)}")
+      s"type $name$params$lowerKey$upperKey"
 
   private def containsDeferred[F[_, _]](reflect: Reflect[F, ?]): Boolean = reflect match
     case _: Reflect.Deferred[F, ?] => true

@@ -6,13 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
-- `XmlCodec.encode` of a `Set` or `Array` field succeeds. Sequence fields
-  deconstruct with the collection's own deconstructor.
+- `XmlCodec.encode` of a `Set`, `Array`, `IArray`, or `ArraySeq` field succeeds.
+  Sequence fields deconstruct with the collection's own deconstructor.
 - Deriving a sequence of `Option` fails unless a codec is registered for that
-  full type, including as the root type. A registered record field codec owns
-  that field as one child.
+  full type, including as the root type and as a nested sequence element. A
+  registered record field codec owns that field as one child. That codec must
+  be record-like, or the field must name the child. A missing child stores the
+  empty collection of the field type.
 - `XmlCodec.Include` requires `Seq[String]`, `List[String]`, or `Vector[String]`.
-- Derived `encodeNamed` throws `XmlError` for a name that is not an NCName or QName.
+- Derived `encodeNamed` throws `XmlError` for a name that is not an NCName or
+  QName, including a non-enumeration variant. That variant still writes the
+  case name as the element tag.
 - Option-of-sequence derivation errors name the field type.
 - `XmlCodec` Scaladoc says `encode` and `encodeNamed` throw `XmlError`.
 - `parseXml(String)` and `parseXmlDocument(String)` drop one leading `U+FEFF`.

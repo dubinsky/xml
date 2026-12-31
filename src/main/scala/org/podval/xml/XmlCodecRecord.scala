@@ -243,7 +243,15 @@ private[xml] trait XmlCodecRecord:
     val sequenceOfOptionOverride: Option[XmlCodec[Any]] =
       if sequenceOfOption then
         registeredCodec(reflect.typeId) match
-          case Some(codec) => Some(codec)
+          case Some(codec) =>
+            val explicitChildName: Boolean =
+              configValue(field.modifiers, XmlCodec.Element).exists(_.nonEmpty) ||
+                renameOf(field.modifiers).isDefined
+            if !codec.isRecordLike && !explicitChildName then
+              throw XmlError(
+                s"${recordTypeId.name}.${field.name}: registered codec for ${codecTypeName(reflect.typeId)} must be record-like or the field must name the child"
+              )
+            Some(codec)
           case None =>
             throw XmlError(s"${recordTypeId.name}.${field.name}: ${codecTypeName(reflect.typeId)} is not supported")
       else None

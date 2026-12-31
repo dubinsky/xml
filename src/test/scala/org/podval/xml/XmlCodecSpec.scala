@@ -587,6 +587,24 @@ final class XmlCodecSpec extends AnyFunSuite:
     val decoded: OptionalSeqHolder = codec.decode(parse("<OptionalSeqHolder><items>a</items></OptionalSeqHolder>")).toOption.get
     assert(decoded.items.contains(Seq("a")))
     assert(codec.decode(parse("<OptionalSeqHolder/>")).toOption.get.items.isEmpty)
+
+    val renamed: XmlCodec[RenamedOptionalSeqHolder] =
+      XmlCodec.derived(OptionalSeqHolder.optionCodec)(using RenamedOptionalSeqHolder.schema)
+    val renamedDecoded: RenamedOptionalSeqHolder =
+      renamed.decode(parse("<RenamedOptionalSeqHolder><vals>a</vals></RenamedOptionalSeqHolder>")).toOption.get
+    assert(renamedDecoded.items.contains(Seq("a")))
+    val renamedEncoded: Xml.Element = renamed.encode(RenamedOptionalSeqHolder(Some(Seq("a"))))
+    assert(renamedEncoded.childElements.map(_.getName.qName) == Seq("vals"))
+    assert(renamed.decode(renamedEncoded).toOption.get.items.contains(Seq("a")))
+
+    val elementNamed: XmlCodec[ElementOptionalSeqHolder] =
+      XmlCodec.derived(OptionalSeqHolder.optionCodec)(using ElementOptionalSeqHolder.schema)
+    val elementDecoded: ElementOptionalSeqHolder =
+      elementNamed.decode(parse("<ElementOptionalSeqHolder><vals>a</vals></ElementOptionalSeqHolder>")).toOption.get
+    assert(elementDecoded.items.contains(Seq("a")))
+    val elementEncoded: Xml.Element = elementNamed.encode(ElementOptionalSeqHolder(Some(Seq("a"))))
+    assert(elementEncoded.childElements.map(_.getName.qName) == Seq("vals"))
+    assert(elementNamed.decode(elementEncoded).toOption.get.items.contains(Seq("a")))
   }
 
   test("Set and Array fields round-trip") {
@@ -625,31 +643,32 @@ final class XmlCodecSpec extends AnyFunSuite:
     }
     assert(fieldError.getMessage.contains("SeqOptionHolder.items"), fieldError.getMessage)
     assert(fieldError.getMessage.contains("is not supported"), fieldError.getMessage)
-    assert(fieldError.getMessage.contains("Option"), fieldError.getMessage)
+    assert(fieldError.getMessage.contains("Seq[Option[String]]"), fieldError.getMessage)
 
     val listError: XmlError = intercept[XmlError] {
       XmlCodec.derived(using ListOptionHolder.schema)
     }
     assert(listError.getMessage.contains("ListOptionHolder.items"), listError.getMessage)
-    assert(listError.getMessage.contains("Option"), listError.getMessage)
+    assert(listError.getMessage.contains("List[Option[String]]"), listError.getMessage)
 
     val vectorError: XmlError = intercept[XmlError] {
       XmlCodec.derived(using VectorOptionHolder.schema)
     }
     assert(vectorError.getMessage.contains("VectorOptionHolder.items"), vectorError.getMessage)
-    assert(vectorError.getMessage.contains("Option"), vectorError.getMessage)
+    assert(vectorError.getMessage.contains("Vector[Option[String]]"), vectorError.getMessage)
 
     val rootError: XmlError = intercept[XmlError] {
       XmlCodec.derived(using SeqOptionHolder.seqOptionSchema)
     }
     assert(rootError.getMessage.contains("is not supported"), rootError.getMessage)
-    assert(rootError.getMessage.contains("Option"), rootError.getMessage)
+    assert(rootError.getMessage.contains("Seq[Option[String]]"), rootError.getMessage)
 
     val nestedError: XmlError = intercept[XmlError] {
       XmlCodec.derived(using NestedSeqOptionHolder.schema)
     }
+    assert(nestedError.getMessage.contains("NestedSeqOptionHolder.items"), nestedError.getMessage)
     assert(nestedError.getMessage.contains("is not supported"), nestedError.getMessage)
-    assert(nestedError.getMessage.contains("Option"), nestedError.getMessage)
+    assert(nestedError.getMessage.contains("Seq[Option[String]]"), nestedError.getMessage)
 
     val rootCodec: XmlCodec[Seq[Option[String]]] =
       XmlCodec.derived(SeqOptionHolder.seqOptionCodec)(using SeqOptionHolder.seqOptionSchema)
@@ -668,6 +687,10 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(encoded.childElements.map(_.getName.qName) == Seq("items"))
     assert(codec.decode(encoded).toOption.get.items == Seq(Some("a")))
 
+    val defaultCodec: XmlCodec[SeqOptionDefaultHolder] =
+      XmlCodec.derived(SeqOptionHolder.seqOptionCodec)(using SeqOptionDefaultHolder.schema)
+    assert(defaultCodec.decode(parse("<SeqOptionDefaultHolder/>")).toOption.get.items.isEmpty)
+
     val renamed: XmlCodec[RenamedSeqOptionHolder] =
       XmlCodec.derived(SeqOptionHolder.seqOptionCodec)(using RenamedSeqOptionHolder.schema)
     val renamedDecoded: RenamedSeqOptionHolder =
@@ -676,6 +699,43 @@ final class XmlCodecSpec extends AnyFunSuite:
     val renamedEncoded: Xml.Element = renamed.encode(RenamedSeqOptionHolder(Seq(Some("a"))))
     assert(renamedEncoded.childElements.map(_.getName.qName) == Seq("vals"))
     assert(renamed.decode(renamedEncoded).toOption.get.items == Seq(Some("a")))
+
+    val elementNamed: XmlCodec[ElementSeqOptionHolder] =
+      XmlCodec.derived(SeqOptionHolder.seqOptionCodec)(using ElementSeqOptionHolder.schema)
+    val elementDecoded: ElementSeqOptionHolder =
+      elementNamed.decode(parse("<ElementSeqOptionHolder><vals>a</vals></ElementSeqOptionHolder>")).toOption.get
+    assert(elementDecoded.items == Seq(Some("a")))
+    val elementEncoded: Xml.Element = elementNamed.encode(ElementSeqOptionHolder(Seq(Some("a"))))
+    assert(elementEncoded.childElements.map(_.getName.qName) == Seq("vals"))
+    assert(elementNamed.decode(elementEncoded).toOption.get.items == Seq(Some("a")))
+
+    val notRecordLike: XmlError = intercept[XmlError] {
+      XmlCodec.derived(SeqOptionHolder.plainSeqOptionCodec)(using SeqOptionHolder.schema)
+    }
+    assert(notRecordLike.getMessage.contains("SeqOptionHolder.items"), notRecordLike.getMessage)
+    assert(notRecordLike.getMessage.contains("record-like"), notRecordLike.getMessage)
+
+    val namedPlain: XmlCodec[RenamedSeqOptionHolder] =
+      XmlCodec.derived(SeqOptionHolder.plainSeqOptionCodec)(using RenamedSeqOptionHolder.schema)
+    val namedPlainEncoded: Xml.Element = namedPlain.encode(RenamedSeqOptionHolder(Seq(Some("a"))))
+    assert(namedPlainEncoded.childElements.map(_.getName.qName) == Seq("vals"))
+    assert(namedPlain.decode(namedPlainEncoded).toOption.get.items == Seq(Some("a")))
+
+    val collideA: XmlCodec[CollideAHolder] =
+      XmlCodec.derived(CollideAHolder.codec, CollideBHolder.codec)(using CollideAHolder.schema)
+    val collideADecoded: CollideAHolder =
+      collideA.decode(parse("<CollideAHolder><items>1</items></CollideAHolder>")).toOption.get
+    assert(collideADecoded.items == Seq(Some(CollideA.Item(1))))
+    val collideAEncoded: Xml.Element = collideA.encode(CollideAHolder(Seq(Some(CollideA.Item(1)))))
+    assert(collideA.decode(collideAEncoded).toOption.get.items == Seq(Some(CollideA.Item(1))))
+
+    val collideB: XmlCodec[CollideBHolder] =
+      XmlCodec.derived(CollideAHolder.codec, CollideBHolder.codec)(using CollideBHolder.schema)
+    val collideBDecoded: CollideBHolder =
+      collideB.decode(parse("<CollideBHolder><items>b</items></CollideBHolder>")).toOption.get
+    assert(collideBDecoded.items == Seq(Some(CollideB.Item("b"))))
+    val collideBEncoded: Xml.Element = collideB.encode(CollideBHolder(Seq(Some(CollideB.Item("b")))))
+    assert(collideB.decode(collideBEncoded).toOption.get.items == Seq(Some(CollideB.Item("b"))))
 
     val wrongType: XmlError = intercept[XmlError] {
       XmlCodec.derived(SeqOptionHolder.seqOptionCodec)(using SeqOptionIntHolder.schema)
@@ -707,12 +767,16 @@ final class XmlCodecSpec extends AnyFunSuite:
       """<IncludeListDoc><xi:include xmlns:xi="http://www.w3.org/2001/XInclude" href="b.xml"/></IncludeListDoc>"""
     )).toOption.get
     assert(listDecoded.hrefs == List("b.xml"))
+    val listEncoded: Xml.Element = listCodec.encode(IncludeListDoc(List("b.xml")))
+    assert(listCodec.decode(listEncoded).toOption.get.hrefs == List("b.xml"))
 
     val vectorCodec: XmlCodec[IncludeVectorDoc] = XmlCodec.derived(using IncludeVectorDoc.schema)
     val vectorDecoded: IncludeVectorDoc = vectorCodec.decode(parse(
       """<IncludeVectorDoc><xi:include xmlns:xi="http://www.w3.org/2001/XInclude" href="c.xml"/></IncludeVectorDoc>"""
     )).toOption.get
     assert(vectorDecoded.hrefs == Vector("c.xml"))
+    val vectorEncoded: Xml.Element = vectorCodec.encode(IncludeVectorDoc(Vector("c.xml")))
+    assert(vectorCodec.decode(vectorEncoded).toOption.get.hrefs == Vector("c.xml"))
   }
 
   test("derived encodeNamed rejects a non-NCName name") {
@@ -746,8 +810,12 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(enumError.getMessage.contains("a b"), enumError.getMessage)
 
     val variantCodec: XmlCodec[Shape] = XmlCodec.derived(using Shape.schema)
-    val ignored: Xml.Element = variantCodec.encodeNamed("a b", Shape.Circle(1))
-    assert(ignored.getName.localName.equalsIgnoreCase("circle"), ignored.getName.qName)
+    val variantError: XmlError = intercept[XmlError] {
+      variantCodec.encodeNamed("a b", Shape.Circle(1))
+    }
+    assert(variantError.getMessage.contains("a b"), variantError.getMessage)
+    val variantNamed: Xml.Element = variantCodec.encodeNamed("wrapper", Shape.Circle(1))
+    assert(variantNamed.getName.localName.equalsIgnoreCase("circle"), variantNamed.getName.qName)
   }
 
   test("non-NCName attribute, child, alias, tag, and derived element fail") {
@@ -1199,12 +1267,32 @@ object SeqOptionHolder:
     override def encodeNamed(name: String, value: Seq[Option[String]]): Xml.Element =
       Xml.element(name, Seq.empty, Seq(Xml.text(value.flatten.mkString)))
     override def encode(value: Seq[Option[String]]): Xml.Element = encodeNamed(elementName, value)
+  val plainSeqOptionCodec: XmlCodec[Seq[Option[String]]] = new XmlCodec[Seq[Option[String]]]:
+    override def registeredType: Option[TypeId[?]] = Some(TypeId.of[Seq[Option[String]]])
+    override def elementName: String = "items"
+    override def unsafeDecode(element: Xml.Element): Seq[Option[String]] =
+      Seq(Some(element.getText))
+    override def encodeNamed(name: String, value: Seq[Option[String]]): Xml.Element =
+      Xml.element(name, Seq.empty, Seq(Xml.text(value.flatten.mkString)))
+    override def encode(value: Seq[Option[String]]): Xml.Element = encodeNamed(elementName, value)
+
+final case class SeqOptionDefaultHolder(
+  items: Seq[Option[String]] = Seq(Some("default"))
+) derives CanEqual
+object SeqOptionDefaultHolder:
+  given schema: Schema[SeqOptionDefaultHolder] = Schema.derived
 
 final case class RenamedSeqOptionHolder(
   @Modifier.rename("vals") items: Seq[Option[String]]
 ) derives CanEqual
 object RenamedSeqOptionHolder:
   given schema: Schema[RenamedSeqOptionHolder] = Schema.derived
+
+final case class ElementSeqOptionHolder(
+  @Modifier.config(XmlCodec.Element, "vals") items: Seq[Option[String]]
+) derives CanEqual
+object ElementSeqOptionHolder:
+  given schema: Schema[ElementSeqOptionHolder] = Schema.derived
 
 final case class SeqOptionIntHolder(items: Seq[Option[Int]]) derives CanEqual
 object SeqOptionIntHolder:
@@ -1272,6 +1360,18 @@ object OptionalSeqHolder:
     override def encodeNamed(name: String, value: Option[Seq[String]]): Xml.Element =
       Xml.element(name, Seq.empty, Seq(Xml.text(value.getOrElse(Seq.empty).mkString)))
     override def encode(value: Option[Seq[String]]): Xml.Element = encodeNamed(elementName, value)
+
+final case class RenamedOptionalSeqHolder(
+  @Modifier.rename("vals") items: Option[Seq[String]] = None
+) derives CanEqual
+object RenamedOptionalSeqHolder:
+  given schema: Schema[RenamedOptionalSeqHolder] = Schema.derived
+
+final case class ElementOptionalSeqHolder(
+  @Modifier.config(XmlCodec.Element, "vals") items: Option[Seq[String]] = None
+) derives CanEqual
+object ElementOptionalSeqHolder:
+  given schema: Schema[ElementOptionalSeqHolder] = Schema.derived
 
 final case class OptionalListHolder(
   items: Option[List[String]] = None
@@ -1343,3 +1443,39 @@ final case class ElementFieldPrimitive(
 ) derives CanEqual
 object ElementFieldPrimitive:
   given schema: Schema[ElementFieldPrimitive] = Schema.derived
+
+object CollideA:
+  final case class Item(n: Int) derives CanEqual
+  object Item:
+    given schema: Schema[Item] = Schema.derived
+
+object CollideB:
+  final case class Item(n: String) derives CanEqual
+  object Item:
+    given schema: Schema[Item] = Schema.derived
+
+final case class CollideAHolder(items: Seq[Option[CollideA.Item]]) derives CanEqual
+object CollideAHolder:
+  given schema: Schema[CollideAHolder] = Schema.derived
+  val codec: XmlCodec[Seq[Option[CollideA.Item]]] = new XmlCodec[Seq[Option[CollideA.Item]]]:
+    override def registeredType: Option[TypeId[?]] = Some(TypeId.of[Seq[Option[CollideA.Item]]])
+    override def elementName: String = "items"
+    override def isRecordLike: Boolean = true
+    override def unsafeDecode(element: Xml.Element): Seq[Option[CollideA.Item]] =
+      Seq(Some(CollideA.Item(element.getText.toInt)))
+    override def encodeNamed(name: String, value: Seq[Option[CollideA.Item]]): Xml.Element =
+      Xml.element(name, Seq.empty, Seq(Xml.text(value.flatten.map(_.n).mkString)))
+    override def encode(value: Seq[Option[CollideA.Item]]): Xml.Element = encodeNamed(elementName, value)
+
+final case class CollideBHolder(items: Seq[Option[CollideB.Item]]) derives CanEqual
+object CollideBHolder:
+  given schema: Schema[CollideBHolder] = Schema.derived
+  val codec: XmlCodec[Seq[Option[CollideB.Item]]] = new XmlCodec[Seq[Option[CollideB.Item]]]:
+    override def registeredType: Option[TypeId[?]] = Some(TypeId.of[Seq[Option[CollideB.Item]]])
+    override def elementName: String = "items"
+    override def isRecordLike: Boolean = true
+    override def unsafeDecode(element: Xml.Element): Seq[Option[CollideB.Item]] =
+      Seq(Some(CollideB.Item(element.getText)))
+    override def encodeNamed(name: String, value: Seq[Option[CollideB.Item]]): Xml.Element =
+      Xml.element(name, Seq.empty, Seq(Xml.text(value.flatten.map(_.n).mkString)))
+    override def encode(value: Seq[Option[CollideB.Item]]): Xml.Element = encodeNamed(elementName, value)
