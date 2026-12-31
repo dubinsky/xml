@@ -211,11 +211,13 @@ private[xml] object HtmlJsoup:
           val rawName: String = source.drop(afterLt).takeWhile(isTagNameChar)
           val afterTag: Int = skipHtmlTag(source, afterLt)
           val opened: OpenElement = openElement(stack, source, start, afterTag, rawName)
-          loop(
+          val next: Int =
             if opened.name.equalsIgnoreCase("plaintext") && opened.ns == HtmlNs then source.length
-            else if skipsRawText(opened) then skipRawText(source, afterTag, rawName)
+            else if skipsRawText(opened) then
+              if stack.lastOption.exists(_.name.equalsIgnoreCase(opened.name)) then closeElement(stack, rawName)
+              skipRawText(source, afterTag, rawName)
             else afterTag
-          )
+          loop(next)
     loop(0)
 
   private val HtmlNs: String = "html"
@@ -362,24 +364,29 @@ private[xml] object HtmlJsoup:
     source.substring(start, math.min(source.length, afterTag))
 
   private def tagAttribute(source: String, start: Int, afterTag: Int, name: String): Option[String] =
-    val tag: String = tagSlice(source, start, afterTag)
-    val lower: String = tag.toLowerCase
-    val key: String = name.toLowerCase
+    val tag: String = tagSlice(source, start, afterTag).drop(1).dropWhile(isTagNameChar)
     @scala.annotation.tailrec
-    def loop(from: Int): Option[String] =
-      val at: Int = lower.indexOf(key, from)
-      if at < 0 then None
+    def loop(rest: String): Option[String] =
+      val trimmed: String = rest.dropWhile(c => c <= ' ' || c == '/')
+      if trimmed.isEmpty || trimmed.startsWith(">") then None
       else
-        val beforeOk: Boolean = at == 0 || !isTagNameChar(tag.charAt(at - 1))
-        val after: String = tag.drop(at + key.length).dropWhile(_ <= ' ')
-        if beforeOk && after.startsWith("=") then
-          val value: String = after.drop(1).dropWhile(_ <= ' ')
-          value.headOption match
-            case Some('"') => Some(value.drop(1).takeWhile(_ != '"'))
-            case Some('\'') => Some(value.drop(1).takeWhile(_ != '\''))
-            case _ => Some(value.takeWhile(c => c > ' ' && c != '>'))
-        else loop(at + 1)
-    loop(0)
+        val attr: String = trimmed.takeWhile(c => c > ' ' && c != '=' && c != '/' && c != '>')
+        val afterName: String = trimmed.drop(attr.length).dropWhile(_ <= ' ')
+        val (value: String, next: String) =
+          if !afterName.startsWith("=") then ("", afterName)
+          else
+            val raw: String = afterName.drop(1).dropWhile(_ <= ' ')
+            raw.headOption match
+              case Some('"') =>
+                val body: String = raw.drop(1)
+                (body.takeWhile(_ != '"'), body.dropWhile(_ != '"').drop(1))
+              case Some('\'') =>
+                val body: String = raw.drop(1)
+                (body.takeWhile(_ != '\''), body.dropWhile(_ != '\'').drop(1))
+              case _ =>
+                (raw.takeWhile(c => c > ' ' && c != '>'), raw.dropWhile(c => c > ' ' && c != '>'))
+        if attr.equalsIgnoreCase(name) then Some(value) else loop(next)
+    loop(tag)
 
   /** jsoup 1.24.1 `CommentStart` closes `<!-->`; `CommentStartDash` closes `<!--->`.
     * `CommentEnd` closes `-->`; `CommentEndBang` also closes `--!>`.

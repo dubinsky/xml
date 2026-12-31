@@ -484,6 +484,13 @@ final class XmlParserSpec extends AnyFunSuite:
     val prolog: Xml.Nodes =
       XmlParser.parseHtmlFragment("<![CDATA[x>y]]><svg><![CDATA[x>y<head>z]]></svg>").toOption.get
     assert(prolog.flatMap(_.asElement).map(_.getName.localName) == Seq("svg"))
+    assert(fragment(
+      "<svg><foreignObject><script></script><![CDATA[x>y<head>z]]></foreignObject></svg>"
+    ).isNamed("svg"))
+    assert(fragment("<svg><font title=\" color=red\"><![CDATA[x>y<head>z]]></font></svg>").isNamed("svg"))
+    assert(fragment(
+      "<math><annotation-xml foo=\" encoding=text/html \"><foo><![CDATA[x>y<head>z]]></foo></annotation-xml></math>"
+    ).isNamed("math"))
   }
 
   test("parseXml keeps undeclared entity references as text") {
