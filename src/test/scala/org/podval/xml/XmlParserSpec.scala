@@ -323,6 +323,12 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(lower.swap.toOption.get.getMessage.contains("internal subset"))
     val fragment: Either[XmlError, Xml.Nodes] = XmlParser.parseHtmlFragment("<!DoCtYpE html []><p>a</p>")
     assert(fragment.swap.toOption.get.getMessage.contains("internal subset"))
+    val afterBang: Either[XmlError, Xml.Element] =
+      XmlParser.parseHtml("<!--x--!><!DOCTYPE html []><p>a</p>")
+    assert(afterBang.swap.toOption.get.getMessage.contains("internal subset"))
+    val afterPi: Either[XmlError, Xml.Element] =
+      XmlParser.parseHtml("<?pi d><!DOCTYPE html []><p>a</p>")
+    assert(afterPi.swap.toOption.get.getMessage.contains("internal subset"))
   }
 
   test("parseHtml unwraps a head-less attribute-less html/body document") {
@@ -663,6 +669,15 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(piThenHead.isElement(XmlElement.Html))
     val bangCommentHead: Xml.Element = XmlParser.parseHtmlOrThrow("<!--x--!><head><title>t</title></head>")
     assert(bangCommentHead.isElement(XmlElement.Html))
+    val abrupt: Xml.Element = XmlParser.parseHtmlOrThrow("<!--><head><title>t</title></head>")
+    assert(abrupt.isElement(XmlElement.Html))
+    val abruptDash: Xml.Element = XmlParser.parseHtmlOrThrow("<!---><head><title>t</title></head>")
+    assert(abruptDash.isElement(XmlElement.Html))
+    val iframeHead: Xml.Element = XmlParser.parseHtmlOrThrow("<iframe><head></iframe>")
+    assert(iframeHead.isNamed("iframe"))
+    val apostrophe: Xml.Element =
+      XmlParser.parseHtmlOrThrow("<p title=it's>a</p><head><title>t</title></head>")
+    assert(apostrophe.isElement(XmlElement.Html))
     val attrHead: Xml.Element = XmlParser.parseHtmlOrThrow("""<p title="<head>">a</p>""")
     assert(attrHead.isElement(XmlElement.P))
     val upperHead: Xml.Element = XmlParser.parseHtmlOrThrow("<HEAD><title>t</title></HEAD>")

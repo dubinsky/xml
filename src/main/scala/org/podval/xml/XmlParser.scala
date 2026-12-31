@@ -120,7 +120,7 @@ object XmlParser:
   private def parseHtmlDocumentAllowEmpty(
     content: String
   ): Either[XmlError, XmlDocument[Xml.Element]] =
-    if XmlParserSax.hasInternalSubset(content) then
+    if HtmlJsoup.hasHtmlInternalSubset(content) then
       Left(XmlError("Doctype internal subset is not supported"))
     else
       HtmlJsoup.parseDocument(content).left.map(asXmlError())
