@@ -72,8 +72,9 @@ object XmlWriter:
     requireBoundPrefixes(element.getName, existing.map(_._1), child)
     (XmlName.asPairs(synthesized ++ existing), child)
 
-  /** Prefixed names with no URI are legal only when that prefix is already bound.
-    * Any name carrying a URI must match the binding in scope. */
+  /** Prefixed names with no URI are legal only when that prefix is already bound,
+    * unless the dialect writes that unbound name. Any name carrying a URI must
+    * match the binding in scope. */
   private def requireBoundPrefixes(
     elementName: XmlName,
     attrNames: Seq[XmlName],

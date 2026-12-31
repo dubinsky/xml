@@ -240,7 +240,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   `xml` in any case (`xml-stylesheet` stays valid). An element must not repeat an attribute by Clark name or by
   qualified name (`id` and `xml:id` stay distinct). Invalid comments and processing instructions used to fail at write
   time with `XmlError`; they now fail when the node is built. `Xml.comment` and `Xml.processingInstruction` still return
-  `Option` (`None` means an HTML adapter cannot represent them). The writer still reports unbound prefixes as `XmlError`.
+  `Option` (`None` means an HTML adapter cannot represent them). XML writers still report unbound prefixes as `XmlError`. `HtmlXmlWriterConfig` writes a remaining unbound prefix as that qName.
 - The writer no longer uses U+0000 as a newline sentinel. Preformatted, `xml:space="preserve"`, CDATA, comment, and
   raw-text lines keep their exact unindented newlines, including inside nested elements.
 - Byte and resource XML parsing detect encoding per XML 1.0 Appendix F: BOM or first octets, then the declaration

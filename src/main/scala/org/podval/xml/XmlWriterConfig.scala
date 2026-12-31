@@ -32,6 +32,32 @@ open class XmlWriterConfig(
   // HTML dialect: write a still-unbound prefixed name as its qName.
   val writeUnboundPrefixes: Boolean = false
 ):
+  /** Previous constructor. A caller compiled against it still links, and unbound prefixes stay rejected. */
+  def this(
+    preformat: Set[String],
+    rawText: Set[String],
+    stack: Set[String],
+    unStack: Set[String],
+    nest: Set[String],
+    break: Set[String],
+    cling: Set[String],
+    selfClose: Set[String],
+    selfCloseEmpty: Boolean,
+    stick: Set[String]
+  ) = this(
+    preformat,
+    rawText,
+    stack,
+    unStack,
+    nest,
+    break,
+    cling,
+    selfClose,
+    selfCloseEmpty,
+    stick,
+    writeUnboundPrefixes = false
+  )
+
   def copy(
     preformat: Set[String] = this.preformat,
     rawText: Set[String] = this.rawText,
@@ -45,6 +71,32 @@ open class XmlWriterConfig(
     stick: Set[String] = this.stick,
     writeUnboundPrefixes: Boolean = this.writeUnboundPrefixes
   ): XmlWriterConfig = XmlWriterConfig(
+    preformat = preformat,
+    rawText = rawText,
+    stack = stack,
+    unStack = unStack,
+    nest = nest,
+    break = break,
+    cling = cling,
+    selfClose = selfClose,
+    selfCloseEmpty = selfCloseEmpty,
+    stick = stick,
+    writeUnboundPrefixes = writeUnboundPrefixes
+  )
+
+  /** Previous `copy`. A caller compiled against it still links and keeps this config's unbound-prefix flag. */
+  def copy(
+    preformat: Set[String],
+    rawText: Set[String],
+    stack: Set[String],
+    unStack: Set[String],
+    nest: Set[String],
+    break: Set[String],
+    cling: Set[String],
+    selfClose: Set[String],
+    selfCloseEmpty: Boolean,
+    stick: Set[String]
+  ): XmlWriterConfig = copy(
     preformat = preformat,
     rawText = rawText,
     stack = stack,
