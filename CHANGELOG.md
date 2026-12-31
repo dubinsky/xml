@@ -12,7 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   full type, including as the root type and as a nested sequence element. A
   registered record field codec owns that field as one child. That codec must
   be record-like, or the field must name the child. A missing child stores the
-  empty collection of the field type.
+  empty collection of the field type. `@Modifier.transient` on that field, or
+  on a registered `Option[Seq]` field, keeps the default and does not read the
+  child.
 - `XmlCodec.Include` requires `Seq[String]`, `List[String]`, or `Vector[String]`.
 - Derived `encodeNamed` throws `XmlError` for a name that is not an NCName or
   QName, including a non-enumeration variant. That variant still writes the
