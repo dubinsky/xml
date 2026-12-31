@@ -73,7 +73,9 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   *    that full sequence-of-Option type is used instead. On a record field
   *    that codec owns the field as one child: it is record-like, so decode
   *    `itemNames` and encode agree. A missing child stores the empty
-  *    collection of the field type.
+  *    collection of the field type. Derivation fails when that registered
+  *    codec is not record-like and the field has no rename and no non-empty
+  *    `Element` config.
   *  - Attribute names, child names, aliases, record tags,
   *    `XmlCodec.derived(element = ...)`, variant case names, namespace
   *    prefixes, and `XmlTag.names` must be NCNames or QNames at derivation.
@@ -298,6 +300,9 @@ trait XmlCodec[A]:
 
   def encode(value: A): Xml.Element = encodeNamed(elementNameOf(value), value)
 
+  /** Encode with `name` as the element tag. Throws `XmlError` when `name` is not an NCName or QName.
+    * A derived non-enumeration variant checks `name` and still writes the case name as the tag.
+    */
   def encodeNamed(name: String, value: A): Xml.Element
 
   def unsafeDecode(element: Xml.Element): A
