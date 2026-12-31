@@ -856,6 +856,49 @@ final class XmlCodecSpec extends AnyFunSuite:
     attributeSeqFails("AttributeArraySeqHolder", "ArraySeq[String]") {
       XmlCodec.derived(using AttributeArraySeqHolder.schema)
     }
+
+    val optionalSeq: XmlError = intercept[XmlError] {
+      XmlCodec.derived(OptionalSeqHolder.optionCodec)(using AttributeOptionalSeqHolder.schema)
+    }
+    assert(optionalSeq.getMessage.contains("AttributeOptionalSeqHolder.items"), optionalSeq.getMessage)
+    assert(optionalSeq.getMessage.contains("Attribute is not supported"), optionalSeq.getMessage)
+    assert(optionalSeq.getMessage.contains("Option[Seq[String]]"), optionalSeq.getMessage)
+
+    val seqOption: XmlError = intercept[XmlError] {
+      XmlCodec.derived(SeqOptionHolder.seqOptionCodec)(using AttributeSeqOptionHolder.schema)
+    }
+    assert(seqOption.getMessage.contains("AttributeSeqOptionHolder.items"), seqOption.getMessage)
+    assert(seqOption.getMessage.contains("Attribute is not supported"), seqOption.getMessage)
+    assert(seqOption.getMessage.contains("Seq[Option[String]]"), seqOption.getMessage)
+  }
+
+  test("a non-empty Element name wins over rename, and record UseFieldName keeps the child-name order") {
+    val both: XmlCodec[ElementAndRenameHolder] = XmlCodec.derived(using ElementAndRenameHolder.schema)
+    val bothEncoded: Xml.Element = both.encode(ElementAndRenameHolder(RequiredLabel("t")))
+    assert(bothEncoded.childElements.map(_.getName.qName) == Seq("named"))
+    assert(both.decode(bothEncoded).toOption.get.child.label == "t")
+    assert(both.decode(parse("<ElementAndRenameHolder><alias label=\"t\"/></ElementAndRenameHolder>")).isLeft)
+
+    val recordTag: XmlCodec[UseFieldRecordHolder] = XmlCodec.derived(using UseFieldRecordHolder.schema)
+    val recordEncoded: Xml.Element = recordTag.encode(UseFieldRecordHolder(RequiredLabel("t")))
+    assert(recordEncoded.childElements.map(_.getName.qName) == Seq("requiredLabel"))
+    assert(recordTag.decode(recordEncoded).toOption.get.child.label == "t")
+
+    val renamed: XmlCodec[UseFieldRenamedRecordHolder] = XmlCodec.derived(using UseFieldRenamedRecordHolder.schema)
+    val renamedEncoded: Xml.Element = renamed.encode(UseFieldRenamedRecordHolder(RequiredLabel("t")))
+    assert(renamedEncoded.childElements.map(_.getName.qName) == Seq("alias"))
+    assert(renamed.decode(renamedEncoded).toOption.get.child.label == "t")
+
+    val variant: XmlCodec[UseFieldVariantHolder] = XmlCodec.derived(using UseFieldVariantHolder.schema)
+    val variantEncoded: Xml.Element = variant.encode(UseFieldVariantHolder(Positive(1)))
+    assert(variantEncoded.childElements.map(_.getName.qName) == Seq("positive"))
+    assert(variant.decode(parse("<UseFieldVariantHolder><positive n=\"1\"/></UseFieldVariantHolder>")).toOption.get.part == Positive(1))
+    assert(variant.decode(parse("<UseFieldVariantHolder><part><positive n=\"1\"/></part></UseFieldVariantHolder>")).isLeft)
+
+    val identity: XmlCodec[UseFieldIdentityHolder] = XmlCodec.derived(using UseFieldIdentityHolder.schema)
+    val identityEncoded: Xml.Element = identity.encode(UseFieldIdentityHolder(Xml.element("p").setText("a")))
+    assert(identityEncoded.childElements.map(_.getName.qName) == Seq("tree"))
+    assert(identity.decode(identityEncoded).toOption.get.tree.getText == "a")
   }
 
   test("Include requires Seq, List, or Vector of String") {
@@ -1519,6 +1562,52 @@ final case class AttributeArraySeqHolder(
 ) derives CanEqual
 object AttributeArraySeqHolder:
   given schema: Schema[AttributeArraySeqHolder] = Schema.derived
+
+final case class AttributeOptionalSeqHolder(
+  @Modifier.config(XmlCodec.Attribute, "") items: Option[Seq[String]] = None
+) derives CanEqual
+object AttributeOptionalSeqHolder:
+  given schema: Schema[AttributeOptionalSeqHolder] = Schema.derived
+
+final case class AttributeSeqOptionHolder(
+  @Modifier.config(XmlCodec.Attribute, "") items: Seq[Option[String]]
+) derives CanEqual
+object AttributeSeqOptionHolder:
+  given schema: Schema[AttributeSeqOptionHolder] = Schema.derived
+
+final case class ElementAndRenameHolder(
+  @Modifier.rename("alias")
+  @Modifier.config(XmlCodec.Element, "named")
+  child: RequiredLabel
+) derives CanEqual
+object ElementAndRenameHolder:
+  given schema: Schema[ElementAndRenameHolder] = Schema.derived
+
+final case class UseFieldRecordHolder(
+  @Modifier.config(XmlCodec.Element, XmlCodec.UseFieldName) child: RequiredLabel
+) derives CanEqual
+object UseFieldRecordHolder:
+  given schema: Schema[UseFieldRecordHolder] = Schema.derived
+
+final case class UseFieldRenamedRecordHolder(
+  @Modifier.rename("alias")
+  @Modifier.config(XmlCodec.Element, XmlCodec.UseFieldName)
+  child: RequiredLabel
+) derives CanEqual
+object UseFieldRenamedRecordHolder:
+  given schema: Schema[UseFieldRenamedRecordHolder] = Schema.derived
+
+final case class UseFieldVariantHolder(
+  @Modifier.config(XmlCodec.Element, XmlCodec.UseFieldName) part: Part
+) derives CanEqual
+object UseFieldVariantHolder:
+  given schema: Schema[UseFieldVariantHolder] = Schema.derived
+
+final case class UseFieldIdentityHolder(
+  @Modifier.config(XmlCodec.Element, XmlCodec.UseFieldName) tree: Xml.Element
+) derives CanEqual
+object UseFieldIdentityHolder:
+  given schema: Schema[UseFieldIdentityHolder] = Schema.derived
 
 final case class IncludeOnString(
   @Modifier.config(XmlCodec.Include, "") hrefs: String

@@ -701,6 +701,8 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(fragmentCrlf.flatMap(_.asElement).head.getText == "a\nb")
     val fragmentCrAttr: Xml.Nodes = XmlParser.parseHtmlFragment("<p title=\"a\rb\">x</p>").toOption.get
     assert(fragmentCrAttr.flatMap(_.asElement).head.get("title").contains("a b"))
+    val fragmentCrlfAttr: Xml.Nodes = XmlParser.parseHtmlFragment("<p title='a\r\nb'>x</p>").toOption.get
+    assert(fragmentCrlfAttr.flatMap(_.asElement).head.get("title").contains("a b"))
     val fragmentTabAttr: Xml.Nodes = XmlParser.parseHtmlFragment("<p title='a\tb'>x</p>").toOption.get
     assert(fragmentTabAttr.flatMap(_.asElement).head.get("title").contains("a b"))
     val fragmentLfAttr: Xml.Nodes = XmlParser.parseHtmlFragment("<p title=\"a\nb\">x</p>").toOption.get

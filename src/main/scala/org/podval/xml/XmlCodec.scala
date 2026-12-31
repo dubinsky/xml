@@ -147,9 +147,10 @@ object XmlCodec:
   /** `@Modifier.config` value with no extra XML name.
     * On `Attribute`, this uses `@Modifier.rename` or the Scala field name.
     * On `Element`, an empty value falls through to the usual child-name order:
-    * rename, then the field name when the codec has `caseNames` or is identity,
-    * then the record tag, then the field name. A primitive `Element` field
-    * still uses rename or the field name.
+    * when the codec has `caseNames`, those case names are the child tags;
+    * otherwise rename, then the field name when the codec is identity, then
+    * the record tag, then the field name. A primitive `Element` field still
+    * uses rename or the field name.
     * On `Text`, `Include`, and `IgnoreUnknown` it is the required dummy string.
     */
   final val UseFieldName: String = ""
