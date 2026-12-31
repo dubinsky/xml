@@ -35,9 +35,9 @@ private[xml] object HtmlJsoup:
       if content.startsWith("\uFEFF") then content.drop(1) else content
     withoutBom.replace("\r\n", "\n").replace('\r', '\n')
 
-  /** A real document stays `html`: `html` attributes, a nested `html`, `body`
-    * attributes, an explicit `<head` start tag, authored `html` with an
-    * explicit `head`, or empty `<html></html>`.
+  /** A real document stays `html`: `html` attributes, `body` attributes, an
+    * explicit `<head` start tag, authored `html` with an explicit `head`, or
+    * empty `<html></html>`.
     * jsoup always synthesizes `head` and `body`, so that pair alone is not a
     * document. A synthesized `head` from `<style>`, `<title>`, `<meta>`,
     * `<link>`, or `<base>` is not a document.
@@ -80,7 +80,6 @@ private[xml] object HtmlJsoup:
     root.isElement(XmlElement.Html) && (
       root.getAttributes.nonEmpty ||
         htmlStartTagHasAttribute(source) ||
-        root.childElements.exists(_.isElement(XmlElement.Html)) ||
         root.childElements.exists(child => child.isElement(XmlElement.Body) && child.getAttributes.nonEmpty) ||
         (hasAsciiStartTag(source, "html") && hasAsciiStartTag(source, "head")) ||
         hasAsciiStartTag(source, "head") ||
@@ -118,16 +117,21 @@ private[xml] object HtmlJsoup:
     val html: Element = Option(doc.selectFirst("html")).getOrElse(
       throw XmlError("HTML has no element")
     )
-    val prolog: Seq[XmlMisc] = doc.childNodes.asScala.toSeq.flatMap(miscBeforeRoot)
+    val children: Seq[Node] = doc.childNodes.asScala.toSeq
+    val htmlIndex: Int = children.indexWhere:
+      case element: Element => element.tagName == "html"
+      case _ => false
+    val prolog: Seq[XmlMisc] = children.take(htmlIndex).flatMap(miscNode)
+    val epilogue: Seq[XmlMisc] = children.drop(htmlIndex + 1).flatMap(miscNode)
     XmlDocument(
       declaration = None,
       doctype = Option(doc.documentType).flatMap(toDoctype),
       prolog = prolog,
       root = toElement(html),
-      epilogue = Seq.empty
+      epilogue = epilogue
     )
 
-  private def miscBeforeRoot(node: Node): Seq[XmlMisc] = node match
+  private def miscNode(node: Node): Seq[XmlMisc] = node match
     case comment: Comment => xmlComment(comment.getData).toSeq
     case pi: ProcessingInstruction => xmlPi(pi.target, pi.data).toSeq
     case _ => Seq.empty

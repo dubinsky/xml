@@ -76,7 +76,7 @@ object XmlParser:
   /** Parse HTML as one element.
     *
     * jsoup wraps the tree in `html` and synthesizes `head` and `body`. A
-    * document with `html` attributes, a nested `html`, `body` attributes, an
+    * document with `html` attributes, `body` attributes, an
     * explicit `<head` start tag, authored `html` with an explicit `head`, or
     * empty `<html></html>` returns that `html`. A synthesized `head` from
     * `<style>`, `<title>`, `<meta>`, `<link>`, or `<base>` is not a document.
