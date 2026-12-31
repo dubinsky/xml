@@ -13,9 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   `parseHtml("<table>x<tr>…")` is `Left("HTML fragment is not a single element")`.
   `<![CDATA[` in HTML is a comment. `<?xml …?>` and `<?xml-stylesheet …?>` are
   comments. The first duplicate attribute wins. CR and CRLF become LF. C0
-  controls other than tab and LF are dropped so the tree stays XML. A name that
-  is not an XML NCName is `Left`. SVG and MathML keep local names such as
-  `viewBox`. jsoup is `compileOnly`, like TagSoup was.
+  controls other than tab and LF are dropped so the tree stays XML. A NUL in
+  an attribute becomes U+FFFD. A name that is not an XML NCName is `Left`.
+  SVG and MathML keep local names such as `viewBox`. jsoup is `compileOnly`,
+  like TagSoup was.
 - A doctype internal subset is rejected when the doctype keyword is ASCII
   case-insensitive, including HTML `<!doctype html []>`.
 - A source `<html` start tag with any attribute, including `xmlns`, is an HTML
@@ -188,8 +189,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `Stores.findByName` caches the name index in one `@volatile` immutable `(stores, index)` snapshot.
 - Empty `n` on `<name>` is a valid catalog placeholder.
   Whitespace-only `n` trims to empty.
-- `parseHtml` returns `html` for a real document: `html` attributes, a nested `html`, `body` attributes, an explicit
-  `<head` start tag, authored `html` with both `head` and `body`, or empty `<html></html>`.
+- `parseHtml` returns `html` for a real document: `html` attributes, `body` attributes, an explicit
+  `<head` start tag, authored `html` with an explicit `head`, or empty `<html></html>`.
   A synthesized `head` from `<style>`, `<title>`, `<meta>`, `<link>`, or `<base>` unwraps to that element.
   Empty, whitespace-only, text-only, comment-only, and PI-only input is `Left(HTML has no element)`.
   Non-whitespace text beside one fragment element is `Left(HTML fragment is not a single element)`.

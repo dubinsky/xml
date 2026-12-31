@@ -659,6 +659,10 @@ final class XmlParserSpec extends AnyFunSuite:
 
     val commentedHead: Xml.Element = XmlParser.parseHtmlOrThrow("<!-- <head fake --><p>a</p>")
     assert(commentedHead.isElement(XmlElement.P))
+    val piThenHead: Xml.Element = XmlParser.parseHtmlOrThrow("<?pi d><head><title>t</title></head>")
+    assert(piThenHead.isElement(XmlElement.Html))
+    val bangCommentHead: Xml.Element = XmlParser.parseHtmlOrThrow("<!--x--!><head><title>t</title></head>")
+    assert(bangCommentHead.isElement(XmlElement.Html))
     val attrHead: Xml.Element = XmlParser.parseHtmlOrThrow("""<p title="<head>">a</p>""")
     assert(attrHead.isElement(XmlElement.P))
     val upperHead: Xml.Element = XmlParser.parseHtmlOrThrow("<HEAD><title>t</title></HEAD>")
@@ -720,6 +724,14 @@ final class XmlParserSpec extends AnyFunSuite:
       XmlParser.parseHtmlFragment("<html><body><p>a</p></body></html><!--c-->").toOption.get
     assert(afterHtml.flatMap(_.asElement).map(_.getName.localName) == Seq("p"))
     assert(afterHtml.flatMap(_.asComment) == Seq("c"))
+    val afterPi: Xml.Nodes =
+      XmlParser.parseHtmlFragment("<html><body><p>a</p></body></html><?pi d?>").toOption.get
+    assert(afterPi.flatMap(_.asProcessingInstruction) == Seq(("pi", "d")))
+
+    val math: Xml.Element = XmlParser.parseHtmlOrThrow("<math><mi>x</mi></math>")
+    assert(math.isNamed("math"))
+    assert(math.getName.uri.isEmpty)
+    assert(math.childElements.map(_.getName.localName) == Seq("mi"))
   }
 
   test("parseHtmlFragment does not keep a CDATA section") {
