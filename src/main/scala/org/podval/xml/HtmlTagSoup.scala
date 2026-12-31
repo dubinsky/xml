@@ -208,10 +208,11 @@ private[xml] object HtmlTagSoup:
     def stillOpen(source: String, name: String): Boolean =
       open.filter(_.name == name).exists(tag => spanContainsPeek(source, tag))
 
-    // TagSoup reopens table or tbody, not thead, tfoot, or colgroup, around foster-parented content.
+    // TagSoup reopens table, not thead, tfoot, or colgroup, around foster-parented content.
     def reopenedParent(source: String, name: String): Boolean =
       repairWrappers.contains(name) && open.exists: tag =>
-        spanContainsPeek(source, tag) && onRepairChain(name, tag.name)
+        Set("thead", "tfoot", "colgroup").contains(tag.name) &&
+          spanContainsPeek(source, tag) && onRepairChain(name, tag.name)
 
     private def spanContainsPeek(source: String, tag: SourceTag): Boolean =
       matchingEnd(source, tag) match
