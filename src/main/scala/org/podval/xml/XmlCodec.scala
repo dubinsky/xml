@@ -37,7 +37,9 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   *
   * Decode and encode take `Xml.Element`. `decode` and `decodeCatalog` return
   * `Either[XmlError, _]`. `decodeOrThrow` and `decodeCatalogOrThrow` throw that
-  * `XmlError`. `encode` and `encodeNamed` throw `XmlError`. A foreign tree is `element.to[Xml.Element]` before decode
+  * `XmlError`. `encode` and `encodeNamed` throw `XmlError` for codec failures.
+  * Owned-tree construction still throws `IllegalArgumentException` for ill-formed content.
+  * A foreign tree is `element.to[Xml.Element]` before decode
   * (`ScalaXml.converted` when `NodeSeq.to` would shadow it), and
   * `codec.encode(value).to[TO]` after encode.
   * Other packages `import XmlCodec.given` (or `import org.podval.xml.given`)
@@ -311,7 +313,9 @@ trait XmlCodec[A]:
 
   def encode(value: A): Xml.Element = encodeNamed(elementNameOf(value), value)
 
-  /** Encode with `name` as the element tag. Throws `XmlError` when `name` is not an NCName or QName.
+  /** Encode with `name` as the element tag. Throws `XmlError` when `name` is not an NCName or QName,
+    * and for other codec failures. Owned-tree construction still throws `IllegalArgumentException`
+    * for ill-formed content.
     * A derived non-enumeration variant checks `name` and still writes the case name as the tag.
     */
   def encodeNamed(name: String, value: A): Xml.Element

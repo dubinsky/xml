@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `parseHtml` and `parseHtmlFragment` skip SVG and MathML CDATA through `]]>`,
+  so a `<head` inside that CDATA does not turn a fragment into a document.
+  Every `script` element, including SVG `script`, is still skipped as raw text.
+- XML parse keeps a declared empty doctype public or system identifier.
+- `XmlCodec` derivation rejects two fields bound to the same attribute name,
+  and more than one `Text` field on one record.
+- Nested alias resolve returns the canonical path from the resolve root, so
+  `toUrl` round-trips.
+- `XmlCodec` Scaladoc says `encode` and `encodeNamed` throw `XmlError` for
+  codec failures. Owned-tree construction still throws
+  `IllegalArgumentException` for ill-formed content.
 - `parseHtml` and `parseHtmlFragment` use jsoup 1.24.1 instead of TagSoup 1.2.1.
   HTML5 synthesizes `html`, `head`, and `body` and does not invent TagSoup
   repair parents. A bare `<td>`, `<tr>`, `<tbody>`, or `<thead>` is dropped in

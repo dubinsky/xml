@@ -111,9 +111,9 @@ trait Stores[+T <: Store] extends Store:
         root.walk(alias.to, Vector.empty, root, expanding + alias).flatMap: toPath =>
           toPath.last match
             case branch: Stores[?] if tail.nonEmpty =>
-              branch.walk(tail, acc ++ toPath, root, expanding + alias)
+              branch.walk(tail, toPath, root, expanding + alias)
             case leaf =>
-              if tail.isEmpty then Right(acc ++ toPath) else Left(ResolveError.Leftover(tail, leaf))
+              if tail.isEmpty then Right(toPath) else Left(ResolveError.Leftover(tail, leaf))
     case branch: Stores[?] => branch.walk(tail, acc :+ branch, root, expanding)
     case leaf =>
       if tail.isEmpty then Right(acc :+ leaf) else Left(ResolveError.Leftover(tail, leaf))
