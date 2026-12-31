@@ -64,7 +64,7 @@ private[xml] object XmlParserSax:
     try
       val xmlReader: XMLReader = reader
       val prepared: InputSource =
-        val preparedSourceResult = preparedSource(source, rewriteEntities = true)
+        val preparedSourceResult = preparedSource(source)
         rewritten = preparedSourceResult._2
         preparedSourceResult._1
       xmlReader.setFeature("http://xml.org/sax/features/namespaces", true)
@@ -91,8 +91,7 @@ private[xml] object XmlParserSax:
 
   /** Buffer the source, reject a doctype internal subset, and keep a fresh stream for SAX. */
   private def preparedSource(
-    source: InputSource,
-    rewriteEntities: Boolean
+    source: InputSource
   ): (InputSource, Option[XmlUndeclaredEntities.Rewritten]) =
     val copy: InputSource = InputSource()
     copy.setPublicId(source.getPublicId)
@@ -103,8 +102,7 @@ private[xml] object XmlParserSax:
       if fromCharacters then
         val chars: String = readCharacters(source.getCharacterStream)
         // XML character input drops one leading BOM, matching byte parse.
-        val xmlChars: String =
-          if rewriteEntities then stripLeadingBom(chars) else chars
+        val xmlChars: String = stripLeadingBom(chars)
         copy.setCharacterStream(StringReader(xmlChars))
         xmlChars
       else
@@ -125,18 +123,12 @@ private[xml] object XmlParserSax:
     // PUBLIC and SYSTEM doctypes without a subset still parse; the external DTD is not loaded.
     if hasInternalSubset(decoded) then
       throw XmlError("Doctype internal subset is not supported")
-    if !rewriteEntities then
-      if !fromCharacters then
-        copy.setByteStream(null)
-        copy.setCharacterStream(StringReader(decoded))
-      (copy, None)
-    else
-      // The decoded text is what the subset check already scanned. Pass characters
-      // so SAX sees the rewritten references, not the original bytes.
-      val rewritten: XmlUndeclaredEntities.Rewritten = XmlUndeclaredEntities.rewrite(decoded)
-      copy.setByteStream(null)
-      copy.setCharacterStream(StringReader(rewritten.text))
-      (copy, Some(rewritten))
+    // The decoded text is what the subset check already scanned. Pass characters
+    // so SAX sees the rewritten references, not the original bytes.
+    val rewritten: XmlUndeclaredEntities.Rewritten = XmlUndeclaredEntities.rewrite(decoded)
+    copy.setByteStream(null)
+    copy.setCharacterStream(StringReader(rewritten.text))
+    (copy, Some(rewritten))
 
   private def readCharacters(reader: java.io.Reader): String =
     val out: java.io.StringWriter = java.io.StringWriter()

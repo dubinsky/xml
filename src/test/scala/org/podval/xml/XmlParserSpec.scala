@@ -715,6 +715,11 @@ final class XmlParserSpec extends AnyFunSuite:
     val template: Xml.Nodes = XmlParser.parseHtmlFragment("<template>x</template>").toOption.get
     assert(template.flatMap(_.asElement).map(_.getName.localName) == Seq("template"))
     assert(template.flatMap(_.asElement).map(_.getText) == Seq("x"))
+
+    val afterHtml: Xml.Nodes =
+      XmlParser.parseHtmlFragment("<html><body><p>a</p></body></html><!--c-->").toOption.get
+    assert(afterHtml.flatMap(_.asElement).map(_.getName.localName) == Seq("p"))
+    assert(afterHtml.flatMap(_.asComment) == Seq("c"))
   }
 
   test("parseHtmlFragment does not keep a CDATA section") {
