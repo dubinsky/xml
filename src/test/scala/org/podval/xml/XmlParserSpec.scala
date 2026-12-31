@@ -273,8 +273,8 @@ final class XmlParserSpec extends AnyFunSuite:
   }
 
   test("parseHtml does not keep a CDATA section") {
-    // TagSoup 1.2.1: HTMLScanner reports CDATA text through pcdata, Parser.pcdata
-    // drops length 0, and the scanner never calls cdsect.
+    // TagSoup 1.2.1: action A_CDATA reports CDATA text through pcdata,
+    // Parser.pcdata drops length 0, and the scanner never calls cdsect.
     val empty: Xml.Element = XmlParser.parseHtmlOrThrow("<p><![CDATA[]]></p>")
     assert(empty.getChildren.flatMap(_.asCData).isEmpty)
     assert(empty.getChildren.isEmpty)

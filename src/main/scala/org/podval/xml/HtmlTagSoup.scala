@@ -10,11 +10,12 @@ import scala.collection.mutable
 // - lower-cases element and attribute names.
 // TagSoup strips U+0000 and other C0 controls except tab, LF, and CR, and keeps
 // the last of a repeated attribute, so those inputs still parse.
-// TagSoup 1.2.1 does not report a CDATA section: `HTMLScanner.startCDATA` only
-// changes scanner state, `save` reports the buffered text through
-// `ScanHandler.pcdata`, and the scanner never calls `ScanHandler.cdsect`.
-// `Parser.pcdata` returns when the length is 0, so `<![CDATA[]]>` yields no
-// child and `<![CDATA[x]]>` yields text `x`.
+// TagSoup 1.2.1 does not report a CDATA section. A `<![CDATA[` section ends in
+// action `A_CDATA`, which drops the trailing `]]` and calls `ScanHandler.pcdata`.
+// The scanner never calls `ScanHandler.cdsect`. `Parser.pcdata` returns when the
+// length is 0, so `<![CDATA[]]>` yields no child and `<![CDATA[x]]>` yields text
+// `x`. `HTMLScanner.startCDATA` is the script/style CDATA-element path, not the
+// `<![CDATA[` section path.
 private[xml] object HtmlTagSoup:
   def reader: XMLReader =
     val tagSoup: XMLReader = TagSoupParser()
