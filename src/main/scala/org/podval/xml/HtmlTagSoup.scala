@@ -204,7 +204,7 @@ private[xml] object HtmlTagSoup:
         case Some(endAt) =>
           while index < tags.length && tags(index).start < endAt do index += 1
         case None =>
-          while index < tags.length && tags(index).start > tag.start do index += 1
+          ()
 
   /** A source `<html` start tag with any attribute, including `xmlns` that TagSoup drops. */
   private def htmlStartTagHasAttribute(source: String): Boolean =
