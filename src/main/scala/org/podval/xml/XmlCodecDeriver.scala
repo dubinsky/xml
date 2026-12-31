@@ -95,6 +95,7 @@ class XmlCodecDeriver(
           override def isIdentity: Boolean = innerCodec.isIdentity
           override def caseNames: Seq[String] = innerCodec.caseNames
           override def isEnumeration: Boolean = innerCodec.isEnumeration
+          override private[xml] def supportsText: Boolean = innerCodec.supportsText
           override def unsafeDecode(element: Xml.Element): Option[Any] =
             Some(innerCodec.unsafeDecode(element))
           override def encodeNamed(name: String, value: Option[Any]): Xml.Element =
@@ -130,6 +131,7 @@ class XmlCodecDeriver(
           explicitElementName.getOrElse(configuredElementName(typeId.name, Seq.empty, modifiers))
         override def isRecordLike: Boolean = true
         override def isEnumeration: Boolean = enumeration
+        override private[xml] def supportsText: Boolean = enumeration
         override def caseNames: Seq[String] = caseCodecs.map(_._1)
         override def unsafeDecode(element: Xml.Element): A =
           val name: XmlName = element.getName
@@ -178,6 +180,7 @@ class XmlCodecDeriver(
         val itemCodec: XmlCodec[A] = codec
         new XmlCodec[C[A]]:
           override def elementName: String = typeId.name
+          override private[xml] def supportsText: Boolean = false
           override def unsafeDecode(root: Xml.Element): C[A] =
             val children: Seq[Xml.Element] = root.childElements
             val names: Seq[String] =
@@ -246,6 +249,7 @@ class XmlCodecDeriver(
           override def isIdentity: Boolean = inner.isIdentity
           override def caseNames: Seq[String] = inner.caseNames
           override def isEnumeration: Boolean = inner.isEnumeration
+          override private[xml] def supportsText: Boolean = inner.supportsText
           override def unsafeDecode(element: Xml.Element): A = wrapperBinding.wrap(inner.unsafeDecode(element))
           override def encodeNamed(name: String, value: A): Xml.Element =
             XmlCodec.requireCodecName(name, codecTypeName(typeId))

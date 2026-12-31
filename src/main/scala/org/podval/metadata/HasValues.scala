@@ -19,7 +19,9 @@ object HasValues:
 
   trait FindByDefaultName[+T <: HasName] extends HasValues[T]:
     final def getForDefaultName(name: String): T = get(name, forDefaultName(name), this)
-    final def forDefaultName(name: String): Option[T] = valuesSeq.find(_.name == name)
+    final def forDefaultName(name: String): Option[T] =
+      val trimmed: String = name.trim
+      valuesSeq.find(_.name == trimmed)
 
   trait FindByName[+T <: HasNames] extends HasValues[T]:
     final def getForName(name: String): T = get(name, forName(name), this)

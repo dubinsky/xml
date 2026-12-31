@@ -48,13 +48,21 @@ object ZioBlocksHtml extends XmlAst[XML.Element]:
     unknown: => A
   ): A = node match
     case value: XML.Element => element(value)
+    case void: XML.Element.Void => element(genericOf(void))
     case XML.Text(content) => text(content)
     case _ => unknown
 
   override def nameOf(element: Element): XmlName =
     XmlName.parseDeclared(element.tag, attributesOf(element), isAttribute = false)
 
-  override def childrenOf(element: Element): Nodes = element.children
+  override def childrenOf(element: Element): Nodes =
+    element.children.map:
+      case void: XML.Element.Void => genericOf(void)
+      case child => child
+
+  // zio-blocks-html 0.0.58 Dom.Element.Void extends Dom, not Dom.Element.
+  private def genericOf(void: XML.Element.Void): Element =
+    XML.Element.Generic(void.tag, void.attributes, Chunk.empty)
 
   /** Merge ZIO Blocks multi-valued attrs (`className += …` is an AppendValue)
     * as Dom.render does: last `:=` is the base, then every `+=` in order.

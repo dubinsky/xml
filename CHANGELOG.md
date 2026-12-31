@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `parseHtml` and `parseHtmlFragment` unwrap TagSoup repair parents the source
+  did not name, including `form`, `table`, `tbody`, `tr`, `ul`, `dl`, `select`,
+  `map`, `object`, `fieldset`, and `frameset`.
+- A doctype internal subset is rejected when the doctype keyword is ASCII
+  case-insensitive, including HTML `<!doctype html []>`.
+- A source `<html` start tag with any attribute, including `xmlns` that TagSoup
+  drops, is an HTML document.
+- `ZioBlocksHtml` conversion keeps `Dom.Element.Void` children such as `img`,
+  `br`, and `input`.
+- `ScalaXml` conversion keeps a raw `Atom` child as text.
+- Deriving `XmlCodec.Attribute` or `XmlCodec.Text` on a field whose codec cannot
+  encode text fails, naming the field and the type. `Text` on a sequence fails
+  the same way.
+- `Language.forDefaultName` trims the lookup string. `Name` decode accepts a
+  padded `lang`.
+- `TermCatalog.getById` trims the id.
+- `parseXml` keeps an undeclared entity reference whose name contains `:`,
+  such as `&foo:bar;`, as text.
 - Deriving `@Modifier.config(XmlCodec.Attribute, _)` on a sequence field fails,
   naming the field and the type.
 - `parseHtml` and `parseHtmlFragment` drop one leading `U+FEFF`. TagSoup 1.2.1
@@ -95,7 +113,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `XmlUndeclaredEntities`, `HtmlTagSoup`, and `XmlParserSax.scanProlog` scan by `Int` index using shared `XmlSyntax`
   helpers (`DoctypeOpen`, `findUnquoted`, `skipThrough`). `XmlUndeclaredEntities.relocate` treats CRLF, standalone CR,
   and LF each as one line break, reuses `XmlSyntax.isNcNameStart` / `isNcNameChar` (supporting combining marks and
-  supplementary code points, leaving colon names for SAX), and `scanProlog` uses `isXmlWhitespace`.
+  supplementary code points), and `scanProlog` uses `isXmlWhitespace`.
+  Undeclared names that contain `:` are rewritten the same way as `&nbsp;`.
 - `ZioBlocksHtml.mergeAttribute` omits `BooleanAttribute(_, false)` and honors each `AppendValue` separator.
 - `XmlCodec` clears `recursiveRecordCache` in a `finally` block around derivation and detects `Reflect.Deferred`
   nested inside `Sequence`, `Variant`, `Wrapper`, and `Map`.
@@ -197,7 +216,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   The JDK parser no longer continues after a fatal error, and the handler no longer matches that error text.
 - `XmlDslSpec` checks that every `XmlElement` catalog name is a function on `Xml` and an export on `dsl`.
 - README adapter dependencies name the artifacts and leave versions to `build.gradle`.
-  The library coordinate `org.podval:org.podval.xml` stays, and `checkReadmeVersion` still checks that version.
+  The library coordinate `org.podval:org.podval.xml` stays.
   The Build section lists `./gradlew check`.
 - Pushing a `v*` tag no longer starts Maven Central publication.
   `publish.yaml` (`workflow_dispatch` on `master`) is the publishing entry.

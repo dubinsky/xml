@@ -6,6 +6,9 @@ import scala.annotation.tailrec
 private[xml] object XmlSyntax:
   val DoctypeOpen: String = "<!DOCTYPE"
 
+  def startsWithDoctype(text: String, from: Int): Boolean =
+    text.regionMatches(true, from, DoctypeOpen, 0, DoctypeOpen.length)
+
   def isNcName(value: String): Boolean =
     startsWith(value, isNcNameStart) && restAre(value, isNcNameChar)
 
@@ -73,6 +76,10 @@ private[xml] object XmlSyntax:
   def isNcNameStart(cp: Int): Boolean = cp != ':' && isNameStart(cp)
 
   def isNcNameChar(cp: Int): Boolean = cp != ':' && isNameChar(cp)
+
+  def isXmlNameStart(cp: Int): Boolean = isNameStart(cp)
+
+  def isXmlNameChar(cp: Int): Boolean = isNameChar(cp)
 
   /** XML 1.0 Fifth Edition `NameStartChar`. */
   private def isNameStart(cp: Int): Boolean =

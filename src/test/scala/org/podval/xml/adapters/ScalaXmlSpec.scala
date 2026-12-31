@@ -124,6 +124,20 @@ final class ScalaXmlSpec extends AnyFunSuite:
     assert(converted.getChildren.flatMap(_.asText) == Seq("<b>raw</b>", "&nbsp;", "&", "grouped", "nested"))
   }
 
+  test("converted keeps a raw Atom child as text") {
+    val source: scala.xml.Elem = scala.xml.Elem(
+      null,
+      "p",
+      scala.xml.Null,
+      scala.xml.TopScope,
+      false,
+      new scala.xml.Atom("atom-text")
+    )
+    val converted: Xml.Element = ScalaXml.converted(source)
+    assert(converted.getText == "atom-text")
+    assert(converted.getChildren.flatMap(_.asText) == Seq("atom-text"))
+  }
+
   test("to round-trips comments and processing instructions through ScalaXml") {
     val xml: Xml.Element = XmlParser.parseXmlOrThrow("<p>a<!--c--><?pi d?>b</p>")
     val round: Xml.Element = ScalaXml.converted(xml.to[ScalaXml.Element])

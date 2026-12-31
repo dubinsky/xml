@@ -67,3 +67,12 @@ final class ZioBlocksHtmlSpec extends AnyFunSuite:
     assert(n.uri.contains(tei))
     assert(hi.get("tei:n").contains("1"))
   }
+
+  test("conversion keeps void children") {
+    import zio.blocks.html.*
+    val tree = div(img(src := "/tea.png"), br, "x", input(`type` := "text"))
+    val xml: Xml.Element = tree.to[Xml.Element]
+    assert(xml.getChildren.flatMap(_.asElement).map(_.getName.localName) == Seq("img", "br", "input"))
+    assert(xml.childElements.head.get("src").contains("/tea.png"))
+    assert(xml.getText == "x")
+  }

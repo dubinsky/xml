@@ -15,6 +15,10 @@ final class MetadataSpec extends AnyFunSuite:
     assert(Language.getForDefaultName("la") == Language.Latin)
     assert(Language.getForDefaultName("sv") == Language.Swedish)
     assert(Language.getForDefaultName("yi") == Language.Yiddish)
+    assert(Language.forDefaultName(" en ").contains(Language.English))
+    assert(Language.getForDefaultName(" en ") == Language.English)
+    val paddedLang: Name = Name.codec.decode(XmlParser.parseXmlOrThrow("""<name lang=" en " n="English"/>""")).toOption.get
+    assert(paddedLang.languageSpec.language.contains(Language.English))
     assert(Language.Swedish.names.hasName("Swedish"))
     assert(Language.Swedish.names.hasName("sv"))
     assert(Language.Swedish.names.hasName("шведский"))
