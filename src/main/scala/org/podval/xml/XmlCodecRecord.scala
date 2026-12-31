@@ -27,7 +27,6 @@ private[xml] trait XmlCodecRecord:
     xmlTag: Option[XmlTag[Any]]
   ) extends XmlCodec[A]:
     rejectUnknownConfig(modifiers, typeId.name)
-    if !fieldInfos.contains(null) then rejectAmbiguousBindings(typeId.name, fieldInfos)
     private val recordName: String =
       nameFor(typeId).getOrElse(configuredElementName(typeId.name, Seq.empty, modifiers))
     XmlCodec.requireCodecName(recordName, typeId.fullName)
@@ -63,7 +62,6 @@ private[xml] trait XmlCodecRecord:
         case _ => recordName
 
     override def unsafeDecode(element: Xml.Element): A =
-      rejectAmbiguousBindings(typeId.name, fieldInfos)
       val hasIncludes: Boolean = fieldInfos.exists(_.kind == FieldKind.Include)
       val includeHrefs: Seq[String] =
         if hasIncludes then gatherIncludeHrefs(element)
@@ -169,7 +167,6 @@ private[xml] trait XmlCodecRecord:
       constructor.construct(regs, 0)
 
     override def encodeNamed(name: String, value: A): Xml.Element =
-      rejectAmbiguousBindings(typeId.name, fieldInfos)
       XmlCodec.requireCodecName(name, typeId.fullName)
       val regs: Registers = Registers(deconstructor.usedRegisters)
       deconstructor.deconstruct(regs, 0, value)

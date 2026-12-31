@@ -570,8 +570,8 @@ final class XmlCodecSpec extends AnyFunSuite:
     val error: XmlError = intercept[XmlError] {
       XmlCodec.derived(using TwoText.schema)
     }
-    assert(error.getMessage.contains("a"), error.getMessage)
-    assert(error.getMessage.contains("b"), error.getMessage)
+    assert(error.getMessage.contains("opening"), error.getMessage)
+    assert(error.getMessage.contains("closing"), error.getMessage)
     val one: XmlCodec[TextCount] = XmlCodec.derived(using TextCount.schema)
     assert(one.decode(parse("<TextCount>1</TextCount>")).toOption.get.n == 1)
   }
@@ -1223,8 +1223,8 @@ object TwoAttrs:
   given schema: Schema[TwoAttrs] = Schema.derived
 
 final case class TwoText(
-  @Modifier.config(XmlCodec.Text, "") a: String,
-  @Modifier.config(XmlCodec.Text, "") b: String
+  @Modifier.config(XmlCodec.Text, "") opening: String,
+  @Modifier.config(XmlCodec.Text, "") closing: String
 ) derives CanEqual
 object TwoText:
   given schema: Schema[TwoText] = Schema.derived

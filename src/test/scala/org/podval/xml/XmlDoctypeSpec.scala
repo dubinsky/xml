@@ -105,6 +105,8 @@ final class XmlDoctypeSpec extends AnyFunSuite:
     val emptySystem: XmlDocument[Xml.Element] =
       XmlParser.parseXmlDocumentOrThrow("""<!DOCTYPE x PUBLIC "-//A//EN" ""><x/>""")
     assert(emptySystem.doctype.contains(XmlDoctype(name = "x", publicId = Some("-//A//EN"), systemId = Some(""))))
+    val emptySystemDump: String = XmlWriterConfig.Plain.render(emptySystem)
+    assert(emptySystemDump.contains("""<!DOCTYPE x PUBLIC "-//A//EN" "">"""), emptySystemDump)
   }
 
   test("parse keeps a systemId that contains a double quote") {
