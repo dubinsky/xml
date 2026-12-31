@@ -257,14 +257,32 @@ final class XmlParserSpec extends AnyFunSuite:
     val fosterBody: Xml.Nodes =
       XmlParser.parseHtmlFragment("<tbody>x<tr><td>a</td></tr></tbody>").toOption.get
     assert(fosterBody.flatMap(_.asElement).exists(element =>
-      element.isNamed("tbody") && element.childElements.exists(_.isNamed("tr"))
+      element.childElements.exists(_.isNamed("tr")) ||
+        element.childElements.exists(child => child.isNamed("tbody") && child.childElements.exists(_.isNamed("tr")))
     ))
+    assert(fosterBody.flatMap(_.asElement).forall(element => !element.isNamed("tr")))
     val fosterCell: Xml.Nodes =
       XmlParser.parseHtmlFragment("<table><tr>x<td>a</td></tr></table>").toOption.get
     assert(fosterCell.flatMap(_.asElement).exists(table =>
-      table.isNamed("table") && table.childElements.exists(row =>
-        row.isNamed("tr") && row.childElements.exists(_.isNamed("td"))
+      table.isNamed("table") && table.childElements.exists(child =>
+        child.isNamed("tr") && child.childElements.exists(_.isNamed("td")) ||
+          child.isNamed("tbody") && child.childElements.exists(row =>
+            row.isNamed("tr") && row.childElements.exists(_.isNamed("td"))
+          )
       )
+    ))
+    val nestedFoster: Xml.Nodes = XmlParser.parseHtmlFragment(
+      "<table><tr><td><table>y</table></td></tr>x<tr><td>b</td></tr></table>"
+    ).toOption.get
+    assert(nestedFoster.flatMap(_.asElement).exists(table =>
+      table.isNamed("table") && table.childElements.exists(row =>
+        row.isNamed("tr") && row.getText.contains("b")
+      )
+    ))
+    val fosterHead: Xml.Nodes =
+      XmlParser.parseHtmlFragment("<thead>x<tr><td>a</td></tr></thead>").toOption.get
+    assert(fosterHead.flatMap(_.asElement).exists(table =>
+      table.isNamed("table") && table.childElements.exists(_.isNamed("tr"))
     ))
   }
 
