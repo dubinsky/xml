@@ -175,7 +175,7 @@ private[xml] object HtmlTagSoup:
           cursor.consumeStart()
           Seq(element.setChildren(unwrapRepairSeq(element.getChildren, source, cursor)))
         // TagSoup can close and reopen the same source element around foster-parented content.
-        else if cursor.stillOpen(source, name) then
+        else if cursor.stillOpen(source, name) || cursor.reopenedParent(source, name) then
           Seq(element.setChildren(unwrapRepairSeq(element.getChildren, source, cursor)))
         else cursor.peek match
           case Some(tag) if repairWrappers.contains(name) && onRepairChain(name, tag.name) =>
@@ -206,10 +206,17 @@ private[xml] object HtmlTagSoup:
       index += 1
 
     def stillOpen(source: String, name: String): Boolean =
-      open.find(_.name == name).exists: tag =>
-        matchingEnd(source, tag) match
-          case Some(end) => peek.exists(next => next.start > tag.start && next.start < end)
-          case None => peek.forall(_.start > tag.start)
+      open.filter(_.name == name).exists(tag => spanContainsPeek(source, tag))
+
+    // TagSoup reopens table or tbody, not thead, tfoot, or colgroup, around foster-parented content.
+    def reopenedParent(source: String, name: String): Boolean =
+      repairWrappers.contains(name) && open.exists: tag =>
+        spanContainsPeek(source, tag) && onRepairChain(name, tag.name)
+
+    private def spanContainsPeek(source: String, tag: SourceTag): Boolean =
+      matchingEnd(source, tag) match
+        case Some(end) => peek.exists(next => next.start > tag.start && next.start < end)
+        case None => peek.forall(_.start > tag.start)
 
   /** A source `<html` start tag with any attribute, including `xmlns` that TagSoup drops. */
   private def htmlStartTagHasAttribute(source: String): Boolean =
