@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `parseHtml` and `parseHtmlFragment` rewrite a self-closed SVG `script`
   to `<script …></script>` before the jsoup 1.24.1 parse, so following
   markup is kept. The document scan does not skip that self-closed tag.
+  jsoup issue: https://github.com/jhy/jsoup/issues/2655.
 - HTML conversion drops a lone empty `xmlns:xml` declaration. An empty
   `xmlns:xml` stays when that element or a descendant has an `xml:*` name,
   and the writers reject the conflicting declaration.

@@ -514,7 +514,7 @@ object XmlWriter:
     */
   private def writesRawText(element: Xml.Element, foreign: HtmlForeign)(using config: XmlWriterConfig): Boolean =
     if !element.getName.localNameIn(config.rawText) then false
-    else if !config.writeUnboundPrefixes then true
+    else if !config.htmlNamespaceRawText then true
     else
       val ns: HtmlForeign = HtmlForeign.of(foreign, element)
       val local: String = element.getName.localName
@@ -530,7 +530,7 @@ object XmlWriter:
   * HTML parse leaves unprefixed names without a URI, so ancestors decide.
   */
 private enum HtmlForeign derives CanEqual:
-  case Html, Svg, Math
+  case Html, Svg, Math, MathText
 
 private object HtmlForeign:
   val html: HtmlForeign = Html
@@ -544,22 +544,28 @@ private object HtmlForeign:
       case Some(SvgUri) => Svg
       case Some(MathUri) => Math
       case Some(XhtmlUri) => Html
-      case _ => parent
+      case _ =>
+        val local: String = element.getName.localName
+        parent match
+          case MathText if local == "mglyph" || local == "malignmark" => Math
+          case MathText => Html
+          case Math if local.equalsIgnoreCase("svg") => Svg
+          case Html if local.equalsIgnoreCase("svg") => Svg
+          case Html if local.equalsIgnoreCase("math") => Math
+          case _ => parent
 
   def child(parent: HtmlForeign, element: Xml.Element): HtmlForeign =
     val ns: HtmlForeign = of(parent, element)
     val local: String = element.getName.localName
     ns match
-      case Html =>
-        if local.equalsIgnoreCase("svg") then Svg
-        else if local.equalsIgnoreCase("math") then Math
-        else Html
+      case Html => Html
       case Svg =>
         if local == "foreignObject" || local == "desc" || local == "title" then Html else Svg
       case Math =>
-        if Set("mi", "mn", "mo", "ms", "mtext").contains(local) then Html
+        if Set("mi", "mn", "mo", "ms", "mtext").contains(local) then MathText
         else if local == "annotation-xml" && htmlEncoding(element) then Html
         else Math
+      case MathText => Html
 
   private def htmlEncoding(element: Xml.Element): Boolean =
     element.getAttributes.exists: (name, value) =>
