@@ -43,8 +43,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   names such as `clipPath` keep their case. MathML element names are
   lower-cased. The MathML attribute `definitionURL` keeps its case. A
   prefixed name such as `tei:n` takes the URI from an in-scope
-  `xmlns:prefix`, then the `xlink` or `xi` fallback. A name whose parts are
-  not XML NCNames is `Left`.
+  `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
+  `xmlns:prefix` undeclares that prefix, so the fallback does not apply.
+  A name whose parts are not XML NCNames is `Left`.
   An HTML comment that contains `--` or ends with `-` is rewritten so the
   comment is an XML comment. SVG and MathML keep local names such as
   `viewBox`. Default `xmlns` stays an attribute and does not bind a URI on

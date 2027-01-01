@@ -110,7 +110,7 @@ object XmlParser:
     * A prefixed name such as `tei:n` takes the URI from an in-scope
     * `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
     * `xmlns:prefix` on the element or an ancestor undeclares that prefix,
-    * so the fallback does not apply. A name whose parts
+    * so the fallback does not apply and the name stays unbound. A name whose parts
     * are not XML NCNames is `Left`.
     * An HTML comment that contains `--` or ends with `-` is rewritten so
     * the comment is an XML comment.
@@ -135,7 +135,7 @@ object XmlParser:
     * A prefixed name such as `tei:n` takes the URI from an in-scope
     * `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
     * `xmlns:prefix` on the element or an ancestor undeclares that prefix,
-    * so the fallback does not apply. A name whose parts
+    * so the fallback does not apply and the name stays unbound. A name whose parts
     * are not XML NCNames is `Left`.
     * An HTML comment that contains `--` or ends with `-` is rewritten so
     * the comment is an XML comment.
