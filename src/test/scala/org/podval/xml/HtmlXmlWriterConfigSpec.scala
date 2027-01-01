@@ -287,6 +287,54 @@ final class HtmlXmlWriterConfigSpec extends AnyFunSuite:
     )
     assert(malignmark.contains("<mi>x</mi>"), malignmark)
     assert(!malignmark.contains("<\\/mi>"), malignmark)
+
+    val mathSvg: String = render(
+      XmlParser.parseHtmlOrThrow("<math><svg><script><mi>x</mi></script></svg></math>")
+    )
+    assert(mathSvg.contains("<mi>x</mi>"), mathSvg)
+    assert(!mathSvg.contains("<\\/mi>"), mathSvg)
+
+    val mathRowSvg: String = render(
+      XmlParser.parseHtmlOrThrow("<math><mrow><svg><script><mrow></mrow></script></svg></mrow></math>")
+    )
+    assert(mathRowSvg.contains("<mrow></mrow>"), mathRowSvg)
+    assert(!mathRowSvg.contains("<\\/mrow>"), mathRowSvg)
+
+    val miMath: Xml.Element =
+      XmlParser.parseHtmlOrThrow("<math><mi><math><script><mi>x</mi></script></math></mi></math>")
+    val miMathDump: String = render(miMath)
+    assert(miMathDump.contains("<mi>x</mi>"), miMathDump)
+    assert(!miMathDump.contains("<\\/mi>"), miMathDump)
+    assert(
+      XmlParser.parseHtmlOrThrow(miMathDump).childElements.head.childElements.head.childElements
+        .map(_.getName.localName) == Seq("script")
+    )
+
+    val miSvgStyle: String = render(
+      XmlParser.parseHtmlOrThrow("<math><mi><svg><style><g></g></style></svg></mi></math>")
+    )
+    assert(miSvgStyle.contains("<g></g>"), miSvgStyle)
+    assert(!miSvgStyle.contains("<\\/g>"), miSvgStyle)
+
+    val miSvgScript: String = render(
+      XmlParser.parseHtmlOrThrow("<math><mi><svg><script>a < b</script></svg></mi></math>")
+    )
+    assert(miSvgScript.contains("a < b"), miSvgScript)
+    assert(!miSvgScript.contains("a &lt; b"), miSvgScript)
+
+    val annotationSvg: String = render(
+      XmlParser.parseHtmlOrThrow("<math><annotation-xml><svg><script>a < b</script></svg></annotation-xml></math>")
+    )
+    assert(annotationSvg.contains("a < b"), annotationSvg)
+    assert(!annotationSvg.contains("a &lt; b"), annotationSvg)
+
+    val svgBreakout: String = render(
+      Xml.element("svg").setChildren(Seq(
+        Xml.element("div").setChildren(Seq(Xml.element("style").setText("g < x")))
+      ))
+    )
+    assert(svgBreakout.contains("g < x"), svgBreakout)
+    assert(!svgBreakout.contains("g &lt; x"), svgBreakout)
   }
 
   test("root script is not mixed-tokenized") {
