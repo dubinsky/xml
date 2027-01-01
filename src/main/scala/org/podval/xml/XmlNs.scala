@@ -46,10 +46,6 @@ final case class XmlNs(
 object XmlNs extends XmlNsLowPriority:
   val empty: XmlNs = XmlNs()
 
-/** Empty namespace context. A `given XmlNs` in scope wins. */
-trait XmlNsLowPriority:
-  given emptyXmlNs: XmlNs = XmlNs.empty
-
   def rejectXmlns(name: String): Unit =
     if isXmlnsQName(name) then throw XmlError("xmlns is not an attribute")
 
@@ -85,3 +81,7 @@ trait XmlNsLowPriority:
     isAttribute: Boolean
   ): XmlName =
     bindForeign(name.qName, XmlName.asPairs(attributes), isAttribute)
+
+/** Empty namespace context. A `given XmlNs` in scope wins. */
+private[xml] trait XmlNsLowPriority:
+  given emptyXmlNs: XmlNs = XmlNs.empty
