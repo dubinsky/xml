@@ -12,8 +12,11 @@ import scala.util.control.NonFatal
   * `form`, `table`, or `ul`. A bare `<td>` or `<tr>` in body context is
   * dropped, and leftover text stays. HTML parse stays HTML only: HTML
   * element names are lower-cased, SVG element names such as `clipPath`
-  * keep their case, MathML element names are lower-cased, and the MathML
-  * attribute `definitionURL` keeps its case.
+  * keep their case, and MathML element names are lower-cased. HTML
+  * attribute names are ASCII lower-cased. SVG attribute names on the
+  * WHATWG adjust-SVG list keep that spelling (`viewBox`, `pathLength`,
+  * `clipPathUnits`). The MathML attribute `definitionURL` keeps its case.
+  * Every other SVG or MathML attribute name is ASCII lower-cased.
   * Default `xmlns` stays an attribute and does not bind a URI on an
   * unprefixed name. A prefixed name takes the URI from an in-scope
   * `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
@@ -42,10 +45,12 @@ import scala.util.control.NonFatal
   * jsoup 1.24.1 `TokeniserState` starts an HTML processing instruction only
   * when the target starts with an ASCII letter or `_` and continues with
   * ASCII letters, digits, `-`, or `_`. `xml` and `xml-stylesheet` become
-  * comments. An illegal target also becomes a comment. Conversion starts
-  * that comment from the source from `?` through the character before `>`,
-  * drops characters that are not XML 1.0 `Char`, and applies the XML
-  * comment rewrite.
+  * comments. An illegal target also becomes a comment. The comment uses the
+  * same NUL replacement as any other HTML comment: a NUL becomes U+FFFD.
+  * Conversion starts that comment from the source from `?` through the
+  * character before `>`, or through the end of input when there is no `>`,
+  * drops remaining characters that are not XML 1.0 `Char`, and applies the
+  * XML comment rewrite.
   * An HTML comment may contain
   * `--` or end with `-`; conversion rewrites those so the comment is an XML
   * comment.

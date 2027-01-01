@@ -280,6 +280,25 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(mi.childElements.head.getAttributes.exists((name, _) => name.qName == "definitionURL"))
   }
 
+  test("parseHtml lower-cases HTML attributes and adjusts foreign attribute names") {
+    def html(source: String): Xml.Element = XmlParser.parseHtmlOrThrow(source)
+    def fragment(source: String): Xml.Element =
+      XmlParser.parseHtmlFragment(source).toOption.get.flatMap(_.asElement).head
+    def names(element: Xml.Element): Seq[String] = element.getAttributes.map(_._1.qName)
+
+    Seq(html, fragment).foreach: parse =>
+      val paragraph: Xml.Element = parse("<p TITLE='x' DATA-ID='y'>z</p>")
+      assert(names(paragraph) == Seq("title", "data-id"))
+      assert(paragraph.get("TITLE").isEmpty)
+      assert(paragraph.get("title").contains("x"))
+
+      val svg: Xml.Element = parse("<svg VIEWBOX='1' PATHLENGTH='2' UNKNOWN='3' clipPathUnits='4'></svg>")
+      assert(names(svg) == Seq("viewBox", "pathLength", "unknown", "clipPathUnits"))
+
+      val math: Xml.Element = parse("<math DEFINITIONURL='1' UNKNOWN='2'></math>")
+      assert(names(math) == Seq("definitionURL", "unknown"))
+  }
+
   test("parseHtml sees a head after MathML script and keeps HTML and SVG script raw") {
     val mathHead: Xml.Element =
       XmlParser.parseHtmlOrThrow("<math><script/></math><head><title>t</title></head>")
@@ -936,6 +955,12 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(fragmentChild("<p><?1bad a\uFFFEb?></p>").getChildren.flatMap(_.asComment) == Seq("?1bad ab?"))
     assert(htmlChild("<p><?1--bad?></p>").getChildren.flatMap(_.asComment) == Seq("?1- -bad?"))
     assert(fragmentChild("<p><?1--bad?></p>").getChildren.flatMap(_.asComment) == Seq("?1- -bad?"))
+    assert(htmlChild("<p><?1bad a\u0000b?></p>").getChildren.flatMap(_.asComment) == Seq("?1bad a\uFFFDb?"))
+    assert(fragmentChild("<p><?1bad a\u0000b?></p>").getChildren.flatMap(_.asComment) == Seq("?1bad a\uFFFDb?"))
+    assert(htmlChild("<p><?xml a\u0000b?></p>").getChildren.flatMap(_.asComment) == Seq("?xml a\uFFFDb?"))
+    assert(fragmentChild("<p><?xml a\u0000b?></p>").getChildren.flatMap(_.asComment) == Seq("?xml a\uFFFDb?"))
+    assert(htmlChild("<p><?1bad").getChildren.flatMap(_.asComment) == Seq("?1bad"))
+    assert(fragmentChild("<p><?1bad").getChildren.flatMap(_.asComment) == Seq("?1bad"))
   }
 
   test("parseXml rejects U+0000, C0 controls, and duplicate attributes") {

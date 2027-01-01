@@ -6,14 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `XmlCodec` derivation rejects two child fields that can match the same
+  element when the earlier field is a sequence that takes every remaining
+  match. A later sequence after a single field of that name still derives.
+- HTML parse docs say HTML attribute names are ASCII lower-cased, SVG
+  attribute names on the WHATWG adjust-SVG list keep that spelling, MathML
+  `definitionURL` keeps its case, and every other SVG or MathML attribute
+  name is ASCII lower-cased.
+- HTML parse docs say an illegal-target `<?` comment uses the same NUL
+  replacement as any other HTML comment, then drops remaining non-`Char`
+  characters and applies the XML comment rewrite. The comment runs through
+  the character before `>`, or through the end of input when there is no `>`.
 - HTML parse docs say conversion drops characters that are not XML 1.0
   `Char`, including U+FFFE, U+FFFF, and unpaired surrogates, after the NUL
   replacement. U+007F and U+0085 stay.
 - HTML parse docs say a `<?` whose target is not an HTML
-  processing-instruction target becomes a comment. Conversion starts that
-  comment from the source from `?` through the character before `>`, drops
-  characters that are not XML 1.0 `Char`, and applies the XML comment
-  rewrite. `xml` and `xml-stylesheet` stay comments.
+  processing-instruction target becomes a comment. The comment uses the
+  same NUL replacement as any other HTML comment, then drops remaining
+  non-`Char` characters and applies the XML comment rewrite. The comment
+  runs through the character before `>`, or through the end of input when
+  there is no `>`. `xml` and `xml-stylesheet` stay comments.
 - `XmlWriterConfig` keeps `htmlNamespaceRawText` off the public constructor
   and `copy`. `HtmlXmlWriterConfig` still sets it.
 - `HtmlXmlWriterConfig` writes MathML `script` and SVG/MathML `style` as
@@ -70,7 +82,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   U+FFFE, U+FFFF, and unpaired surrogates, so the tree stays XML. U+007F
   and U+0085 stay. HTML element names are lower-cased. SVG element
   names such as `clipPath` keep their case. MathML element names are
-  lower-cased. The MathML attribute `definitionURL` keeps its case. A
+  lower-cased. HTML attribute names are ASCII lower-cased. SVG attribute
+  names on the WHATWG adjust-SVG list keep that spelling. The MathML
+  attribute `definitionURL` keeps its case. Every other SVG or MathML
+  attribute name is ASCII lower-cased. A
   prefixed name such as `tei:n` takes the URI from an in-scope
   `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
   `xmlns:prefix` undeclares that prefix, so the fallback does not apply.
@@ -80,8 +95,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   writers reject the conflicting declaration.
   A name whose parts are not XML NCNames is `Left`.
   An HTML comment that contains `--` or ends with `-` is rewritten so the
-  comment is an XML comment. SVG and MathML keep local names such as
-  `viewBox`. Default `xmlns` stays an attribute and does not bind a URI on
+  comment is an XML comment. SVG element names such as `clipPath` keep
+  their case. The SVG attribute `viewBox` keeps that spelling. Default
+  `xmlns` stays an attribute and does not bind a URI on
   an unprefixed name.
   HTML-namespace `<![CDATA[` is a comment. SVG and MathML `<![CDATA[` is
   text. jsoup is `compileOnly`, like TagSoup was.

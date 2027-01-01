@@ -576,6 +576,48 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(one.decode(parse("<TextCount>1</TextCount>")).toOption.get.n == 1)
   }
 
+  test("a sequence child name that overlaps a later field fails derivation") {
+    val bothSeq: XmlError = intercept[XmlError] {
+      XmlCodec.derived(using DupSeqBag.schema)
+    }
+    assert(bothSeq.getMessage.contains("left"), bothSeq.getMessage)
+    assert(bothSeq.getMessage.contains("right"), bothSeq.getMessage)
+    val configured: XmlError = intercept[XmlError] {
+      XmlCodec.derived(using DupSeqConfigured.schema)
+    }
+    assert(configured.getMessage.contains("left"), configured.getMessage)
+    assert(configured.getMessage.contains("right"), configured.getMessage)
+    val seqThenItem: XmlError = intercept[XmlError] {
+      XmlCodec.derived(using SeqThenItem.schema)
+    }
+    assert(seqThenItem.getMessage.contains("rest"), seqThenItem.getMessage)
+    assert(seqThenItem.getMessage.contains("head"), seqThenItem.getMessage)
+    val aliased: XmlError = intercept[XmlError] {
+      XmlCodec.derived(using DupSeqAlias.schema)
+    }
+    assert(aliased.getMessage.contains("left"), aliased.getMessage)
+    assert(aliased.getMessage.contains("right"), aliased.getMessage)
+    val prefixed: XmlError = intercept[XmlError] {
+      XmlCodec.derived(using DupSeqPrefixed.schema)
+    }
+    assert(prefixed.getMessage.contains("overlapping children"), prefixed.getMessage)
+
+    val pair: XmlCodec[ChildPair] = XmlCodec.derived(using ChildPair.schema)
+    val pairXml: String = """<ChildPair><childItem n="a"/><childItem n="b"/></ChildPair>"""
+    assert(pair.decode(parse(pairXml)).toOption.get == ChildPair(ChildItem("a"), ChildItem("b")))
+    assert(pair.decode(pair.encode(ChildPair(ChildItem("a"), ChildItem("b")))).toOption.get ==
+      ChildPair(ChildItem("a"), ChildItem("b")))
+
+    val mixed: XmlCodec[ChildMixed] = XmlCodec.derived(using ChildMixed.schema)
+    val mixedXml: String = """<ChildMixed><childItem n="a"/><childItem n="b"/></ChildMixed>"""
+    assert(mixed.decode(parse(mixedXml)).toOption.get == ChildMixed(ChildItem("a"), Seq(ChildItem("b"))))
+
+    val numbered: XmlCodec[NumberedSpans] = XmlCodec.derived(using NumberedSpans.schema)
+    val numberedXml: String =
+      """<NumberedSpans><day n="1" from="a"/><weekDay n="2" from="b"/></NumberedSpans>"""
+    assert(numbered.decode(parse(numberedXml)).toOption.get.days == Seq(NumberedSpan(1, Some("a"))))
+  }
+
   test("two Include fields fail derivation") {
     val error: XmlError = intercept[XmlError] {
       XmlCodec.derived(using TwoInclude.schema)
@@ -1496,6 +1538,56 @@ final case class NumberedSpanBag(
 ) derives CanEqual
 object NumberedSpanBag:
   given schema: Schema[NumberedSpanBag] = Schema.derived
+
+final case class ChildItem(n: String) derives CanEqual
+object ChildItem:
+  given schema: Schema[ChildItem] = Schema.derived
+
+final case class DupSeqBag(
+  left: Seq[ChildItem] = Seq.empty,
+  right: Seq[ChildItem] = Seq.empty
+) derives CanEqual
+object DupSeqBag:
+  given schema: Schema[DupSeqBag] = Schema.derived
+
+final case class DupSeqConfigured(
+  @Modifier.config(XmlCodec.Element, "item") left: Seq[ChildItem] = Seq.empty,
+  @Modifier.config(XmlCodec.Element, "item") right: Seq[ChildItem] = Seq.empty
+) derives CanEqual
+object DupSeqConfigured:
+  given schema: Schema[DupSeqConfigured] = Schema.derived
+
+final case class SeqThenItem(
+  rest: Seq[ChildItem] = Seq.empty,
+  head: ChildItem
+) derives CanEqual
+object SeqThenItem:
+  given schema: Schema[SeqThenItem] = Schema.derived
+
+final case class DupSeqAlias(
+  @Modifier.alias("item") left: Seq[ChildItem] = Seq.empty,
+  @Modifier.config(XmlCodec.Element, "item") right: Seq[ChildItem] = Seq.empty
+) derives CanEqual
+object DupSeqAlias:
+  given schema: Schema[DupSeqAlias] = Schema.derived
+
+final case class DupSeqPrefixed(
+  left: Seq[ChildItem] = Seq.empty,
+  @Modifier.config(XmlCodec.Element, "tei:childItem") right: Seq[ChildItem] = Seq.empty
+) derives CanEqual
+object DupSeqPrefixed:
+  given schema: Schema[DupSeqPrefixed] = Schema.derived
+
+final case class ChildPair(first: ChildItem, second: ChildItem) derives CanEqual
+object ChildPair:
+  given schema: Schema[ChildPair] = Schema.derived
+
+final case class ChildMixed(
+  head: ChildItem,
+  rest: Seq[ChildItem] = Seq.empty
+) derives CanEqual
+object ChildMixed:
+  given schema: Schema[ChildMixed] = Schema.derived
 
 final case class BadConfig(
   @Modifier.config("xml.nope", "") n: String
