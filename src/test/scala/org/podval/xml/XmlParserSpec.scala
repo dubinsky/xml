@@ -963,6 +963,36 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(fragmentChild("<p><?1bad").getChildren.flatMap(_.asComment) == Seq("?1bad"))
   }
 
+  test("parseHtml ends a processing instruction at > and drops an unclosed one") {
+    def htmlChild(source: String): Xml.Element = XmlParser.parseHtmlOrThrow(source)
+    def fragmentChild(source: String): Xml.Element =
+      XmlParser.parseHtmlFragment(source).toOption.get.flatMap(_.asElement).head
+
+    assert(htmlChild("<p><?foo data></p>").getChildren.flatMap(_.asProcessingInstruction) == Seq(("foo", "data")))
+    assert(fragmentChild("<p><?foo data></p>").getChildren.flatMap(_.asProcessingInstruction) == Seq(("foo", "data")))
+    assert(htmlChild("<p><?foo data?></p>").getChildren.flatMap(_.asProcessingInstruction) == Seq(("foo", "data")))
+    assert(fragmentChild("<p><?foo data?></p>").getChildren.flatMap(_.asProcessingInstruction) == Seq(("foo", "data")))
+
+    val swallowed: Xml.Element = htmlChild("<p><?foo data</p>tail")
+    assert(swallowed.getChildren.flatMap(_.asProcessingInstruction) == Seq(("foo", "data</p")))
+    assert(swallowed.getChildren.flatMap(_.asText) == Seq("tail"))
+    val swallowedFragment: Xml.Element = fragmentChild("<p><?foo data</p>tail")
+    assert(swallowedFragment.getChildren.flatMap(_.asProcessingInstruction) == Seq(("foo", "data</p")))
+    assert(swallowedFragment.getChildren.flatMap(_.asText) == Seq("tail"))
+
+    assert(htmlChild("<p>hello<?foo data").getChildren.flatMap(_.asProcessingInstruction).isEmpty)
+    assert(fragmentChild("<p>hello<?foo data").getChildren.flatMap(_.asProcessingInstruction).isEmpty)
+    assert(htmlChild("<p><?foo").getChildren.flatMap(_.asProcessingInstruction).isEmpty)
+    assert(fragmentChild("<p><?foo").getChildren.flatMap(_.asProcessingInstruction).isEmpty)
+    assert(htmlChild("<p><?foo data?").getChildren.flatMap(_.asProcessingInstruction).isEmpty)
+    assert(fragmentChild("<p><?foo data?").getChildren.flatMap(_.asProcessingInstruction).isEmpty)
+
+    assert(htmlChild("<p><?xml").getChildren.isEmpty)
+    assert(fragmentChild("<p><?xml").getChildren.isEmpty)
+    assert(htmlChild("<p><?xml data").getChildren.flatMap(_.asComment) == Seq("?xml data"))
+    assert(fragmentChild("<p><?xml data").getChildren.flatMap(_.asComment) == Seq("?xml data"))
+  }
+
   test("parseXml rejects U+0000, C0 controls, and duplicate attributes") {
     assert(XmlParser.parseXml("<p>a\u0000b</p>").isLeft)
     assert(XmlParser.parseXml("<p>a\u0001b</p>").isLeft)

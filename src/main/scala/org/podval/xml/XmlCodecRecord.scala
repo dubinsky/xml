@@ -94,24 +94,29 @@ private[xml] trait XmlCodecRecord:
                 else if text.isEmpty then info.defaultValue.getOrElse(throw XmlError("Missing text content"))
                 else info.codec.unsafeDecodeText(text)
               info.typeTag.store(regs, info.offset, value)
-            case FieldKind.Attribute(attrName) =>
-              val wanted: XmlName = XmlName.parseDeclared(attrName, nsAttrs, isAttribute = true)
+            case FieldKind.Attribute(_) =>
               // Clark identity when a URI is known (unprefixed, reserved, fallback, or record namespace).
               // Fall back to qName only when a prefixed field has no known URI.
-              def takesAttribute(key: XmlName): Boolean =
+              def takesAttribute(key: XmlName, attrName: String): Boolean =
+                val wanted: XmlName = XmlName.parseDeclared(attrName, nsAttrs, isAttribute = true)
                 key.sameAs(wanted) || (wanted.uri.isEmpty && attrName.contains(':') && key.matches(attrName))
-              attrs.collectFirst:
-                case (key, value) if takesAttribute(key) => (key, value)
-              match
-                case Some((_, raw)) =>
-                  attrs.filterInPlace((n, _) => !takesAttribute(n))
+              val matched: Seq[(XmlName, String)] = attrs.iterator.collect:
+                case (key, value) if info.attrNames.exists(takesAttribute(key, _)) => (key, value)
+              .toSeq
+              matched match
+                case Seq((_, raw)) =>
+                  val taken: XmlName = matched.head._1
+                  attrs.filterInPlace((name, _) => name != taken)
                   val decoded: Any = info.codec.unsafeDecodeText(raw)
                   info.typeTag.store(regs, info.offset, if info.optional then Some(decoded) else decoded)
-                case None =>
+                case Seq() =>
                   if info.optional then info.typeTag.store(regs, info.offset, None)
                   else info.defaultValue match
                     case Some(dv) => info.typeTag.store(regs, info.offset, dv)
-                    case None => throw XmlError(s"Missing required attribute: $attrName")
+                    case None =>
+                      throw XmlError(s"Missing required attribute: ${info.attrNames.mkString("|")}")
+                case many =>
+                  throw XmlError(s"Attribute matches ${many.map(_._1.qName).mkString(", ")}")
             case FieldKind.Include =>
               storeSeq(regs, info, includeHrefs)
             case FieldKind.Child =>
@@ -335,6 +340,9 @@ private[xml] trait XmlCodecRecord:
     val itemNames: Seq[String] =
       if codec.caseNames.nonEmpty then codec.caseNames else (itemName +: aliases).distinct
     itemNames.foreach(name => XmlCodec.requireCodecName(name, s"${recordTypeId.name}.${field.name}"))
+    val attrNames: Seq[String] = kind match
+      case FieldKind.Attribute(name) => (name +: aliases).distinct
+      case _ => Seq.empty
     FieldInfo(
       fieldName = field.name,
       kind = kind,
@@ -342,6 +350,7 @@ private[xml] trait XmlCodecRecord:
       optional = optional,
       codec = codec,
       itemNames = itemNames,
+      attrNames = attrNames,
       defaultValue = reflect.getDefaultValue,
       offset = offset,
       typeTag = registerKind(reflect),
@@ -405,15 +414,15 @@ private[xml] trait XmlCodecRecord:
       case info => info.kind match
         case FieldKind.Attribute(_) => true
         case _ => false
-    attributes.groupBy:
-      case info => info.kind match
-        case FieldKind.Attribute(name) => name
-        case _ => ""
-    .foreach: (qName, group) =>
-      if group.length > 1 then
-        throw XmlError(
-          s"$recordName: fields ${group.map(_.fieldName).mkString(", ")} bind the same attribute $qName"
-        )
+    attributes
+      .flatMap(info => info.attrNames.map(name => name -> info))
+      .groupBy(_._1)
+      .foreach: (qName, group) =>
+        val fields: Seq[FieldInfo] = group.map(_._2).distinct
+        if fields.length > 1 then
+          throw XmlError(
+            s"$recordName: fields ${fields.map(_.fieldName).mkString(", ")} bind the same attribute $qName"
+          )
     val texts: Seq[FieldInfo] = fieldInfos.toSeq.filter(_.kind == FieldKind.Text)
     if texts.length > 1 then
       throw XmlError(s"$recordName: fields ${texts.map(_.fieldName).mkString(", ")} are Text")
@@ -608,6 +617,7 @@ private[xml] trait XmlCodecRecord:
     val optional: Boolean,
     val codec: XmlCodec[Any],
     val itemNames: Seq[String],
+    val attrNames: Seq[String],
     val defaultValue: Option[Any],
     val offset: RegisterOffset,
     val typeTag: RegisterKind,

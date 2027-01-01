@@ -72,7 +72,10 @@ import java.io.StringReader
   * `parseHtmlFragment` always uses fragment semantics and returns every
   * top-level node, including text, comments, and PIs. `<?xml …?>` and
   * `<?xml-stylesheet …?>` are comments. A `<?` whose target is not an HTML
-  * processing-instruction target is also a comment. A real document is `Seq(html)`.
+  * processing-instruction target is also a comment. A legal HTML processing
+  * instruction ends at the next `>`. `?>` is accepted. A legal processing
+  * instruction with no `>` is dropped. `<?xml` or `<?xml-stylesheet` is
+  * dropped when end of input arrives before the target is finished. A real document is `Seq(html)`.
   * Empty or whitespace-only input is `Seq.empty`.
   *
   * `parseXml` / `parseResource` return the document element. Prolog/epilogue
@@ -142,7 +145,12 @@ object XmlParser:
     * the end of input when there is no `>`. U+FFFD is an XML 1.0 `Char` and
     * stays. Conversion then drops remaining characters that are not XML 1.0
     * `Char`, and applies the XML comment rewrite. A target HTML accepts stays
-    * a processing instruction, except `xml` and `xml-stylesheet`.
+    * a processing instruction, except `xml` and `xml-stylesheet`. A legal
+    * HTML processing instruction ends at the next `>`. `?>` is accepted.
+    * A legal processing instruction with no `>` is dropped. `<?xml` or
+    * `<?xml-stylesheet` is dropped when end of input arrives before the
+    * target is finished. Once that target is finished, an unclosed `xml` or
+    * `xml-stylesheet` is a comment through the end of input.
     * A prefixed name such as `tei:n` takes the URI from an in-scope
     * `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
     * `xmlns:prefix` on the element or an ancestor undeclares that prefix,
@@ -194,7 +202,12 @@ object XmlParser:
     * input when there is no `>`. U+FFFD is an XML 1.0 `Char` and stays.
     * Conversion then drops remaining characters that are not XML 1.0 `Char`,
     * and applies the XML comment rewrite. A target HTML accepts stays a
-    * processing instruction, except `xml` and `xml-stylesheet`.
+    * processing instruction, except `xml` and `xml-stylesheet`. A legal
+    * HTML processing instruction ends at the next `>`. `?>` is accepted.
+    * A legal processing instruction with no `>` is dropped. `<?xml` or
+    * `<?xml-stylesheet` is dropped when end of input arrives before the
+    * target is finished. Once that target is finished, an unclosed `xml` or
+    * `xml-stylesheet` is a comment through the end of input.
     * A prefixed name such as `tei:n` takes the URI from an in-scope
     * `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
     * `xmlns:prefix` on the element or an ancestor undeclares that prefix,

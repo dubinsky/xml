@@ -51,6 +51,11 @@ import scala.util.control.NonFatal
   * or through the end of input when there is no `>`. U+FFFD is an XML 1.0
   * `Char` and stays. Conversion then drops remaining characters that are not
   * XML 1.0 `Char`, and applies the XML comment rewrite.
+  * A legal HTML processing instruction ends at the next `>`. `?>` is
+  * accepted. A legal processing instruction with no `>` is dropped.
+  * `<?xml` or `<?xml-stylesheet` is dropped when end of input arrives
+  * before the target is finished. Once that target is finished, an unclosed
+  * `xml` or `xml-stylesheet` is a comment through the end of input.
   * An HTML comment may contain
   * `--` or end with `-`; conversion rewrites those so the comment is an XML
   * comment.

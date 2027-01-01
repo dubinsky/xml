@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `XmlCodec` decode accepts an attribute `@Modifier.alias` and still encodes
+  the primary attribute name. Derivation rejects two attribute fields that
+  share a primary name or an alias. Decode fails when more than one accepted
+  name of one attribute field is present.
+- `XmlCodec` docs say each `@Modifier.alias` is an extra decode name, encode
+  writes the primary name, and a child with `caseNames` accepts only those
+  case names.
+- HTML parse docs say a legal processing instruction ends at the next `>`,
+  `?>` is accepted, a legal processing instruction with no `>` is dropped,
+  and `<?xml` or `<?xml-stylesheet` is dropped when end of input arrives
+  before the target is finished.
+- `HtmlXmlWriterConfig` rejects a processing instruction whose data contains
+  `>`. `XmlWriterConfig.Plain` still writes it.
 - `XmlCodec` derivation rejects two child fields that can match the same
   element when the earlier field is a sequence that takes every remaining
   match. A later sequence after a single field of that name still derives.
@@ -13,11 +26,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   attribute names on the WHATWG adjust-SVG list keep that spelling, MathML
   `definitionURL` keeps its case, and every other SVG or MathML attribute
   name is ASCII lower-cased.
-- HTML parse docs say an illegal-target `<?` comment uses the same NUL
-  replacement as any other HTML comment, so a NUL is already U+FFFD and
-  stays. Conversion then drops remaining non-`Char` characters and applies
-  the XML comment rewrite. The comment runs from `?` through the character
-  before `>`, or through the end of input when there is no `>`.
 - HTML parse docs say conversion drops characters that are not XML 1.0
   `Char`, including U+FFFE, U+FFFF, and unpaired surrogates, after the NUL
   replacement. U+007F and U+0085 stay.

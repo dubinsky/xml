@@ -566,6 +566,67 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(distinct.decode(parse("""<TwoAttrs ident="a" other="b"/>""")).toOption.get == TwoAttrs("a", "b"))
   }
 
+  test("an attribute alias decodes and encode writes the primary name") {
+    val codec: XmlCodec[AttrAlias] = XmlCodec.derived(using AttrAlias.schema)
+    assert(codec.decode(parse("""<AttrAlias id="x"/>""")).toOption.get == AttrAlias("x"))
+    assert(codec.decode(parse("""<AttrAlias ident="x"/>""")).toOption.get == AttrAlias("x"))
+    val encoded: Xml.Element = codec.encode(AttrAlias("x"))
+    assert(encoded.get("id").contains("x"))
+    assert(encoded.get("ident").isEmpty)
+
+    val explicit: XmlCodec[ExplicitAttrAlias] = XmlCodec.derived(using ExplicitAttrAlias.schema)
+    assert(explicit.decode(parse("""<ExplicitAttrAlias ident="x"/>""")).toOption.get == ExplicitAttrAlias("x"))
+    assert(explicit.encode(ExplicitAttrAlias("x")).get("id").contains("x"))
+
+    val renamed: XmlCodec[RenamedAttrAlias] = XmlCodec.derived(using RenamedAttrAlias.schema)
+    assert(renamed.decode(parse("""<RenamedAttrAlias n="x"/>""")).toOption.get == RenamedAttrAlias("x"))
+    assert(renamed.decode(parse("""<RenamedAttrAlias ident="x"/>""")).toOption.get == RenamedAttrAlias("x"))
+    assert(renamed.decode(parse("""<RenamedAttrAlias label="x"/>""")).isLeft)
+    assert(renamed.encode(RenamedAttrAlias("x")).get("n").contains("x"))
+
+    val two: XmlCodec[TwoAttrAlias] = XmlCodec.derived(using TwoAttrAlias.schema)
+    assert(two.decode(parse("""<TwoAttrAlias ident="x"/>""")).toOption.get == TwoAttrAlias("x"))
+    assert(two.decode(parse("""<TwoAttrAlias key="x"/>""")).toOption.get == TwoAttrAlias("x"))
+    assert(two.encode(TwoAttrAlias("x")).get("id").contains("x"))
+
+    val both: Either[XmlError, AttrAlias] = codec.decode(parse("""<AttrAlias id="x" ident="y"/>"""))
+    assert(both.swap.toOption.get.getMessage.contains("id"), both.toString)
+    assert(both.swap.toOption.get.getMessage.contains("ident"), both.toString)
+
+    val optional: XmlCodec[OptionalAttrAlias] = XmlCodec.derived(using OptionalAttrAlias.schema)
+    assert(optional.decode(parse("""<OptionalAttrAlias ident="x"/>""")).toOption.get == OptionalAttrAlias(Some("x")))
+    assert(optional.decode(parse("<OptionalAttrAlias/>")).toOption.get == OptionalAttrAlias(None))
+
+    val collision: XmlError = intercept[XmlError] {
+      XmlCodec.derived(using AliasAttrCollision.schema)
+    }
+    assert(collision.getMessage.contains("id"), collision.getMessage)
+    assert(collision.getMessage.contains("other"), collision.getMessage)
+  }
+
+  test("a child alias decodes and encode writes the primary name") {
+    val primitive: XmlCodec[PrimAliasChild] = XmlCodec.derived(using PrimAliasChild.schema)
+    assert(primitive.decode(parse("<PrimAliasChild><title>t</title></PrimAliasChild>")).toOption.get == PrimAliasChild("t"))
+    assert(primitive.decode(parse("<PrimAliasChild><aka>t</aka></PrimAliasChild>")).toOption.get == PrimAliasChild("t"))
+    assert(primitive.encode(PrimAliasChild("t")).childElements.map(_.getName.qName) == Seq("title"))
+
+    val record: XmlCodec[RecordAliasChild] = XmlCodec.derived(using RecordAliasChild.schema)
+    assert(record.decode(parse("""<RecordAliasChild><heading n="a"/></RecordAliasChild>""")).toOption.get == RecordAliasChild(Heading("a")))
+    assert(record.decode(parse("""<RecordAliasChild><aka n="a"/></RecordAliasChild>""")).toOption.get == RecordAliasChild(Heading("a")))
+    assert(record.decode(parse("""<RecordAliasChild><title n="a"/></RecordAliasChild>""")).isLeft)
+    assert(record.encode(RecordAliasChild(Heading("a"))).childElements.map(_.getName.qName) == Seq("heading"))
+
+    val sequence: XmlCodec[SeqAliasChild] = XmlCodec.derived(using SeqAliasChild.schema)
+    assert(sequence.decode(parse("""<SeqAliasChild><childItem n="a"/></SeqAliasChild>""")).toOption.get.items == Seq(ChildItem("a")))
+    assert(sequence.decode(parse("""<SeqAliasChild><aka n="a"/></SeqAliasChild>""")).toOption.get.items == Seq(ChildItem("a")))
+    assert(sequence.encode(SeqAliasChild(Seq(ChildItem("a")))).childElements.map(_.getName.qName) == Seq("childItem"))
+
+    val variant: XmlCodec[VariantAliasChild] = XmlCodec.derived(using VariantAliasChild.schema)
+    assert(variant.decode(parse("""<VariantAliasChild><positive n="1"/></VariantAliasChild>""")).toOption.get.part == Positive(1))
+    assert(variant.decode(parse("""<VariantAliasChild><aka n="1"/></VariantAliasChild>""")).isLeft)
+    assert(variant.encode(VariantAliasChild(Positive(1))).childElements.map(_.getName.qName) == Seq("positive"))
+  }
+
   test("two Text fields fail derivation") {
     val error: XmlError = intercept[XmlError] {
       XmlCodec.derived(using TwoText.schema)
@@ -1127,6 +1188,11 @@ final class XmlCodecSpec extends AnyFunSuite:
       XmlCodec.derived(element = "1bad")(using Language.schema)
     }
     assert(elementError.getMessage.contains("NCName"), elementError.getMessage)
+
+    val aliasError: XmlError = intercept[XmlError] {
+      XmlCodec.derived(using BadAliasName.schema)
+    }
+    assert(aliasError.getMessage.contains("NCName"), aliasError.getMessage)
   }
 
   test("XmlTag.toName outside names fails encode") {
@@ -1287,6 +1353,79 @@ final case class TwoAttrs(
 ) derives CanEqual
 object TwoAttrs:
   given schema: Schema[TwoAttrs] = Schema.derived
+
+final case class AttrAlias(
+  @Modifier.alias("ident") id: String
+) derives CanEqual
+object AttrAlias:
+  given schema: Schema[AttrAlias] = Schema.derived
+
+final case class ExplicitAttrAlias(
+  @Modifier.config(XmlCodec.Attribute, "id")
+  @Modifier.alias("ident")
+  key: String
+) derives CanEqual
+object ExplicitAttrAlias:
+  given schema: Schema[ExplicitAttrAlias] = Schema.derived
+
+final case class RenamedAttrAlias(
+  @Modifier.rename("n")
+  @Modifier.alias("ident")
+  label: String
+) derives CanEqual
+object RenamedAttrAlias:
+  given schema: Schema[RenamedAttrAlias] = Schema.derived
+
+final case class TwoAttrAlias(
+  @Modifier.alias("ident")
+  @Modifier.alias("key")
+  id: String
+) derives CanEqual
+object TwoAttrAlias:
+  given schema: Schema[TwoAttrAlias] = Schema.derived
+
+final case class OptionalAttrAlias(
+  @Modifier.alias("ident") id: Option[String] = None
+) derives CanEqual
+object OptionalAttrAlias:
+  given schema: Schema[OptionalAttrAlias] = Schema.derived
+
+final case class AliasAttrCollision(
+  @Modifier.alias("other") id: String,
+  other: String
+) derives CanEqual
+object AliasAttrCollision:
+  given schema: Schema[AliasAttrCollision] = Schema.derived
+
+final case class Heading(n: String) derives CanEqual
+object Heading:
+  given schema: Schema[Heading] = Schema.derived
+
+final case class PrimAliasChild(
+  @Modifier.config(XmlCodec.Element, "")
+  @Modifier.alias("aka")
+  title: String
+) derives CanEqual
+object PrimAliasChild:
+  given schema: Schema[PrimAliasChild] = Schema.derived
+
+final case class RecordAliasChild(
+  @Modifier.alias("aka") title: Heading
+) derives CanEqual
+object RecordAliasChild:
+  given schema: Schema[RecordAliasChild] = Schema.derived
+
+final case class SeqAliasChild(
+  @Modifier.alias("aka") items: Seq[ChildItem] = Seq.empty
+) derives CanEqual
+object SeqAliasChild:
+  given schema: Schema[SeqAliasChild] = Schema.derived
+
+final case class VariantAliasChild(
+  @Modifier.alias("aka") part: Part
+) derives CanEqual
+object VariantAliasChild:
+  given schema: Schema[VariantAliasChild] = Schema.derived
 
 final case class TwoText(
   @Modifier.config(XmlCodec.Text, "") opening: String,
@@ -1994,6 +2133,12 @@ final case class BadChildName(
 ) derives CanEqual
 object BadChildName:
   given schema: Schema[BadChildName] = Schema.derived
+
+final case class BadAliasName(
+  @Modifier.alias("1bad") id: String
+) derives CanEqual
+object BadAliasName:
+  given schema: Schema[BadAliasName] = Schema.derived
 
 enum BadTagKind derives CanEqual:
   case One
