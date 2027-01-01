@@ -74,7 +74,9 @@ private[xml] object HtmlJsoup:
 
   /** A real document stays `html`: `html` attributes, `body` attributes, an
     * explicit `<head` start tag, authored `html` with an explicit `head`, or
-    * empty `<html></html>`.
+    * empty `<html></html>`. A leftover `U+FEFF` in `body` does not stop
+    * authored empty `<html></html>` from being a document; the returned
+    * `html` is empty.
     * jsoup always synthesizes `head` and `body`, so that pair alone is not a
     * document. A synthesized `head` from `<style>`, `<title>`, `<meta>`,
     * `<link>`, or `<base>` is not a document.
@@ -120,20 +122,33 @@ private[xml] object HtmlJsoup:
         root.childElements.exists(child => child.isElement(XmlElement.Body) && child.getAttributes.nonEmpty) ||
         (hasAsciiStartTag(source, "html") && hasAsciiStartTag(source, "head")) ||
         hasAsciiStartTag(source, "head") ||
-        (isEmptyHtmlDocument(root) && hasAsciiStartTag(source, "html"))
+        (isEmptyHtmlDocument(root, source) && hasAsciiStartTag(source, "html"))
     )
 
   private def documentRoot(root: Xml.Element, source: String): Xml.Element =
-    if isEmptyHtmlDocument(root) && !hasAsciiStartTag(source, "head") && !hasAsciiStartTag(source, "body")
+    if isEmptyHtmlDocument(root, source) && !hasAsciiStartTag(source, "head") && !hasAsciiStartTag(source, "body")
     then root.setChildren(Seq.empty)
     else root
 
-  private def isEmptyHtmlDocument(root: Xml.Element): Boolean =
+  /** Empty `html`, or authored empty `<html></html>` whose `body` holds only leftover `U+FEFF`.
+    * The leftover-BOM case requires no `html` attributes and no `head` or `body` start tag,
+    * and attribute-less `head`/`body`. An authored `<body>` start tag stays outside that case.
+    */
+  private def isEmptyHtmlDocument(root: Xml.Element, source: String): Boolean =
+    val allowBomOnlyBody: Boolean =
+      !htmlStartTagHasAttribute(source) &&
+        !hasAsciiStartTag(source, "head") &&
+        !hasAsciiStartTag(source, "body")
     root.getAttributes.isEmpty &&
       root.childElements.nonEmpty &&
       root.childElements.forall: child =>
         (child.isElement(XmlElement.Head) || child.isElement(XmlElement.Body)) &&
-          child.getAttributes.isEmpty && child.getChildren.isEmpty
+          child.getAttributes.isEmpty &&
+          (child.getChildren.isEmpty || (allowBomOnlyBody && child.isElement(XmlElement.Body) && bomOnly(child)))
+
+  private def bomOnly(body: Xml.Element): Boolean =
+    body.getChildren.nonEmpty && body.getChildren.forall: node =>
+      node.asText.exists(text => text.nonEmpty && text.forall(_ == '\uFEFF'))
 
   // jsoup puts phrasing under body, head-only content under head, and a
   // frameset beside them.
@@ -606,8 +621,9 @@ private[xml] object HtmlJsoup:
     loop(source.drop(from), quote = 0, afterEquals = false)
 
   /** HTML prolog scan for a doctype internal subset.
-    * `prepare` drops one leading `U+FEFF`. The scan then drops every remaining
-    * leading `U+FEFF`. Comments, PIs, and bogus
+    * `prepare` drops one leading `U+FEFF`. The scan then skips `U+FEFF`
+    * wherever it skips whitespace, including after comments, PIs, bogus
+    * declarations, and a doctype without a subset. Comments, PIs, and bogus
     * `<!` declarations are skipped. jsoup 1.24.1
     * `MarkupDeclarationOpen` turns `<!foo>` and HTML `<![CDATA[` into a bogus
     * comment that ends at `>`. A doctype without a subset is skipped so a
@@ -618,7 +634,7 @@ private[xml] object HtmlJsoup:
     val source: String = prepare(content).dropWhile(_ == '\uFEFF')
     @scala.annotation.tailrec
     def loop(rest: String): Boolean =
-      val trimmed: String = rest.dropWhile(c => c <= ' ')
+      val trimmed: String = rest.dropWhile(c => c <= ' ' || c == '\uFEFF')
       if trimmed.startsWith("<!--") then loop(source.drop(commentEnd(source, source.length - trimmed.length)))
       else if trimmed.startsWith("<?") then
         loop(source.drop(piEnd(source, source.length - trimmed.length + 2)))

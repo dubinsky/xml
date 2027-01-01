@@ -548,6 +548,16 @@ final class XmlParserSpec extends AnyFunSuite:
     val oneBomSubset: Either[XmlError, Xml.Element] =
       XmlParser.parseHtml("\uFEFF<!DOCTYPE html []><p>a</p>")
     assert(oneBomSubset.swap.toOption.get.getMessage.contains("internal subset"))
+    Seq(
+      " \uFEFF<!DOCTYPE html []><p>a</p>",
+      "\t\uFEFF<!DOCTYPE html []><p>a</p>",
+      "<!--c-->\uFEFF<!DOCTYPE html []><p>a</p>",
+      "\uFEFF\r\n\uFEFF<!DOCTYPE html []><p>a</p>"
+    ).foreach: input =>
+      val html: Either[XmlError, Xml.Element] = XmlParser.parseHtml(input)
+      assert(html.swap.toOption.get.getMessage.contains("internal subset"), html.toString)
+      val fragment: Either[XmlError, Xml.Nodes] = XmlParser.parseHtmlFragment(input)
+      assert(fragment.swap.toOption.get.getMessage.contains("internal subset"), fragment.toString)
   }
 
   test("parseHtml unwraps a head-less attribute-less html/body document") {
@@ -808,6 +818,9 @@ final class XmlParserSpec extends AnyFunSuite:
     val spaced: Either[XmlError, Xml.Element] = XmlParser.parseXml("<!DOCTYPE x [ ]><x/>")
     assert(spaced.isLeft)
     assert(spaced.swap.toOption.get.getMessage.contains("internal subset"))
+    val threeBom: Either[XmlError, Xml.Element] =
+      XmlParser.parseXml("\uFEFF\uFEFF\uFEFF<!DOCTYPE x []><x/>")
+    assert(threeBom.swap.toOption.get.getMessage.contains("internal subset"), threeBom.toString)
   }
 
   test("parseXml rejects an internal-subset entity expansion bomb") {
@@ -1052,6 +1065,12 @@ final class XmlParserSpec extends AnyFunSuite:
     val emptyHtml: Xml.Element = XmlParser.parseHtmlOrThrow("<html></html>")
     assert(emptyHtml.isElement(XmlElement.Html))
     assert(emptyHtml.getChildren.isEmpty)
+    val twoBomEmpty: Xml.Element = XmlParser.parseHtmlOrThrow("\uFEFF\uFEFF<html></html>")
+    assert(twoBomEmpty.isElement(XmlElement.Html))
+    assert(twoBomEmpty.getChildren.isEmpty)
+    val twoBomEmptyFragment: Xml.Nodes = XmlParser.parseHtmlFragment("\uFEFF\uFEFF<html></html>").toOption.get
+    assert(twoBomEmptyFragment.flatMap(_.asElement).map(_.getName.localName) == Seq("html"))
+    assert(twoBomEmptyFragment.flatMap(_.asElement).head.getChildren.isEmpty)
     val authored: Xml.Element =
       XmlParser.parseHtmlOrThrow("<html><head></head><body><p>a</p></body></html>")
     assert(authored.isElement(XmlElement.Html))

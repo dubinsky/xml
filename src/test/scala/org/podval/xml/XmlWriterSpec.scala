@@ -727,6 +727,21 @@ final class XmlWriterSpec extends AnyFunSuite:
     )
     val defaultError: XmlError = intercept[XmlError](render(badDefault))
     assert(defaultError.getMessage.contains("Conflicting default namespace"), defaultError.getMessage)
+
+    val tei: String = "http://www.tei-c.org/ns/1.0"
+    val conflict: Xml.Element = Xml.element(
+      XmlName("p", Some(XmlNamespace(tei, Some("tei")))),
+      Seq(XmlAttribute.Xmlns("tei").name -> "http://example.org/other"),
+      Seq(Xml.text("a"))
+    )
+    val touched: Xml.Element = conflict.set("id", "x")
+    assert(touched.getName.uri.contains(tei))
+    val setError: XmlError = intercept[XmlError](render(touched))
+    assert(setError.getMessage.contains("Conflicting binding for prefix tei"), setError.getMessage)
+    val renamed: Xml.Element = conflict.rename("tei:div")
+    assert(renamed.getName.uri.contains(tei))
+    val renameError: XmlError = intercept[XmlError](render(renamed))
+    assert(renameError.getMessage.contains("Conflicting binding for prefix tei"), renameError.getMessage)
   }
 
   test("carriage returns in mixed content are normalized to spaces") {

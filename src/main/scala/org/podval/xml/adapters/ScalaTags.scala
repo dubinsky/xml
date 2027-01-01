@@ -13,6 +13,7 @@ import scalatags.text.{Builder, Frag}
 // `raw` is unparsed markup and is dropped.
 // Text has no namespace scope; a URI is kept with an xmlns attribute.
 // A declaration that disagrees with the name URI is rejected.
+// Two names that share a prefix and disagree on URI are rejected.
 // ScalaTags has no parser, so generating HTML wrappers for XML parsed from
 // files is awkward (https://github.com/lihaoyi/scalatags/issues/102).
 // A second HTML AST, including zio-blocks-html as a construction-only tree,
