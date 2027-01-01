@@ -256,10 +256,19 @@ final class XmlParserSpec extends AnyFunSuite:
     val boundId: XmlName =
       emptyXml.getAttributes.collectFirst { case (name, _) if name.qName == "xml:id" => name }.get
     assert(boundId.uri.contains(XmlNamespace.xml.uri))
+    assert(emptyXml.getAttributes.exists((name, value) => name.qName == "xmlns:xml" && value.isEmpty))
     val htmlXmlConflict: XmlError = intercept[XmlError](HtmlXmlWriterConfig.render(emptyXml))
     assert(htmlXmlConflict.getMessage.contains("Conflicting binding"), htmlXmlConflict.getMessage)
     val plainXmlConflict: XmlError = intercept[XmlError](XmlWriterConfig.Plain.render(emptyXml))
     assert(plainXmlConflict.getMessage.contains("Conflicting binding"), plainXmlConflict.getMessage)
+
+    val loneXml: Xml.Element = XmlParser.parseHtmlOrThrow("""<p xmlns:xml="">a</p>""")
+    assert(!loneXml.getAttributes.exists((name, _) => name.qName == "xmlns:xml"))
+    assert(HtmlXmlWriterConfig.render(loneXml).contains("<p>a</p>"))
+
+    val descendantXml: Xml.Element =
+      XmlParser.parseHtmlOrThrow("""<div xmlns:xml=""><p xml:id="n1">a</p></div>""")
+    assert(descendantXml.getAttributes.exists((name, value) => name.qName == "xmlns:xml" && value.isEmpty))
   }
 
   test("parseHtml keeps SVG element case and lower-cases MathML element names") {
@@ -283,7 +292,31 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(nested.childElements.head.childElements.map(_.getName.localName) == Seq("mi"))
     assert(XmlParser.parseHtmlOrThrow("""<script>var x = '<head>';</script>""").isElement(XmlElement.Script))
     assert(XmlParser.parseHtmlOrThrow("""<svg><script>var x = '<head>';</script></svg>""").isNamed("svg"))
-    assert(XmlParser.parseHtmlOrThrow("<svg><script/></svg><head><title>t</title></head>").isNamed("svg"))
+    assert(XmlParser.parseHtmlOrThrow("<svg><script/></svg><head><title>t</title></head>").isElement(XmlElement.Html))
+    val svgPairHead: Xml.Element =
+      XmlParser.parseHtmlOrThrow("<svg><script></script></svg><head><title>t</title></head>")
+    assert(svgPairHead.isElement(XmlElement.Html))
+  }
+
+  test("parseHtml keeps markup after a self-closed SVG script") {
+    val fragment: Either[XmlError, Xml.Element] = XmlParser.parseHtml("<svg><script/></svg><p>keep</p>")
+    assert(fragment.isLeft)
+    assert(fragment.swap.toOption.get.getMessage.contains("Multiple top-level elements"))
+    val nodes: Xml.Nodes =
+      XmlParser.parseHtmlFragment("<svg><script/></svg><p>keep</p>").toOption.get
+    assert(nodes.flatMap(_.asElement).map(_.getName.localName) == Seq("svg", "p"))
+    val withSrc: Xml.Nodes =
+      XmlParser.parseHtmlFragment("<svg><script src='a.js'/></svg><p>keep</p>").toOption.get
+    assert(withSrc.flatMap(_.asElement).map(_.getName.localName) == Seq("svg", "p"))
+    val document: Xml.Element = XmlParser.parseHtmlOrThrow(
+      "<html><head></head><body><svg><script/></svg><p>keep</p></body></html>"
+    )
+    val body: Xml.Element = document.childElements.find(_.isElement(XmlElement.Body)).get
+    assert(body.childElements.map(_.getName.localName) == Seq("svg", "p"))
+    assert(body.childElements.last.getText == "keep")
+    val htmlScript: Xml.Element = XmlParser.parseHtmlOrThrow("<script/><p>keep</p>")
+    assert(htmlScript.isElement(XmlElement.Script))
+    assert(htmlScript.getText.contains("<p>keep</p>"))
   }
 
   test("parseHtml parses a fragment") {
@@ -798,6 +831,24 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(XmlParser.parseHtmlOrThrow("<svg><![CDATA[a\u0000b]]></svg>").getText == "a\uFFFDb")
     assert(XmlParser.parseHtmlOrThrow("<math>a\u0000b</math>").getText == "a\uFFFDb")
     assert(XmlParser.parseHtmlOrThrow("<math><![CDATA[a\u0000b]]></math>").getText == "a\uFFFDb")
+    assert(XmlParser.parseHtmlOrThrow("<math><mrow>a\u0000b</mrow></math>").getText == "a\uFFFDb")
+    assert(XmlParser.parseHtmlOrThrow("<math><script>a\u0000b</script></math>").getText == "a\uFFFDb")
+    assert(XmlParser.parseHtmlOrThrow("<math><mi>a\u0000b</mi></math>").getText == "ab")
+    assert(XmlParser.parseHtmlOrThrow("<math><mn>a\u0000b</mn></math>").getText == "ab")
+    assert(XmlParser.parseHtmlOrThrow("<math><mo>a\u0000b</mo></math>").getText == "ab")
+    assert(XmlParser.parseHtmlOrThrow("<math><ms>a\u0000b</ms></math>").getText == "ab")
+    assert(XmlParser.parseHtmlOrThrow("<math><mtext>a\u0000b</mtext></math>").getText == "ab")
+    assert(XmlParser.parseHtmlOrThrow("<svg><foreignObject>a\u0000b</foreignObject></svg>").getText == "ab")
+    assert(XmlParser.parseHtmlOrThrow("<svg><title>a\u0000b</title></svg>").getText == "ab")
+    assert(XmlParser.parseHtmlOrThrow("<svg><desc>a\u0000b</desc></svg>").getText == "ab")
+    assert(
+      XmlParser.parseHtmlOrThrow("<math><annotation-xml encoding='text/html'>a\u0000b</annotation-xml></math>").getText
+        == "ab"
+    )
+    assert(XmlParser.parseHtmlOrThrow("<math><annotation-xml>a\u0000b</annotation-xml></math>").getText == "a\uFFFDb")
+    assert(XmlParser.parseHtmlOrThrow("<math><mi><mglyph>a\u0000b</mglyph></mi></math>").getText == "a\uFFFDb")
+    assert(XmlParser.parseHtmlOrThrow("<math><mi><![CDATA[a\u0000b]]></mi></math>").getText == "ab")
+    assert(XmlParser.parseHtmlOrThrow("<math><mrow><![CDATA[a\u0000b]]></mrow></math>").getText == "a\uFFFDb")
     assert(XmlParser.parseHtmlOrThrow("<plaintext>a\u0000b").getText == "a\uFFFDb")
     assert(XmlParser.parseHtmlOrThrow("<iframe>a\u0000b</iframe>").getText == "a\uFFFDb")
     val piNul: Xml.Nodes = XmlParser.parseHtmlFragment("<p><?pi a\u0000b?></p>").toOption.get

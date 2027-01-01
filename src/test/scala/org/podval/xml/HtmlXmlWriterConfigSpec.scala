@@ -248,6 +248,35 @@ final class HtmlXmlWriterConfigSpec extends AnyFunSuite:
     assert(!dumped.contains("<script/>"), dumped)
   }
 
+  test("MathML script and SVG or MathML style write child end tags") {
+    val mathScript: Xml.Element = XmlParser.parseHtmlOrThrow("<math><script><mi>x</mi></script></math>")
+    val mathDump: String = render(mathScript)
+    assert(mathDump.contains("<mi>x</mi>"), mathDump)
+    assert(!mathDump.contains("<\\/mi>"), mathDump)
+    assert(XmlParser.parseHtmlOrThrow(mathDump).childElements.head.childElements.map(_.getName.localName) == Seq("mi"))
+
+    val nested: String = render(XmlParser.parseHtmlOrThrow("<math><script><mrow><mi>x</mi></mrow></script></math>"))
+    assert(nested.contains("</mrow>"), nested)
+    assert(!nested.contains("<\\/mrow>"), nested)
+
+    val svgStyle: String = render(XmlParser.parseHtmlOrThrow("<svg><style><g></g></style></svg>"))
+    assert(svgStyle.contains("<g></g>"), svgStyle)
+    assert(!svgStyle.contains("<\\/g>"), svgStyle)
+
+    val mathStyle: String = render(XmlParser.parseHtmlOrThrow("<math><style><mrow></mrow></style></math>"))
+    assert(mathStyle.contains("<mrow></mrow>"), mathStyle)
+    assert(!mathStyle.contains("<\\/mrow>"), mathStyle)
+
+    val svgScript: String = render(XmlParser.parseHtmlOrThrow("<svg><script>a < b</script></svg>"))
+    assert(svgScript.contains("a < b"), svgScript)
+    assert(!svgScript.contains("a &lt; b"), svgScript)
+
+    val htmlInMath: String =
+      render(XmlParser.parseHtmlOrThrow("<math><mtext><script>a < b</script></mtext></math>"))
+    assert(htmlInMath.contains("a < b"), htmlInMath)
+    assert(!htmlInMath.contains("a &lt; b"), htmlInMath)
+  }
+
   test("root script is not mixed-tokenized") {
     val dumped: String = render(
       Xml.element(XmlElement.Script).setText("foo bar baz quux"),

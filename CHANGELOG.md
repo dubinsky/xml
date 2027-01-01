@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- `HtmlXmlWriterConfig` writes MathML `script` and SVG/MathML `style` as
+  markup. HTML `script`/`style` and SVG `script` stay raw text.
+- HTML parse docs say a NUL is dropped at HTML integration points and
+  MathML text integration points, and becomes U+FFFD in foreign SVG or
+  MathML text and CDATA.
+- `parseHtml` and `parseHtmlFragment` rewrite a self-closed SVG `script`
+  to `<script …></script>` before the jsoup 1.24.1 parse, so following
+  markup is kept. The document scan does not skip that self-closed tag.
+- HTML conversion drops a lone empty `xmlns:xml` declaration. An empty
+  `xmlns:xml` stays when that element or a descendant has an `xml:*` name,
+  and the writers reject the conflicting declaration.
 - `parseHtml` and `parseHtmlFragment` skip `script` as raw text only where
   jsoup 1.24.1 enters script data: HTML `script` and SVG `script`. MathML
   `script` is ordinary markup, so
@@ -41,15 +52,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   comments. The first duplicate attribute wins. CR and CRLF become LF. C0
   controls other than tab and LF are dropped so the tree stays XML. A NUL
   becomes U+FFFD in an attribute, a comment, RCDATA, a raw-text element,
-  plaintext, and SVG or MathML text and CDATA. A NUL in ordinary HTML text
-  and in a PI is dropped. HTML element names are lower-cased. SVG element
+  plaintext, and foreign SVG or MathML text and CDATA. A NUL in ordinary
+  HTML text, in a PI, at an HTML integration point, and at a MathML text
+  integration point is dropped. HTML element names are lower-cased. SVG element
   names such as `clipPath` keep their case. MathML element names are
   lower-cased. The MathML attribute `definitionURL` keeps its case. A
   prefixed name such as `tei:n` takes the URI from an in-scope
   `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
   `xmlns:prefix` undeclares that prefix, so the fallback does not apply.
   The reserved `xml` prefix is the exception: Namespaces in XML forbids
-  undeclaring it, so an empty `xmlns:xml` leaves `xml:*` bound and the
+  undeclaring it, so an empty `xmlns:xml` leaves `xml:*` bound. A lone
+  empty `xmlns:xml` is dropped. When an `xml:*` name is present, the
   writers reject the conflicting declaration.
   A name whose parts are not XML NCNames is `Left`.
   An HTML comment that contains `--` or ends with `-` is rewritten so the
