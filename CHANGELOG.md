@@ -15,8 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   `<?` that becomes a comment may sit beside that element. A real HTML
   document still returns `html`.
 - `XmlCodec` Scaladoc and the README Codec section describe enumeration
-  binding: default case names, case-level `Element` and `rename`, root
-  encode and decode, child tags, and attribute or text values.
+  binding: default case names, including trailing `Dto` removal, case-level
+  `Element` and `rename`, root encode and decode, child tags, and attribute
+  or text values. Root decode of a case-named element ignores attributes
+  and content. The wrapper form uses only trimmed character data.
 - `XmlCodec` Scaladoc states the child `@Modifier.alias` rule once for every
   child field, including the `caseNames` exception.
 - `XmlCodec` decode accepts an attribute `@Modifier.alias` and still encodes

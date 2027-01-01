@@ -1115,6 +1115,12 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(unclosed.getText == "a")
     val leadingClosedByTag: Either[XmlError, Xml.Element] = XmlParser.parseHtml("<?pi <p>a</p>")
     assert(leadingClosedByTag.isLeft)
+    val leadingNodes: Xml.Nodes = XmlParser.parseHtmlFragment("<?pi <p>a</p>").toOption.get
+    assert(leadingNodes.flatMap(_.asProcessingInstruction).exists(_._2.contains("<p")), leadingNodes.toString)
+    assert(leadingNodes.flatMap(_.asText).exists(_.contains("a")), leadingNodes.toString)
+    val finishedXml: Xml.Element = XmlParser.parseHtmlOrThrow("<p>a</p><?xml data")
+    assert(finishedXml.isElement(XmlElement.P))
+    assert(finishedXml.getText == "a")
 
     val document: Xml.Element = XmlParser.parseHtmlOrThrow(
       "<!DOCTYPE html><html><head></head><body><p>a</p></body></html><?pi d?>"

@@ -69,7 +69,7 @@ Encode writes the primary name.
 A child whose codec has `caseNames` accepts only those case names.
 Otherwise the Scala field name is a decode name only when it is the primary name or an alias.
 A derived enumeration binds by case name.
-The default case name lower-cases the first character, and two leading capitals stay (`Red` is `red`, `HTTP` stays `HTTP`).
+The default case name follows the record-tag rule: a trailing `Dto` is removed, the first character is lower-cased, and two leading capitals stay (`Red` is `red`, `RedDto` is `red`, `HTTP` stays `HTTP`).
 A case-level `@Modifier.config(XmlCodec.Element, …)` names that case.
 A case-level `@Modifier.rename` does not.
 Root encode writes an empty element named by the case.
