@@ -319,6 +319,31 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(htmlScript.getText.contains("<p>keep</p>"))
   }
 
+  test("parseHtml does not rewrite a self-closed SVG script outside SVG script markup") {
+    val commented: Xml.Nodes =
+      XmlParser.parseHtmlFragment("<svg><!-- <script/> --><g></g></svg>").toOption.get
+    val svg: Xml.Element = commented.flatMap(_.asElement).head
+    assert(svg.getChildren.flatMap(_.asComment).exists(_.contains("<script/>")))
+    assert(svg.childElements.map(_.getName.localName) == Seq("g"))
+
+    val cdata: Xml.Element =
+      XmlParser.parseHtmlOrThrow("<svg><![CDATA[<script/></svg><p>keep</p>]]></svg>")
+    assert(cdata.getText.contains("<script/>"))
+    assert(cdata.childElements.isEmpty)
+
+    val attributed: Xml.Nodes =
+      XmlParser.parseHtmlFragment("""<p title="<svg><script/></svg>"></p><div>keep</div>""").toOption.get
+    assert(attributed.flatMap(_.asElement).map(_.getName.localName) == Seq("p", "div"))
+    assert(attributed.flatMap(_.asElement).head.get("title").contains("<svg><script/></svg>"))
+
+    val raw: Xml.Element = XmlParser.parseHtmlOrThrow("<script>var x = '<svg><script/></svg>';</script>")
+    assert(raw.getText.contains("<svg><script/></svg>"))
+
+    val htmlNs: Xml.Element = XmlParser.parseHtmlOrThrow("<div><script/><p>keep</p></div>")
+    assert(htmlNs.childElements.head.isElement(XmlElement.Script))
+    assert(htmlNs.getText.contains("<p>keep</p>"))
+  }
+
   test("parseHtml parses a fragment") {
     val xml: Xml.Element = XmlParser.parseHtmlOrThrow("<p>a<b>c</b></p>")
     assert(xml.isElement(XmlElement.P))
@@ -844,6 +869,11 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(
       XmlParser.parseHtmlOrThrow("<math><annotation-xml encoding='text/html'>a\u0000b</annotation-xml></math>").getText
         == "ab"
+    )
+    assert(
+      XmlParser
+        .parseHtmlOrThrow("<math><annotation-xml encoding='application/xhtml+xml'>a\u0000b</annotation-xml></math>")
+        .getText == "ab"
     )
     assert(XmlParser.parseHtmlOrThrow("<math><annotation-xml>a\u0000b</annotation-xml></math>").getText == "a\uFFFDb")
     assert(XmlParser.parseHtmlOrThrow("<math><mi><mglyph>a\u0000b</mglyph></mi></math>").getText == "a\uFFFDb")

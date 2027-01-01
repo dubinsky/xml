@@ -290,8 +290,10 @@ private[xml] object HtmlJsoup:
           loop(next)
     loop(0)
 
-  /** jsoup 1.24.1 enters script data for a self-closed SVG `script`.
-    * Rewrite that start tag to `<script …></script>` so the following markup parses.
+  /** jsoup 1.24.1 enters script data for a self-closed SVG `script`
+    * (https://github.com/jhy/jsoup/issues/2655). Rewrite that start tag to
+    * `<script …></script>` so the following markup parses. Remove this rewrite
+    * once jsoup closes a self-closed SVG `script` without entering script data.
     */
   private def closeSelfClosedSvgScripts(source: String): String =
     val stack: scala.collection.mutable.ArrayBuffer[OpenElement] = scala.collection.mutable.ArrayBuffer.empty

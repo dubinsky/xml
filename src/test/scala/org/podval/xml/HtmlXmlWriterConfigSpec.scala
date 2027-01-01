@@ -275,6 +275,18 @@ final class HtmlXmlWriterConfigSpec extends AnyFunSuite:
       render(XmlParser.parseHtmlOrThrow("<math><mtext><script>a < b</script></mtext></math>"))
     assert(htmlInMath.contains("a < b"), htmlInMath)
     assert(!htmlInMath.contains("a &lt; b"), htmlInMath)
+
+    val mglyph: String = render(
+      XmlParser.parseHtmlOrThrow("<math><mi><mglyph><script><mi>x</mi></script></mglyph></mi></math>")
+    )
+    assert(mglyph.contains("<mi>x</mi>"), mglyph)
+    assert(!mglyph.contains("<\\/mi>"), mglyph)
+
+    val malignmark: String = render(
+      XmlParser.parseHtmlOrThrow("<math><mi><malignmark><script><mi>x</mi></script></malignmark></mi></math>")
+    )
+    assert(malignmark.contains("<mi>x</mi>"), malignmark)
+    assert(!malignmark.contains("<\\/mi>"), malignmark)
   }
 
   test("root script is not mixed-tokenized") {

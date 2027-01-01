@@ -751,6 +751,15 @@ final class XmlWriterSpec extends AnyFunSuite:
     assert(derived.stick == HtmlXmlWriterConfig.stick)
     assert(derived.writeUnboundPrefixes == HtmlXmlWriterConfig.writeUnboundPrefixes)
     assert(derived.writeUnboundPrefixes)
+    assert(derived.htmlNamespaceRawText == HtmlXmlWriterConfig.htmlNamespaceRawText)
+    assert(derived.htmlNamespaceRawText)
+    val prefixesOnly: XmlWriterConfig = XmlWriterConfig(
+      rawText = Set("script"),
+      writeUnboundPrefixes = true
+    )
+    assert(!prefixesOnly.htmlNamespaceRawText)
+    val mathScript: Xml.Element = XmlParser.parseHtmlOrThrow("<math><script><mi>x</mi></script></math>")
+    assert(prefixesOnly.render(mathScript).contains("<\\/mi>"))
   }
 
   test("the previous XmlWriterConfig constructor and copy still link") {
@@ -780,5 +789,21 @@ final class XmlWriterSpec extends AnyFunSuite:
       HtmlXmlWriterConfig.stick
     )
     assert(copied.writeUnboundPrefixes)
+    assert(copied.htmlNamespaceRawText)
     assert(copied.stick == HtmlXmlWriterConfig.stick)
+    val previousHtml: XmlWriterConfig = new XmlWriterConfig(
+      Set.empty,
+      Set("script"),
+      Set.empty,
+      Set.empty,
+      Set.empty,
+      Set.empty,
+      Set.empty,
+      Set.empty,
+      false,
+      Set.empty,
+      true
+    )
+    assert(previousHtml.writeUnboundPrefixes)
+    assert(!previousHtml.htmlNamespaceRawText)
   }

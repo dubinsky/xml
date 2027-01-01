@@ -13,5 +13,6 @@ object HtmlXmlWriterConfig extends XmlWriterConfig(
   unStack = XmlElement.unStack.map(_.localName).toSet,
   break = XmlElement.break.map(_.localName).toSet,
   selfClose = XmlElement.selfClose.map(_.localName).toSet,
-  writeUnboundPrefixes = true
+  writeUnboundPrefixes = true,
+  htmlNamespaceRawText = true
 )

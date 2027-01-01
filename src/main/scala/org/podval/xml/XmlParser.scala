@@ -26,6 +26,9 @@ import java.io.StringReader
   * HTML element names are lower-cased. SVG element names such as
   * `clipPath` keep their case. MathML element names are lower-cased.
   * The MathML attribute `definitionURL` keeps its case.
+  * A self-closed SVG `script` is rewritten to `<script …></script>` before
+  * the jsoup 1.24.1 parse, so following markup is kept
+  * (https://github.com/jhy/jsoup/issues/2655).
   * Default `xmlns` stays an attribute and does not bind a URI on an
   * unprefixed name. A prefixed name, such as `tei:n`, takes the URI from
   * an in-scope `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
@@ -106,7 +109,9 @@ object XmlParser:
     * beside that element is `Left(XmlError("HTML fragment is not a single
     * element"))`. One leading `U+FEFF` is dropped. A second leading `U+FEFF`
     * stays as character data, so `parseHtml` fails because that leftover is
-    * non-whitespace text. CR and CRLF become LF. C0 controls other than tab
+    * non-whitespace text. A self-closed SVG `script` is rewritten to
+    * `<script …></script>` before the parse, so following markup is kept.
+    * CR and CRLF become LF. C0 controls other than tab
     * and LF are dropped so the tree stays XML. A NUL becomes U+FFFD in an
     * attribute, a comment, RCDATA, a raw-text element, plaintext, and foreign
     * SVG or MathML text and CDATA. A NUL in ordinary HTML text, in a PI, at an
@@ -140,7 +145,9 @@ object XmlParser:
     * `head`/`body`, and keep text, comments, PIs, and prolog/epilogue misc.
     * A real document is `Right(Seq(html))`. Empty or whitespace-only input is
     * `Right(Seq.empty)`. Several roots stay in order. One leading `U+FEFF` is
-    * dropped. A second leading `U+FEFF` stays as a text node. CR and CRLF
+    * dropped. A second leading `U+FEFF` stays as a text node. A self-closed
+    * SVG `script` is rewritten to `<script …></script>` before the parse, so
+    * following markup is kept. CR and CRLF
     * become LF. C0 controls other than tab and LF are dropped. A NUL becomes
     * U+FFFD in an attribute, a comment, RCDATA, a raw-text element, plaintext,
     * and foreign SVG or MathML text and CDATA. A NUL in ordinary HTML text,

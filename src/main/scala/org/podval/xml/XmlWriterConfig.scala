@@ -30,8 +30,38 @@ open class XmlWriterConfig(
   // Keep the tags on the content's first and last line. Does not cling to the previous element.
   val stick: Set[String] = Set.empty,
   // HTML dialect: write a still-unbound prefixed name as its qName.
-  val writeUnboundPrefixes: Boolean = false
+  val writeUnboundPrefixes: Boolean = false,
+  // HTML dialect: raw text is HTML script/style and SVG script, not MathML script or foreign style.
+  private[xml] val htmlNamespaceRawText: Boolean = false
 ):
+  /** Constructor through `writeUnboundPrefixes`. Namespace-aware HTML raw text stays off. */
+  def this(
+    preformat: Set[String],
+    rawText: Set[String],
+    stack: Set[String],
+    unStack: Set[String],
+    nest: Set[String],
+    break: Set[String],
+    cling: Set[String],
+    selfClose: Set[String],
+    selfCloseEmpty: Boolean,
+    stick: Set[String],
+    writeUnboundPrefixes: Boolean
+  ) = this(
+    preformat,
+    rawText,
+    stack,
+    unStack,
+    nest,
+    break,
+    cling,
+    selfClose,
+    selfCloseEmpty,
+    stick,
+    writeUnboundPrefixes,
+    htmlNamespaceRawText = false
+  )
+
   /** Previous constructor. A caller compiled against it still links, and unbound prefixes stay rejected. */
   def this(
     preformat: Set[String],
@@ -55,7 +85,8 @@ open class XmlWriterConfig(
     selfClose,
     selfCloseEmpty,
     stick,
-    writeUnboundPrefixes = false
+    writeUnboundPrefixes = false,
+    htmlNamespaceRawText = false
   )
 
   def copy(
@@ -69,7 +100,8 @@ open class XmlWriterConfig(
     selfClose: Set[String] = this.selfClose,
     selfCloseEmpty: Boolean = this.selfCloseEmpty,
     stick: Set[String] = this.stick,
-    writeUnboundPrefixes: Boolean = this.writeUnboundPrefixes
+    writeUnboundPrefixes: Boolean = this.writeUnboundPrefixes,
+    htmlNamespaceRawText: Boolean = this.htmlNamespaceRawText
   ): XmlWriterConfig = XmlWriterConfig(
     preformat = preformat,
     rawText = rawText,
@@ -81,7 +113,8 @@ open class XmlWriterConfig(
     selfClose = selfClose,
     selfCloseEmpty = selfCloseEmpty,
     stick = stick,
-    writeUnboundPrefixes = writeUnboundPrefixes
+    writeUnboundPrefixes = writeUnboundPrefixes,
+    htmlNamespaceRawText = htmlNamespaceRawText
   )
 
   /** Previous `copy`. A caller compiled against it still links and keeps this config's unbound-prefix flag. */
@@ -107,7 +140,36 @@ open class XmlWriterConfig(
     selfClose = selfClose,
     selfCloseEmpty = selfCloseEmpty,
     stick = stick,
-    writeUnboundPrefixes = writeUnboundPrefixes
+    writeUnboundPrefixes = writeUnboundPrefixes,
+    htmlNamespaceRawText = htmlNamespaceRawText
+  )
+
+  /** `copy` through `writeUnboundPrefixes`. Keeps this config's HTML raw-text flag. */
+  def copy(
+    preformat: Set[String],
+    rawText: Set[String],
+    stack: Set[String],
+    unStack: Set[String],
+    nest: Set[String],
+    break: Set[String],
+    cling: Set[String],
+    selfClose: Set[String],
+    selfCloseEmpty: Boolean,
+    stick: Set[String],
+    writeUnboundPrefixes: Boolean
+  ): XmlWriterConfig = copy(
+    preformat = preformat,
+    rawText = rawText,
+    stack = stack,
+    unStack = unStack,
+    nest = nest,
+    break = break,
+    cling = cling,
+    selfClose = selfClose,
+    selfCloseEmpty = selfCloseEmpty,
+    stick = stick,
+    writeUnboundPrefixes = writeUnboundPrefixes,
+    htmlNamespaceRawText = htmlNamespaceRawText
   )
 
   def render(element: Xml.Element): String =
