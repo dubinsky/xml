@@ -552,6 +552,8 @@ final class XmlParserSpec extends AnyFunSuite:
       " \uFEFF<!DOCTYPE html []><p>a</p>",
       "\t\uFEFF<!DOCTYPE html []><p>a</p>",
       "<!--c-->\uFEFF<!DOCTYPE html []><p>a</p>",
+      "<?pi d>\uFEFF<!DOCTYPE html []><p>a</p>",
+      "<!DOCTYPE html>\uFEFF<!DOCTYPE html []><p>a</p>",
       "\uFEFF\r\n\uFEFF<!DOCTYPE html []><p>a</p>"
     ).foreach: input =>
       val html: Either[XmlError, Xml.Element] = XmlParser.parseHtml(input)
