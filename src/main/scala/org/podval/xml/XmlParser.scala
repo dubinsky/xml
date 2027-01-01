@@ -42,7 +42,10 @@ import java.io.StringReader
   * NCNames is `Left`.
   * An HTML comment that contains `--` or ends with `-` is rewritten so
   * the comment is an XML comment: `--` becomes `- -`, and a trailing `-`
-  * gains a space. HTML parse expands HTML entities,
+  * gains a space. After the NUL replacement, HTML conversion drops
+  * characters that are not XML 1.0 `Char`, including other C0 controls,
+  * U+FFFE, U+FFFF, and unpaired surrogates. U+007F and U+0085 stay.
+  * HTML parse expands HTML entities,
   * so `&nbsp;` becomes U+00A0. XML parse leaves external DTD and entity
   * resolution off. A prolog doctype with an internal subset, including empty
   * `[]`, is rejected. The HTML scan skips comments, PIs, and bogus `<!`
@@ -126,9 +129,11 @@ object XmlParser:
     * attribute wins. `<?xml …?>` and `<?xml-stylesheet …?>` are comments.
     * A `<?` whose target is not an HTML processing-instruction target is also
     * a comment: the target starts with an ASCII letter or `_` and continues
-    * with ASCII letters, digits, `-`, or `_`. The comment text is the source
-    * from `?` through the character before `>`, then the XML comment rewrite.
-    * A target HTML accepts stays a processing instruction.
+    * with ASCII letters, digits, `-`, or `_`. Conversion starts that comment
+    * from the source from `?` through the character before `>`, drops
+    * characters that are not XML 1.0 `Char`, and applies the XML comment
+    * rewrite. A target HTML accepts stays a processing instruction, except
+    * `xml` and `xml-stylesheet`.
     * A prefixed name such as `tei:n` takes the URI from an in-scope
     * `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
     * `xmlns:prefix` on the element or an ancestor undeclares that prefix,
@@ -170,9 +175,11 @@ object XmlParser:
     * `<?xml …?>` and `<?xml-stylesheet …?>` are comments. A `<?` whose target
     * is not an HTML processing-instruction target is also a comment: the
     * target starts with an ASCII letter or `_` and continues with ASCII
-    * letters, digits, `-`, or `_`. The comment text is the source from `?`
-    * through the character before `>`, then the XML comment rewrite. A target
-    * HTML accepts stays a processing instruction.
+    * letters, digits, `-`, or `_`. Conversion starts that comment from the
+    * source from `?` through the character before `>`, drops characters that
+    * are not XML 1.0 `Char`, and applies the XML comment rewrite. A target
+    * HTML accepts stays a processing instruction, except `xml` and
+    * `xml-stylesheet`.
     * A prefixed name such as `tei:n` takes the URI from an in-scope
     * `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
     * `xmlns:prefix` on the element or an ancestor undeclares that prefix,

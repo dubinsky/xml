@@ -10,8 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   `Char`, including U+FFFE, U+FFFF, and unpaired surrogates, after the NUL
   replacement. U+007F and U+0085 stay.
 - HTML parse docs say a `<?` whose target is not an HTML
-  processing-instruction target becomes a comment. The comment text is the
-  source from `?` through the character before `>`.
+  processing-instruction target becomes a comment. Conversion starts that
+  comment from the source from `?` through the character before `>`, drops
+  characters that are not XML 1.0 `Char`, and applies the XML comment
+  rewrite. `xml` and `xml-stylesheet` stay comments.
 - `XmlWriterConfig` keeps `htmlNamespaceRawText` off the public constructor
   and `copy`. `HtmlXmlWriterConfig` still sets it.
 - `HtmlXmlWriterConfig` writes MathML `script` and SVG/MathML `style` as
