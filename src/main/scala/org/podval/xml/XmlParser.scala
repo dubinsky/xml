@@ -23,8 +23,9 @@ import java.io.StringReader
   * `U+FEFF` makes jsoup 1.24.1 ignore a following doctype, so a two-BOM
   * input with a doctype and no subset can lose that doctype: jsoup 1.24.1
   * `Parser.parseInput(String, String)` keeps that leftover `U+FEFF`, and
-  * the following doctype is then ignored. The HTML subset scan drops one
-  * remaining leading BOM, so a two-BOM prolog subset is still rejected.
+  * the following doctype is then ignored
+  * (https://github.com/jhy/jsoup/issues/1070). The HTML subset scan drops
+  * one remaining leading BOM, so a two-BOM prolog subset is still rejected.
   * Byte streams, `parseResource`, and `systemId` loads detect encoding from
   * the BOM or first octets, then the XML declaration, then `InputSource`
   * encoding, then UTF-8.
@@ -161,7 +162,8 @@ object XmlParser:
     * makes jsoup 1.24.1 ignore a following doctype, so a two-BOM input with
     * a doctype and no subset can lose that doctype: jsoup 1.24.1
     * `Parser.parseInput(String, String)` keeps that leftover `U+FEFF`, and
-    * the following doctype is then ignored. The HTML subset scan
+    * the following doctype is then ignored
+    * (https://github.com/jhy/jsoup/issues/1070). The HTML subset scan
     * drops one remaining leading BOM, so a two-BOM prolog subset is still
     * rejected. A self-closed SVG `script` is rewritten to
     * `<script …></script>` before the parse, so following markup is kept.
@@ -228,7 +230,8 @@ object XmlParser:
     * makes jsoup 1.24.1 ignore a following doctype, so a two-BOM input with
     * a doctype and no subset can lose that doctype: jsoup 1.24.1
     * `Parser.parseInput(String, String)` keeps that leftover `U+FEFF`, and
-    * the following doctype is then ignored. The HTML subset scan
+    * the following doctype is then ignored
+    * (https://github.com/jhy/jsoup/issues/1070). The HTML subset scan
     * drops one remaining leading BOM, so a two-BOM prolog subset is still
     * rejected. A self-closed
     * SVG `script` is rewritten to `<script …></script>` before the parse, so
