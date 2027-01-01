@@ -68,7 +68,7 @@ trait XmlAst[ELEMENT]:
     XmlNs.rejectXmlns(name)
     this.element(
       name = XmlNs.empty.name(name, isAttribute = false),
-      attributes = element.getAttributes,
+      attributes = element.getAttributes.filterNot((attr, _) => attr.isXmlnsDeclaration),
       children = element.getChildren
     )
 
