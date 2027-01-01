@@ -45,6 +45,17 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   * Other packages `import XmlCodec.given` (or `import org.podval.xml.given`)
   * for `Schema[Xml.Element]`.
   *
+  * Child fields use one name rule. Decode accepts the primary child name and
+  * each `@Modifier.alias`. The Scala field name is a decode name only when it
+  * is the primary name or an alias. Encode writes the primary name. When the
+  * child codec has non-empty `caseNames`, those case names are the only decode
+  * names (`positive` / `negative`). Encode calls `codec.encode`, which writes
+  * the case name. A field `@Modifier.rename`, a non-empty `Element` config,
+  * and a field `@Modifier.alias` do not override them. Otherwise the primary
+  * name is a non-empty `Element` config, else `@Modifier.rename`, else the
+  * field name when the codec is identity, else `elementName` when the codec
+  * is record-like, else the field name.
+  *
   * Binding:
   *  - Unannotated primitive, or `Option` of a primitive: attribute. An absent
   *    `Option` is `None` and is omitted on encode. A missing required attribute
@@ -61,11 +72,13 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   *    and the type.
   *  - `@Modifier.config(XmlCodec.Element, name)` on a primitive: child element
   *    of that `name`. This is how a primitive stops being an attribute.
+  *    The child-field name rule above applies.
   *  - The same field `Element` config on a record, `Option` of a record, or
   *    `Seq` of records names that child. Use this when one type is several
   *    tags. A non-empty `Element` name wins over `@Modifier.rename`.
-  *  - `Option` of a record, or a nested record: child element. Same `itemNames`
-  *    order as the `Seq` row.
+  *    The child-field name rule above applies.
+  *  - `Option` of a record, or a nested record: child element. The primary
+  *    name uses the same order as the child-field rule above.
   *  - `Option[Seq[A]]`, `Option[List[A]]`, and `Option[Vector[A]]` fail
   *    derivation, including as the root type. `Some(Seq.empty)` and `None`
   *    encode the same way, so the round-trip is not symmetric. A registered
@@ -97,27 +110,46 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   *    derivation, naming the field and the type. An attribute holds one text
   *    value, not a collection. The same rejection applies to a record,
   *    identity, non-enumeration variant, or `transformDecode` field. `@Modifier.config(XmlCodec.Include, "")`
-  *    gathers `xi:include/@href` instead of repeating the item. If `caseNames`
-  *    is non-empty, those names (`positive` / `negative`). Encode calls
-  *    `codec.encode`. A field `@Modifier.rename` or a non-empty `Element`
-  *    config does not override them, and a field `@Modifier.alias` is not a
-  *    decode name. Otherwise: non-empty `Element` config, else rename, else
-  *    the field name when `isIdentity` (so `Xml.Element` is not `<element>`),
-  *    else `elementName` when record-like (`Name` is `<name>`), else the field
-  *    name (a primitive: `tags` → `<tags>`). Decode accepts that primary name
-  *    and each `@Modifier.alias`. The Scala field name is a decode name only
-  *    when it is the primary name or an alias. Encode writes the primary name.
+  *    gathers `xi:include/@href` instead of repeating the item. The
+  *    child-field name rule above applies, including the `caseNames`
+  *    exception. A primitive sequence uses the field name as the primary
+  *    name (`tags` → `<tags>`). A record sequence uses the record tag
+  *    (`Name` is `<name>`).
   *  - `Xml.Element` (alias [[XmlTree]]): one child. Mixed content is kept. The
   *    codec copies the element. Child tag is the field name, because
   *    `isIdentity` is checked before `isRecordLike`. `elementCodec.elementName`
   *    is `"element"` and is not used. Rename or a non-empty `Element` config
-  *    still overrides. `Schema[Xml.Element]` does not carry the tree.
+  *    still overrides. The child-field name rule above applies.
+  *    `Schema[Xml.Element]` does not carry the tree.
   *  - Record tag: the element this codec encodes. Class name, trailing `Dto`
   *    removed, first character lower-cased. Two leading capitals stay
   *    (`ChapterDto` is `chapter`, `URL` stays `URL`).
   *    `@Modifier.config(XmlCodec.Element, "week")` on the class overrides that.
   *    `XmlCodec.derived(element = "wrapper")` wins over the class annotation
   *    for that derivation only.
+  *  - A derived enumeration is a variant whose cases are empty records.
+  *    The default case name uses the record-tag rule: `Red` is `red`, and
+  *    `HTTP` stays `HTTP`. A case-level
+  *    `@Modifier.config(XmlCodec.Element, "crimson")` names that case.
+  *    A case-level `@Modifier.rename` does not change the case name. A
+  *    non-empty case-level `Element` config wins when both are present.
+  *    Root `encode` writes an empty element named by the case (`<red/>`).
+  *    Root decode accepts that element. `<Red/>` fails. Root decode also
+  *    accepts an element whose name is not a case name when the trimmed
+  *    character data is a case name: `<wrapper>red</wrapper>` decodes, and
+  *    `<wrapper>Red</wrapper>` fails. `encodeNamed("wrapper", …)` writes the
+  *    case name as text. An unannotated field, an `Option` field, or a
+  *    sequence field of an enumeration is a child. `caseNames` is non-empty,
+  *    so the child tags are the case names and encode writes `<red/>`, not
+  *    a wrapper named by the field. A required child with another tag
+  *    reports every case name. An `Option` or sequence field treats that
+  *    other tag as leftover. A field `@Modifier.alias` is not a decode name
+  *    for those child fields. `@Modifier.config(XmlCodec.Attribute, …)` and
+  *    `@Modifier.config(XmlCodec.Text, …)` are allowed, because an
+  *    enumeration encodes as text. Attribute and text values are trimmed
+  *    and matched case-sensitively to the case name. An attribute alias is
+  *    a decode name. Encode writes the case name. A non-enumeration variant
+  *    still cannot be an attribute or text.
   *
   * A parent `XmlCodec.derived` inlines the child. It reads a class
   * `@Modifier.config(XmlCodec.Element, …)` and does not use a codec value

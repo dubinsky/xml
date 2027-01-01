@@ -627,6 +627,89 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(variant.decode(parse("""<VariantAliasChild><positive n="1"/></VariantAliasChild>""")).toOption.get.part == Positive(1))
     assert(variant.decode(parse("""<VariantAliasChild><aka n="1"/></VariantAliasChild>""")).isLeft)
     assert(variant.encode(VariantAliasChild(Positive(1))).childElements.map(_.getName.qName) == Seq("positive"))
+
+    val identity: XmlCodec[IdentityAliasChild] = XmlCodec.derived(using IdentityAliasChild.schema)
+    val identityDecoded: IdentityAliasChild =
+      identity.decode(parse("<IdentityAliasChild><aka><p>x</p></aka></IdentityAliasChild>")).toOption.get
+    assert(identityDecoded.body.getName.qName == "aka")
+    assert(identity.encode(identityDecoded).childElements.map(_.getName.qName) == Seq("body"))
+
+    val optional: XmlCodec[OptionAliasChild] = XmlCodec.derived(using OptionAliasChild.schema)
+    assert(optional.decode(parse("""<OptionAliasChild><aka n="a"/></OptionAliasChild>""")).toOption.get.note.contains(Heading("a")))
+    assert(optional.decode(parse("""<OptionAliasChild><note n="a"/></OptionAliasChild>""")).isLeft)
+    assert(optional.encode(OptionAliasChild(Some(Heading("a")))).childElements.map(_.getName.qName) == Seq("heading"))
+  }
+
+  test("a derived enumeration binds by case name") {
+    val colour: XmlCodec[Colour] = XmlCodec.derived(using Colour.schema)
+    assert(colour.caseNames == Seq("red", "blue"))
+    assert(colour.encode(Colour.Red).getName.qName == "red")
+    assert(colour.encode(Colour.Red).getChildren.isEmpty)
+    assert(colour.decode(parse("<red/>")).toOption.get == Colour.Red)
+    assert(colour.decode(parse("<Red/>")).isLeft)
+    assert(colour.decode(parse("<wrapper>red</wrapper>")).toOption.get == Colour.Red)
+    val wrapperRed: Either[XmlError, Colour] = colour.decode(parse("<wrapper>Red</wrapper>"))
+    assert(wrapperRed.swap.toOption.get.getMessage.contains("Unknown enumeration value: Red"))
+    val named: Xml.Element = colour.encodeNamed("wrapper", Colour.Red)
+    assert(named.getName.qName == "wrapper")
+    assert(named.getText.trim == "red")
+
+    val url: XmlCodec[HttpName] = XmlCodec.derived(using HttpName.schema)
+    assert(url.caseNames == Seq("HTTP", "FTP"))
+    assert(url.encode(HttpName.HTTP).getName.qName == "HTTP")
+
+    val elementCase: XmlCodec[ElementCase] = XmlCodec.derived(using ElementCase.schema)
+    assert(elementCase.caseNames == Seq("crimson", "blue"))
+    assert(elementCase.encode(ElementCase.Red).getName.qName == "crimson")
+    assert(elementCase.decode(parse("<crimson/>")).toOption.get == ElementCase.Red)
+
+    val renameCase: XmlCodec[RenameCase] = XmlCodec.derived(using RenameCase.schema)
+    assert(renameCase.caseNames == Seq("red", "blue"))
+    assert(renameCase.encode(RenameCase.Red).getName.qName == "red")
+    assert(renameCase.decode(parse("<crimson/>")).isLeft)
+
+    val bothCase: XmlCodec[BothCase] = XmlCodec.derived(using BothCase.schema)
+    assert(bothCase.caseNames == Seq("crimson", "blue"))
+    assert(bothCase.encode(BothCase.Red).getName.qName == "crimson")
+
+    val holder: XmlCodec[ColourHolder] = XmlCodec.derived(using ColourHolder.schema)
+    assert(holder.decode(parse("<ColourHolder><red/></ColourHolder>")).toOption.get == ColourHolder(Colour.Red))
+    val wrong: Either[XmlError, ColourHolder] =
+      holder.decode(parse("<ColourHolder><kind>red</kind></ColourHolder>"))
+    assert(wrong.swap.toOption.get.getMessage.contains("red|blue"), wrong.toString)
+    assert(holder.encode(ColourHolder(Colour.Red)).childElements.map(_.getName.qName) == Seq("red"))
+
+    val aliased: XmlCodec[ColourAlias] = XmlCodec.derived(using ColourAlias.schema)
+    assert(aliased.decode(parse("<ColourAlias><aka/></ColourAlias>")).isLeft)
+
+    val optional: XmlCodec[ColourOption] = XmlCodec.derived(using ColourOption.schema)
+    assert(optional.decode(parse("<ColourOption><red/></ColourOption>")).toOption.get.kind.contains(Colour.Red))
+    assert(optional.decode(parse("<ColourOption/>")).toOption.get.kind.isEmpty)
+    val optionalWrong: Either[XmlError, ColourOption] =
+      optional.decode(parse("<ColourOption><kind>red</kind></ColourOption>"))
+    assert(optionalWrong.swap.toOption.get.getMessage.contains("Unparsed elements"), optionalWrong.toString)
+
+    val sequence: XmlCodec[ColourSeq] = XmlCodec.derived(using ColourSeq.schema)
+    assert(sequence.decode(parse("<ColourSeq><red/><blue/></ColourSeq>")).toOption.get.kinds == Seq(Colour.Red, Colour.Blue))
+    assert(sequence.encode(ColourSeq(Seq(Colour.Red))).childElements.map(_.getName.qName) == Seq("red"))
+    val sequenceWrong: Either[XmlError, ColourSeq] =
+      sequence.decode(parse("<ColourSeq><kinds>red</kinds></ColourSeq>"))
+    assert(sequenceWrong.swap.toOption.get.getMessage.contains("Unparsed elements"), sequenceWrong.toString)
+
+    val attr: XmlCodec[ColourAttr] = XmlCodec.derived(using ColourAttr.schema)
+    assert(attr.decode(parse("""<ColourAttr kind="red"/>""")).toOption.get == ColourAttr(Colour.Red))
+    assert(attr.decode(parse("""<ColourAttr colour=" red "/>""")).toOption.get == ColourAttr(Colour.Red))
+    assert(attr.decode(parse("""<ColourAttr colour="Red"/>""")).swap.toOption.get.getMessage.contains("Unknown enumeration value: Red"))
+    assert(attr.encode(ColourAttr(Colour.Blue)).get("kind").contains("blue"))
+
+    val text: XmlCodec[ColourText] = XmlCodec.derived(using ColourText.schema)
+    assert(text.decode(parse("<ColourText> blue </ColourText>")).toOption.get == ColourText(Colour.Blue))
+    assert(text.encode(ColourText(Colour.Blue)).getText.trim == "blue")
+
+    val shapeAttr: XmlError = intercept[XmlError] {
+      XmlCodec.derived(using AttributeShapeHolder.schema)
+    }
+    assert(shapeAttr.getMessage.contains("Attribute"), shapeAttr.getMessage)
   }
 
   test("two Text fields fail derivation") {
@@ -1428,6 +1511,82 @@ final case class VariantAliasChild(
 ) derives CanEqual
 object VariantAliasChild:
   given schema: Schema[VariantAliasChild] = Schema.derived
+
+final case class IdentityAliasChild(
+  @Modifier.alias("aka") body: Xml.Element
+) derives CanEqual
+object IdentityAliasChild:
+  given schema: Schema[IdentityAliasChild] = Schema.derived
+
+final case class OptionAliasChild(
+  @Modifier.alias("aka") note: Option[Heading] = None
+) derives CanEqual
+object OptionAliasChild:
+  given schema: Schema[OptionAliasChild] = Schema.derived
+
+enum Colour derives CanEqual:
+  case Red, Blue
+object Colour:
+  given schema: Schema[Colour] = Schema.derived
+
+enum HttpName derives CanEqual:
+  case HTTP, FTP
+object HttpName:
+  given schema: Schema[HttpName] = Schema.derived
+
+enum ElementCase derives CanEqual:
+  @Modifier.config(XmlCodec.Element, "crimson")
+  case Red
+  case Blue
+object ElementCase:
+  given schema: Schema[ElementCase] = Schema.derived
+
+enum RenameCase derives CanEqual:
+  @Modifier.rename("crimson")
+  case Red
+  case Blue
+object RenameCase:
+  given schema: Schema[RenameCase] = Schema.derived
+
+enum BothCase derives CanEqual:
+  @Modifier.rename("scarlet")
+  @Modifier.config(XmlCodec.Element, "crimson")
+  case Red
+  case Blue
+object BothCase:
+  given schema: Schema[BothCase] = Schema.derived
+
+final case class ColourHolder(kind: Colour) derives CanEqual
+object ColourHolder:
+  given schema: Schema[ColourHolder] = Schema.derived
+
+final case class ColourAlias(
+  @Modifier.alias("aka") kind: Colour
+) derives CanEqual
+object ColourAlias:
+  given schema: Schema[ColourAlias] = Schema.derived
+
+final case class ColourOption(kind: Option[Colour] = None) derives CanEqual
+object ColourOption:
+  given schema: Schema[ColourOption] = Schema.derived
+
+final case class ColourSeq(kinds: Seq[Colour] = Seq.empty) derives CanEqual
+object ColourSeq:
+  given schema: Schema[ColourSeq] = Schema.derived
+
+final case class ColourAttr(
+  @Modifier.config(XmlCodec.Attribute, "kind")
+  @Modifier.alias("colour")
+  kind: Colour
+) derives CanEqual
+object ColourAttr:
+  given schema: Schema[ColourAttr] = Schema.derived
+
+final case class ColourText(
+  @Modifier.config(XmlCodec.Text, "") kind: Colour
+) derives CanEqual
+object ColourText:
+  given schema: Schema[ColourText] = Schema.derived
 
 final case class TwoText(
   @Modifier.config(XmlCodec.Text, "") opening: String,
