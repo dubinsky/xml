@@ -16,7 +16,9 @@ import scala.util.control.NonFatal
   * attribute `definitionURL` keeps its case.
   * Default `xmlns` stays an attribute and does not bind a URI on an
   * unprefixed name. A prefixed name takes the URI from an in-scope
-  * `xmlns:prefix`, then the `xlink` or `xi` fallback.
+  * `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
+  * `xmlns:prefix` on the element or an ancestor undeclares that prefix,
+  * so the fallback does not apply and the name stays unbound.
   *
   * jsoup 1.24.1 `Parser.parseInput(String, String)` keeps a leading `U+FEFF`
   * and a CR. This object strips one leading BOM and rewrites CR and CRLF to
@@ -148,13 +150,14 @@ private[xml] object HtmlJsoup:
     try Some(XmlDoctype(name, publicId, systemId.orElse(publicId.map(_ => ""))))
     catch case _: IllegalArgumentException => None
 
-  private def toElement(element: Element, inherited: Map[String, String]): Xml.Element =
+  private def toElement(element: Element, inherited: Map[String, Option[String]]): Xml.Element =
     val rawAttrs: Seq[(XmlName, String)] = element.attributes.asList.asScala.toSeq.map: attribute =>
       XmlName.parseQName(attribute.getKey) -> xmlChars(attribute.getValue)
-    val scope: Map[String, String] = rawAttrs.foldLeft(inherited): (acc, pair) =>
+    // `None` is an empty `xmlns:prefix`: the prefix is undeclared, and the fallback does not apply.
+    val scope: Map[String, Option[String]] = rawAttrs.foldLeft(inherited): (acc, pair) =>
       val (name, value) = pair
       if name.isXmlnsDeclaration && !name.isDefaultXmlns then
-        if value.isEmpty then acc - name.localName else acc.updated(name.localName, value)
+        acc.updated(name.localName, Option(value).filter(_.nonEmpty))
       else acc
     val attrs: Seq[(XmlName, String)] = rawAttrs.map: (name, value) =>
       bindHtmlName(name, isAttribute = true, scope) -> value
@@ -162,17 +165,21 @@ private[xml] object HtmlJsoup:
     Xml.element(bindHtmlName(XmlName.parseQName(element.tagName), isAttribute = false, scope), attrs, children)
 
   /** Unprefixed HTML names stay without a URI. A prefixed name uses the reserved
-    * `xml`/`xmlns` binding, then an in-scope `xmlns:prefix`, then the `xlink`/`xi` fallback.
+    * `xml`/`xmlns` binding, then an in-scope `xmlns:prefix`. The `xlink`/`xi` fallback
+    * applies only when that prefix was never declared. An empty declaration undeclares it.
     */
-  private def bindHtmlName(name: XmlName, isAttribute: Boolean, scope: Map[String, String]): XmlName =
+  private def bindHtmlName(name: XmlName, isAttribute: Boolean, scope: Map[String, Option[String]]): XmlName =
     name.prefix.filter(_.nonEmpty) match
       case None => name
       case Some(prefix) =>
-        val uri: Option[String] =
-          XmlNamespace.resolve(name.prefix, name.localName, isAttribute, scope.get(prefix))
+        val uri: Option[String] = scope.get(prefix) match
+          case Some(declared) =>
+            XmlNamespace.reserved(name.prefix, name.localName, isAttribute).map(_.uri).orElse(declared)
+          case None =>
+            XmlNamespace.resolve(name.prefix, name.localName, isAttribute, None)
         name.copy(namespace = XmlNamespace.of(name.prefix, uri))
 
-  private def toNode(node: Node, scope: Map[String, String]): Seq[XmlNode] = node match
+  private def toNode(node: Node, scope: Map[String, Option[String]]): Seq[XmlNode] = node match
     case element: Element => Seq(toElement(element, scope))
     case text: TextNode => xmlText(text.getWholeText)
     case data: DataNode => xmlText(data.getWholeData)
