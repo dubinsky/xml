@@ -51,6 +51,9 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   *    uses its default or fails. Name is the field name. `@Modifier.rename`
   *    renames it. A non-empty `@Modifier.config(XmlCodec.Attribute, qName)`
   *    wins over rename. [[UseFieldName]] (`""`) means rename or the field name.
+  *    Each `@Modifier.alias` is an extra decode name. Encode writes the primary
+  *    attribute name. The Scala field name is a decode name only when it is
+  *    that primary name or an alias.
   *  - `@Modifier.config(XmlCodec.Text, "")`: character content of this element,
   *    not an attribute and not a child tag. [[UseFieldName]] is the required
   *    dummy string. `Text` on a sequence, record, identity, non-enumeration
@@ -97,10 +100,13 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   *    gathers `xi:include/@href` instead of repeating the item. If `caseNames`
   *    is non-empty, those names (`positive` / `negative`). Encode calls
   *    `codec.encode`. A field `@Modifier.rename` or a non-empty `Element`
-  *    config does not override them. Otherwise: non-empty `Element` config,
-  *    else rename, else the field name when `isIdentity` (so `Xml.Element` is
-  *    not `<element>`), else `elementName` when record-like (`Name` is
-  *    `<name>`), else the field name (a primitive: `tags` → `<tags>`).
+  *    config does not override them, and a field `@Modifier.alias` is not a
+  *    decode name. Otherwise: non-empty `Element` config, else rename, else
+  *    the field name when `isIdentity` (so `Xml.Element` is not `<element>`),
+  *    else `elementName` when record-like (`Name` is `<name>`), else the field
+  *    name (a primitive: `tags` → `<tags>`). Decode accepts that primary name
+  *    and each `@Modifier.alias`. The Scala field name is a decode name only
+  *    when it is the primary name or an alias. Encode writes the primary name.
   *  - `Xml.Element` (alias [[XmlTree]]): one child. Mixed content is kept. The
   *    codec copies the element. Child tag is the field name, because
   *    `isIdentity` is checked before `isRecordLike`. `elementCodec.elementName`
@@ -135,6 +141,9 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   * Derivation also rejects two child fields that can match the same element
   * when the earlier field is a sequence that takes every remaining match.
   * A later sequence after a single field of that name still derives.
+  * Derivation rejects two attribute fields that share a primary name or an
+  * alias. Decode fails when more than one accepted name of one attribute
+  * field is present.
   * `@Modifier.transient` skips a field on decode and encode; the default is used.
   * `@Modifier.encodeTransient` decodes the field and omits it on encode.
   * An unknown `@Modifier.config` key fails derivation.

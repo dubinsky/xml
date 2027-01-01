@@ -344,3 +344,32 @@ final class HtmlXmlWriterConfigSpec extends AnyFunSuite:
     )
     assert(dumped.contains(">foo bar baz quux<"), dumped)
   }
+
+  test("HTML render rejects > in processing-instruction data") {
+    val pi: Xml.Element = Xml.element(
+      XmlElement.P.qName,
+      Seq.empty,
+      Seq(Xml.processingInstruction("foo", "a>b").get)
+    )
+    val error: XmlError = intercept[XmlError] {
+      HtmlXmlWriterConfig.render(pi)
+    }
+    assert(error.getMessage.contains("foo"), error.getMessage)
+    assert(XmlWriterConfig.Plain.render(pi).contains("<?foo a>b?>"))
+
+    val plainPi: Xml.Element = Xml.element(
+      XmlElement.P.qName,
+      Seq.empty,
+      Seq(Xml.processingInstruction("foo", "a").get)
+    )
+    assert(HtmlXmlWriterConfig.render(plainPi).contains("<?foo a?>"))
+
+    val document: XmlDocument[Xml.Element] = XmlDocument.xml(
+      Xml.element(XmlElement.P.qName),
+      prolog = Seq(Xml.processingInstruction("foo", "a>b").get.asInstanceOf[XmlMisc])
+    )
+    val documentError: XmlError = intercept[XmlError] {
+      HtmlXmlWriterConfig.render(document)
+    }
+    assert(documentError.getMessage.contains("foo"), documentError.getMessage)
+  }

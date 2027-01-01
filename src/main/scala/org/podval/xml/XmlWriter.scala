@@ -137,7 +137,17 @@ object XmlWriter:
       .appended('\n')
 
   def render(config: XmlWriterConfig, document: XmlDocument[Xml.Element], width: Int): String =
+    if config.htmlNamespaceRawText then
+      (document.prolog ++ document.epilogue).foreach:
+        case pi: XmlNode.ProcessingInstruction => writtenPi(pi)(using config)
+        case _ => ()
     document.prefix + render(config, document.root, width) + document.suffix
+
+  /** HTML PI data ends at `>`. The HTML dialect rejects a `>` that XML would keep. */
+  private def writtenPi(pi: XmlNode.ProcessingInstruction)(using config: XmlWriterConfig): String =
+    if config.htmlNamespaceRawText && pi.data.contains('>') then
+      throw XmlError(s"HTML processing instruction '${pi.target}' data contains '>'")
+    else pi.markup
 
   private enum Token:
     case Word(value: String)
@@ -383,7 +393,7 @@ object XmlWriter:
     case XmlNode.Text(value) => Doc.text(XmlEncode.encodeText(value))
     case XmlNode.CData(value) => literalDoc(cdataMarkup(value))
     case comment: XmlNode.Comment => literalDoc(comment.markup)
-    case pi: XmlNode.ProcessingInstruction => literalDoc(pi.markup)
+    case pi: XmlNode.ProcessingInstruction => literalDoc(writtenPi(pi))
 
   private enum LiteralPart:
     case Run(text: String)
@@ -437,7 +447,7 @@ object XmlWriter:
         case XmlNode.Text(text) => text
         case XmlNode.CData(text) => text
         case comment: XmlNode.Comment => comment.markup
-        case pi: XmlNode.ProcessingInstruction => pi.markup
+        case pi: XmlNode.ProcessingInstruction => writtenPi(pi)
     .mkString
 
   private def preformatElement(
@@ -470,7 +480,7 @@ object XmlWriter:
         case XmlNode.Text(text) => XmlEncode.encodeText(text)
         case XmlNode.CData(value) => cdataMarkup(value)
         case comment: XmlNode.Comment => comment.markup
-        case pi: XmlNode.ProcessingInstruction => pi.markup
+        case pi: XmlNode.ProcessingInstruction => writtenPi(pi)
     .mkString
 
   /** Descendants of a preformatted element stay preformatted unless inherited `xml:space` is

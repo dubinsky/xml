@@ -62,8 +62,13 @@ val codec: XmlCodec[Language] = XmlCodec.derived
 val el: Xml.Element = codec.encode(Language("ru"))
 ----
 
-Binding hints are Schema modifiers (`@Modifier.rename`, `@Modifier.config(XmlCodec.Element, …)`, and the other
+Binding hints are Schema modifiers (`@Modifier.rename`, `@Modifier.alias`, `@Modifier.config(XmlCodec.Element, …)`, and the other
 `XmlCodec` keys).
+Each `@Modifier.alias` is an extra decode name for an attribute or a child.
+Encode writes the primary name.
+A child whose codec has `caseNames` accepts only those case names.
+Otherwise the Scala field name is a decode name only when it is the primary name or an alias.
+`EntityList.title` in `site-publisher` uses Element `head` plus aliases `title`, `tei-title`, and `tei-head`.
 A foreign tree is `element.to[Xml.Element]` before decode (`ScalaXml.converted` when `NodeSeq.to` would shadow it).
 Other packages `import XmlCodec.given` (or `import org.podval.xml.given`) for `Schema[Xml.Element]`.
 
