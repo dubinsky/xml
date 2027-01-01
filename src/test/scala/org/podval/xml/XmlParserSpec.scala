@@ -1291,10 +1291,16 @@ final class XmlParserSpec extends AnyFunSuite:
     val documentFragment: Xml.Nodes = XmlParser.parseHtmlFragment(documentBom).toOption.get
     assert(documentFragment.flatMap(_.asElement).map(_.getName.localName) == Seq("html"))
     assert(documentFragment.flatMap(_.asElement).head.childNamed("body").get.getText.contains("\uFEFF"))
-    val lostDoctype: Xml.Nodes =
+    val keptDoctype: XmlDocument[Xml.Element] =
+      HtmlJsoup.parseDocument("\uFEFF<!DOCTYPE html><p>a</p>").toOption.get
+    assert(keptDoctype.doctype.isDefined, keptDoctype.toString)
+    val lostDoctype: XmlDocument[Xml.Element] =
+      HtmlJsoup.parseDocument("\uFEFF\uFEFF<!DOCTYPE html><p>a</p>").toOption.get
+    assert(lostDoctype.doctype.isEmpty, lostDoctype.toString)
+    val lostNodes: Xml.Nodes =
       XmlParser.parseHtmlFragment("\uFEFF\uFEFF<!DOCTYPE html><p>a</p>").toOption.get
-    assert(lostDoctype.flatMap(_.asText).exists(_.contains("\uFEFF")))
-    assert(lostDoctype.flatMap(_.asElement).map(_.getName.localName) == Seq("p"))
+    assert(lostNodes.flatMap(_.asText).exists(_.contains("\uFEFF")))
+    assert(lostNodes.flatMap(_.asElement).map(_.getName.localName) == Seq("p"))
   }
 
   test("HTML parse rewrites CR and expands HTML entities") {

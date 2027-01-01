@@ -22,8 +22,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `Name` trims `flavour`. A flavour that is blank after trim is absent.
   `satisfies` treats a blank lookup flavour as absent.
 - `ZioBlocksHtml` and `ScalaTags` conversion reject a name URI that
-  disagrees with an `xmlns*` already on that element, with the same
-  `Conflicting binding` error as the writer.
+  disagrees with an `xmlns*` already on that element. A prefixed name uses
+  the writer's `Conflicting binding` error. An unprefixed name uses the
+  writer's `Conflicting default namespace` error.
 - `Unknown enumeration value` and `Unknown variant case` name the allowed
   case names.
 - The `XmlParser` object Scaladoc summary of `parseHtmlFragment` says that
