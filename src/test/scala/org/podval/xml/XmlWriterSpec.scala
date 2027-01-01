@@ -752,3 +752,33 @@ final class XmlWriterSpec extends AnyFunSuite:
     assert(derived.writeUnboundPrefixes == HtmlXmlWriterConfig.writeUnboundPrefixes)
     assert(derived.writeUnboundPrefixes)
   }
+
+  test("the previous XmlWriterConfig constructor and copy still link") {
+    val previous: XmlWriterConfig = new XmlWriterConfig(
+      Set.empty,
+      Set.empty,
+      Set.empty,
+      Set.empty,
+      Set.empty,
+      Set.empty,
+      Set.empty,
+      Set.empty,
+      false,
+      Set.empty
+    )
+    assert(!previous.writeUnboundPrefixes)
+    val copied: XmlWriterConfig = HtmlXmlWriterConfig.copy(
+      HtmlXmlWriterConfig.preformat,
+      HtmlXmlWriterConfig.rawText,
+      HtmlXmlWriterConfig.stack,
+      HtmlXmlWriterConfig.unStack,
+      HtmlXmlWriterConfig.nest,
+      HtmlXmlWriterConfig.break,
+      HtmlXmlWriterConfig.cling,
+      HtmlXmlWriterConfig.selfClose,
+      HtmlXmlWriterConfig.selfCloseEmpty,
+      HtmlXmlWriterConfig.stick
+    )
+    assert(copied.writeUnboundPrefixes)
+    assert(copied.stick == HtmlXmlWriterConfig.stick)
+  }

@@ -206,8 +206,16 @@ final class XmlParserSpec extends AnyFunSuite:
     val href: XmlName =
       xlink.childElements.head.getAttributes.collectFirst { case (name, _) if name.qName == "xlink:href" => name }.get
     assert(href.uri.contains(XmlNamespace.xlink.uri))
+    assert(xlink.childElements.head.get("xlink:href").contains("a.xml"))
     assert(HtmlXmlWriterConfig.render(xlink).contains("""xmlns:xlink="http://www.w3.org/1999/xlink""""))
     assert(XmlWriterConfig.Plain.render(xlink).contains("""xmlns:xlink="http://www.w3.org/1999/xlink""""))
+
+    val xi: Xml.Element = XmlParser.parseHtmlOrThrow("""<div><xi:include href="a.xml"/></div>""")
+    val include: Xml.Element = xi.childElements.head
+    assert(include.getName.uri.contains(XmlNamespace.xinclude.uri))
+    assert(include.get("href").contains("a.xml"))
+    assert(HtmlXmlWriterConfig.render(xi).contains("""xmlns:xi="http://www.w3.org/2001/XInclude""""))
+    assert(XmlWriterConfig.Plain.render(xi).contains("""xmlns:xi="http://www.w3.org/2001/XInclude""""))
 
     val declared: Xml.Element = XmlParser.parseHtmlOrThrow(
       """<svg xmlns:xlink="http://example.com/other"><a xlink:href="a.xml">x</a></svg>"""
@@ -217,13 +225,26 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(declaredHref.uri.contains("http://example.com/other"))
 
     val empty: Xml.Element = XmlParser.parseHtmlOrThrow("""<svg xmlns:xlink="" xlink:href="a.xml"></svg>""")
-    val emptyHref: XmlName =
-      empty.getAttributes.collectFirst { case (name, _) if name.qName == "xlink:href" => name }.get
-    assert(emptyHref.uri.contains(XmlNamespace.xlink.uri))
-    val htmlConflict: XmlError = intercept[XmlError](HtmlXmlWriterConfig.render(empty))
-    assert(htmlConflict.getMessage.contains("Conflicting binding"), htmlConflict.getMessage)
-    val plainConflict: XmlError = intercept[XmlError](XmlWriterConfig.Plain.render(empty))
-    assert(plainConflict.getMessage.contains("Conflicting binding"), plainConflict.getMessage)
+    assert(empty.getAttributes.collectFirst { case (name, _) if name.qName == "xlink:href" => name }.get.uri.isEmpty)
+    assert(HtmlXmlWriterConfig.render(empty).contains("xlink:href"))
+    val emptyPlain: XmlError = intercept[XmlError](XmlWriterConfig.Plain.render(empty))
+    assert(emptyPlain.getMessage.contains("Unbound prefix"), emptyPlain.getMessage)
+
+    val inheritedEmpty: Xml.Element =
+      XmlParser.parseHtmlOrThrow("""<svg xmlns:xlink=""><a xlink:href="a.xml">x</a></svg>""")
+    val inheritedHref: Xml.Element = inheritedEmpty.childElements.head
+    assert(inheritedHref.get("xlink:href").contains("a.xml"))
+    assert(inheritedHref.getAttributes.collectFirst { case (name, _) if name.qName == "xlink:href" => name }.get.uri.isEmpty)
+    assert(HtmlXmlWriterConfig.render(inheritedEmpty).contains("xlink:href"))
+    val inheritedPlain: XmlError = intercept[XmlError](XmlWriterConfig.Plain.render(inheritedEmpty))
+    assert(inheritedPlain.getMessage.contains("Unbound prefix"), inheritedPlain.getMessage)
+
+    val emptyXi: Xml.Element = XmlParser.parseHtmlOrThrow("""<div xmlns:xi=""><xi:include href="a.xml"/></div>""")
+    val emptyInclude: Xml.Element = emptyXi.childElements.head
+    assert(emptyInclude.getName.uri.isEmpty)
+    assert(HtmlXmlWriterConfig.render(emptyXi).contains("<xi:include"))
+    val emptyXiPlain: XmlError = intercept[XmlError](XmlWriterConfig.Plain.render(emptyXi))
+    assert(emptyXiPlain.getMessage.contains("Unbound prefix"), emptyXiPlain.getMessage)
 
     val xmlId: Xml.Element = XmlParser.parseHtmlOrThrow("""<p xml:id="n1">a</p>""")
     assert(HtmlXmlWriterConfig.render(xmlId).contains("""xml:id="n1""""))
@@ -763,6 +784,10 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(XmlParser.parseHtmlOrThrow("<style>a\u0000b</style>").getText == "a\uFFFDb")
     assert(XmlParser.parseHtmlOrThrow("<svg>a\u0000b</svg>").getText == "a\uFFFDb")
     assert(XmlParser.parseHtmlOrThrow("<svg><![CDATA[a\u0000b]]></svg>").getText == "a\uFFFDb")
+    assert(XmlParser.parseHtmlOrThrow("<math>a\u0000b</math>").getText == "a\uFFFDb")
+    assert(XmlParser.parseHtmlOrThrow("<math><![CDATA[a\u0000b]]></math>").getText == "a\uFFFDb")
+    assert(XmlParser.parseHtmlOrThrow("<plaintext>a\u0000b").getText == "a\uFFFDb")
+    assert(XmlParser.parseHtmlOrThrow("<iframe>a\u0000b</iframe>").getText == "a\uFFFDb")
     val piNul: Xml.Nodes = XmlParser.parseHtmlFragment("<p><?pi a\u0000b?></p>").toOption.get
     assert(piNul.flatMap(_.asElement).head.getChildren.flatMap(_.asProcessingInstruction) == Seq(("pi", "ab")))
   }

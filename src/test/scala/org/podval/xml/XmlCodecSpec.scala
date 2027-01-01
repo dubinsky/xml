@@ -582,6 +582,16 @@ final class XmlCodecSpec extends AnyFunSuite:
     }
     assert(error.getMessage.contains("opening"), error.getMessage)
     assert(error.getMessage.contains("closing"), error.getMessage)
+    val listError: XmlError = intercept[XmlError] {
+      XmlCodec.derived(using TwoIncludeList.schema)
+    }
+    assert(listError.getMessage.contains("opening"), listError.getMessage)
+    assert(listError.getMessage.contains("closing"), listError.getMessage)
+    val vectorError: XmlError = intercept[XmlError] {
+      XmlCodec.derived(using TwoIncludeVector.schema)
+    }
+    assert(vectorError.getMessage.contains("opening"), vectorError.getMessage)
+    assert(vectorError.getMessage.contains("closing"), vectorError.getMessage)
     val one: XmlCodec[IncludeDoc] = XmlCodec.derived(using IncludeDoc.schema)
     assert(one.decode(parse(
       """<IncludeDoc><includeChild n="1"/><xi:include xmlns:xi="http://www.w3.org/2001/XInclude" href="a.xml"/></IncludeDoc>"""
@@ -1247,6 +1257,20 @@ final case class TwoInclude(
 ) derives CanEqual
 object TwoInclude:
   given schema: Schema[TwoInclude] = Schema.derived
+
+final case class TwoIncludeList(
+  @Modifier.config(XmlCodec.Include, "") opening: List[String] = List.empty,
+  @Modifier.config(XmlCodec.Include, "") closing: List[String] = List.empty
+) derives CanEqual
+object TwoIncludeList:
+  given schema: Schema[TwoIncludeList] = Schema.derived
+
+final case class TwoIncludeVector(
+  @Modifier.config(XmlCodec.Include, "") opening: Vector[String] = Vector.empty,
+  @Modifier.config(XmlCodec.Include, "") closing: Vector[String] = Vector.empty
+) derives CanEqual
+object TwoIncludeVector:
+  given schema: Schema[TwoIncludeVector] = Schema.derived
 
 final case class Count(
   n: Int

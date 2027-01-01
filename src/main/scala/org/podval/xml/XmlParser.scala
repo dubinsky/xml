@@ -28,7 +28,9 @@ import java.io.StringReader
   * The MathML attribute `definitionURL` keeps its case.
   * Default `xmlns` stays an attribute and does not bind a URI on an
   * unprefixed name. A prefixed name, such as `tei:n`, takes the URI from
-  * an in-scope `xmlns:prefix`, then the `xlink` or `xi` fallback. A name
+  * an in-scope `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
+  * `xmlns:prefix` on the element or an ancestor undeclares that prefix, so
+  * the fallback does not apply and the name stays unbound. A name
   * whose parts are not XML NCNames is `Left`.
   * An HTML comment that contains `--` or ends with `-` is rewritten so
   * the comment is an XML comment: `--` becomes `- -`, and a trailing `-`
@@ -106,7 +108,9 @@ object XmlParser:
     * The first of a repeated
     * attribute wins. `<?xml …?>` and `<?xml-stylesheet …?>` are comments.
     * A prefixed name such as `tei:n` takes the URI from an in-scope
-    * `xmlns:prefix`, then the `xlink` or `xi` fallback. A name whose parts
+    * `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
+    * `xmlns:prefix` on the element or an ancestor undeclares that prefix,
+    * so the fallback does not apply. A name whose parts
     * are not XML NCNames is `Left`.
     * An HTML comment that contains `--` or ends with `-` is rewritten so
     * the comment is an XML comment.
@@ -129,7 +133,9 @@ object XmlParser:
     * and SVG or MathML text and CDATA. A NUL in ordinary HTML text and in a
     * PI is dropped. The first of a repeated attribute wins.
     * A prefixed name such as `tei:n` takes the URI from an in-scope
-    * `xmlns:prefix`, then the `xlink` or `xi` fallback. A name whose parts
+    * `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
+    * `xmlns:prefix` on the element or an ancestor undeclares that prefix,
+    * so the fallback does not apply. A name whose parts
     * are not XML NCNames is `Left`.
     * An HTML comment that contains `--` or ends with `-` is rewritten so
     * the comment is an XML comment.

@@ -11,9 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   `script` is ordinary markup, so
   `parseHtml("<math><script/></math><head>…")` returns `html`.
 - HTML conversion binds a prefixed name from an in-scope `xmlns:prefix`,
-  then the `xlink` or `xi` fallback. Default `xmlns` still does not bind an
-  unprefixed name. `HtmlXmlWriterConfig` writes a remaining unbound prefix
-  as that qName. XML writers still reject it.
+  then the `xlink` or `xi` fallback. An empty `xmlns:prefix` on the element
+  or an ancestor undeclares that prefix, so the fallback does not apply.
+  Default `xmlns` still does not bind an unprefixed name.
+  `HtmlXmlWriterConfig` writes a remaining unbound prefix as that qName.
+  XML writers still reject it.
 - HTML parse docs say where a NUL becomes U+FFFD, and that SVG element
   names keep their case while MathML element names are lower-cased.
 - `XmlCodec` derivation rejects more than one `Include` field on one record.
