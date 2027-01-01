@@ -885,6 +885,53 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(piNul.flatMap(_.asElement).head.getChildren.flatMap(_.asProcessingInstruction) == Seq(("pi", "ab")))
   }
 
+  test("parseHtml drops non-Char characters and keeps U+007F and U+0085") {
+    def htmlText(source: String): String = XmlParser.parseHtmlOrThrow(source).getText
+    def fragmentText(source: String): String =
+      XmlParser.parseHtmlFragment(source).toOption.get.flatMap(_.asElement).head.getText
+    def htmlAttr(source: String): String = XmlParser.parseHtmlOrThrow(source).get("title").get
+    def fragmentAttr(source: String): String =
+      XmlParser.parseHtmlFragment(source).toOption.get.flatMap(_.asElement).head.get("title").get
+    def htmlComment(source: String): String =
+      XmlParser.parseHtmlOrThrow(source).getChildren.flatMap(_.asComment).head
+    def fragmentComment(source: String): String =
+      XmlParser.parseHtmlFragment(source).toOption.get.flatMap(_.asElement).head.getChildren.flatMap(_.asComment).head
+
+    assert(htmlText("<p>a\uFFFEb</p>") == "ab")
+    assert(fragmentText("<p>a\uFFFEb</p>") == "ab")
+    assert(htmlText("<p>a\uFFFFb</p>") == "ab")
+    assert(fragmentText("<p>a\uFFFFb</p>") == "ab")
+    assert(htmlAttr("<p title=\"a\uFFFEb\">x</p>") == "ab")
+    assert(fragmentAttr("<p title=\"a\uFFFEb\">x</p>") == "ab")
+    assert(htmlComment("<p><!--a\uFFFEb--></p>") == "ab")
+    assert(fragmentComment("<p><!--a\uFFFEb--></p>") == "ab")
+    assert(htmlText("<script>a\uFFFEb</script>") == "ab")
+    assert(fragmentText("<script>a\uFFFEb</script>") == "ab")
+    assert(htmlText("<svg><![CDATA[a\uFFFEb]]></svg>") == "ab")
+    assert(fragmentText("<svg><![CDATA[a\uFFFEb]]></svg>") == "ab")
+    assert(htmlText("<p>a\uD800b</p>") == "ab")
+    assert(fragmentText("<p>a\uD800b</p>") == "ab")
+    assert(htmlText("<p>a\u007Fb</p>") == "a\u007Fb")
+    assert(fragmentText("<p>a\u007Fb</p>") == "a\u007Fb")
+    assert(htmlText("<p>a\u0085b</p>") == "a\u0085b")
+    assert(fragmentText("<p>a\u0085b</p>") == "a\u0085b")
+  }
+
+  test("parseHtml stores an illegal processing-instruction target as a comment") {
+    def htmlChild(source: String): Xml.Element = XmlParser.parseHtmlOrThrow(source)
+    def fragmentChild(source: String): Xml.Element =
+      XmlParser.parseHtmlFragment(source).toOption.get.flatMap(_.asElement).head
+
+    assert(htmlChild("<p><?1bad data?></p>").getChildren.flatMap(_.asComment) == Seq("?1bad data?"))
+    assert(fragmentChild("<p><?1bad data?></p>").getChildren.flatMap(_.asComment) == Seq("?1bad data?"))
+    assert(htmlChild("<p><?XML data?></p>").getChildren.flatMap(_.asComment) == Seq("?XML data?"))
+    assert(fragmentChild("<p><?XML data?></p>").getChildren.flatMap(_.asComment) == Seq("?XML data?"))
+    assert(htmlChild("<p><?foo.bar data?></p>").getChildren.flatMap(_.asComment) == Seq("?foo.bar data?"))
+    assert(fragmentChild("<p><?foo.bar data?></p>").getChildren.flatMap(_.asComment) == Seq("?foo.bar data?"))
+    assert(htmlChild("<p><?foo bar?></p>").getChildren.flatMap(_.asProcessingInstruction) == Seq(("foo", "bar")))
+    assert(fragmentChild("<p><?foo bar?></p>").getChildren.flatMap(_.asProcessingInstruction) == Seq(("foo", "bar")))
+  }
+
   test("parseXml rejects U+0000, C0 controls, and duplicate attributes") {
     assert(XmlParser.parseXml("<p>a\u0000b</p>").isLeft)
     assert(XmlParser.parseXml("<p>a\u0001b</p>").isLeft)
