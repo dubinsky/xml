@@ -11,7 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   `parseHtml` and `parseHtmlFragment`. Second-BOM docs say fragment unwrap
   fails `parseHtml`, a real document still returns `html` with the BOM in
   `body`, and a two-BOM input with a doctype and no subset can lose that
-  doctype.
+  doctype. jsoup 1.24.1 `Parser.parseInput` does not consume that leftover
+  `U+FEFF` (https://github.com/jhy/jsoup/issues/1070).
 - `parseHtmlFragment` docs say a real document returns only `html` and
   drops surrounding comments and processing instructions.
 - `XmlCodec` docs say a derived enumeration overrides `encode`: `encode`
