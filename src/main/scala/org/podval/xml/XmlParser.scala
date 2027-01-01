@@ -25,7 +25,10 @@ import java.io.StringReader
   * jsoup (`parseHtml`, `parseHtmlFragment`): HTML only, not for TEI.
   * HTML element names are lower-cased. SVG element names such as
   * `clipPath` keep their case. MathML element names are lower-cased.
-  * The MathML attribute `definitionURL` keeps its case.
+  * HTML attribute names are ASCII lower-cased. SVG attribute names on the
+  * WHATWG adjust-SVG list keep that spelling (`viewBox`, `pathLength`,
+  * `clipPathUnits`). The MathML attribute `definitionURL` keeps its case.
+  * Every other SVG or MathML attribute name is ASCII lower-cased.
   * A self-closed SVG `script` is rewritten to `<script …></script>` before
   * the jsoup 1.24.1 parse, so following markup is kept
   * (https://github.com/jhy/jsoup/issues/2655).
@@ -126,13 +129,19 @@ object XmlParser:
     * surrogates, so the tree stays XML. Tab and LF stay. U+007F and U+0085
     * are XML `Char` and stay.
     * The first of a repeated
-    * attribute wins. `<?xml …?>` and `<?xml-stylesheet …?>` are comments.
+    * attribute wins. HTML attribute names are ASCII lower-cased. SVG
+    * attribute names on the WHATWG adjust-SVG list keep that spelling
+    * (`viewBox`, `pathLength`, `clipPathUnits`). The MathML attribute
+    * `definitionURL` keeps its case. Every other SVG or MathML attribute
+    * name is ASCII lower-cased. `<?xml …?>` and `<?xml-stylesheet …?>` are comments.
     * A `<?` whose target is not an HTML processing-instruction target is also
     * a comment: the target starts with an ASCII letter or `_` and continues
-    * with ASCII letters, digits, `-`, or `_`. Conversion starts that comment
-    * from the source from `?` through the character before `>`, drops
-    * characters that are not XML 1.0 `Char`, and applies the XML comment
-    * rewrite. A target HTML accepts stays a processing instruction, except
+    * with ASCII letters, digits, `-`, or `_`. The comment uses the same NUL
+    * replacement as any other HTML comment: a NUL becomes U+FFFD. Conversion
+    * starts that comment from the source from `?` through the character
+    * before `>`, or through the end of input when there is no `>`, drops
+    * remaining characters that are not XML 1.0 `Char`, and applies the XML
+    * comment rewrite. A target HTML accepts stays a processing instruction, except
     * `xml` and `xml-stylesheet`.
     * A prefixed name such as `tei:n` takes the URI from an in-scope
     * `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
@@ -172,14 +181,20 @@ object XmlParser:
     * drops characters that are not XML 1.0 `Char`, including other C0 controls,
     * U+FFFE, U+FFFF, and unpaired surrogates. Tab and LF stay. U+007F and
     * U+0085 are XML `Char` and stay. The first of a repeated attribute wins.
+    * HTML attribute names are ASCII lower-cased. SVG attribute names on the
+    * WHATWG adjust-SVG list keep that spelling (`viewBox`, `pathLength`,
+    * `clipPathUnits`). The MathML attribute `definitionURL` keeps its case.
+    * Every other SVG or MathML attribute name is ASCII lower-cased.
     * `<?xml …?>` and `<?xml-stylesheet …?>` are comments. A `<?` whose target
     * is not an HTML processing-instruction target is also a comment: the
     * target starts with an ASCII letter or `_` and continues with ASCII
-    * letters, digits, `-`, or `_`. Conversion starts that comment from the
-    * source from `?` through the character before `>`, drops characters that
-    * are not XML 1.0 `Char`, and applies the XML comment rewrite. A target
-    * HTML accepts stays a processing instruction, except `xml` and
-    * `xml-stylesheet`.
+    * letters, digits, `-`, or `_`. The comment uses the same NUL replacement
+    * as any other HTML comment: a NUL becomes U+FFFD. Conversion starts that
+    * comment from the source from `?` through the character before `>`, or
+    * through the end of input when there is no `>`, drops remaining
+    * characters that are not XML 1.0 `Char`, and applies the XML comment
+    * rewrite. A target HTML accepts stays a processing instruction, except
+    * `xml` and `xml-stylesheet`.
     * A prefixed name such as `tei:n` takes the URI from an in-scope
     * `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
     * `xmlns:prefix` on the element or an ancestor undeclares that prefix,

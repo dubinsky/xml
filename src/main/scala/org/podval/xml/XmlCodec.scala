@@ -132,6 +132,9 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   * or `Vector[String]` gathers `xi:include/@href` from the subtree and
   * removes those includes before child fields decode. Derivation rejects
   * more than one `Include` field on one record.
+  * Derivation also rejects two child fields that can match the same element
+  * when the earlier field is a sequence that takes every remaining match.
+  * A later sequence after a single field of that name still derives.
   * `@Modifier.transient` skips a field on decode and encode; the default is used.
   * `@Modifier.encodeTransient` decodes the field and omits it on encode.
   * An unknown `@Modifier.config` key fails derivation.

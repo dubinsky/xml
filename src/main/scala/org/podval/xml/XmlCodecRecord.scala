@@ -420,6 +420,38 @@ private[xml] trait XmlCodecRecord:
     val includes: Seq[FieldInfo] = fieldInfos.toSeq.filter(_.kind == FieldKind.Include)
     if includes.length > 1 then
       throw XmlError(s"$recordName: fields ${includes.map(_.fieldName).mkString(", ")} are Include")
+    val children: Seq[FieldInfo] = fieldInfos.toSeq.filter(_.kind == FieldKind.Child)
+    children.zipWithIndex.foreach: (earlier, index) =>
+      if earlier.sequence && !earlier.bindsFieldValue then
+        children.drop(index + 1).foreach: later =>
+          overlappingChildNames(earlier.itemNames, later.itemNames).foreach: (leftName, rightName) =>
+            val shared: String =
+              if leftName == rightName then s"the same child $leftName"
+              else s"overlapping children $leftName and $rightName"
+            throw XmlError(s"$recordName: fields ${earlier.fieldName}, ${later.fieldName} bind $shared")
+
+  /** One element can match both patterns. `XmlName.matches` is directional:
+    * `tei:item` matches `item`, and `item` does not match `tei:item`.
+    */
+  private def overlappingChildNames(left: Seq[String], right: Seq[String]): Option[(String, String)] =
+    left.iterator.flatMap: leftName =>
+      right.iterator.collect:
+        case rightName if childNamesOverlap(leftName, rightName) => (leftName, rightName)
+    .nextOption()
+
+  private def childNamesOverlap(left: String, right: String): Boolean =
+    if left == right then true
+    else
+      val leftLocal: Option[String] = qNameLocal(left)
+      val rightLocal: Option[String] = qNameLocal(right)
+      (leftLocal, rightLocal) match
+        case (None, Some(local)) => local == left
+        case (Some(local), None) => local == right
+        case _ => false
+
+  private def qNameLocal(name: String): Option[String] =
+    val (_, rest) = name.span(_ != ':')
+    Option.when(rest.nonEmpty)(rest.drop(1))
 
   protected def rejectUnknownConfig(modifiers: Seq[Modifier], where: String): Unit =
     val unknown: Seq[String] = modifiers.collect:
