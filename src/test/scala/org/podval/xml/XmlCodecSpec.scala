@@ -255,7 +255,7 @@ final class XmlCodecSpec extends AnyFunSuite:
     val dumped: String = XmlWriterConfig.Plain.render(encoded)
     assert(dumped.contains("""xmlns:xlink="http://www.w3.org/1999/xlink""""), dumped)
     val parsed: Xml.Element = parse(dumped)
-    assert(parsed.get(XmlAttribute.Xmlns("xlink")).contains(XmlNamespace.xlink.uri))
+    intercept[XmlError](parsed.get(XmlAttribute.Xmlns("xlink")))
     val hrefName: XmlName = parsed.getAttributes.collectFirst:
       case (name, _) if name.qName == "xlink:href" => name
     .get
@@ -361,7 +361,8 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(encoded.name.localName == "nsBox")
     assert(encoded.name.prefix.contains("ex"))
     assert(encoded.name.uri.contains("http://example.com/ns"))
-    assert(encoded.get(XmlAttribute.Xmlns("ex")).contains("http://example.com/ns"))
+    intercept[XmlError](encoded.get(XmlAttribute.Xmlns("ex")))
+    assert(XmlWriterConfig.Plain.render(encoded).contains("""xmlns:ex="http://example.com/ns""""))
     assert(encoded.get("n").contains("1"))
     val decoded: NsBox = codec.decode(parse("""<ex:nsBox xmlns:ex="http://example.com/ns" n="1"/>""")).toOption.get
     assert(decoded.n == "1")

@@ -226,20 +226,25 @@ final class XmlWriterSpec extends AnyFunSuite:
 
   test("a constructed feed child stays in the parent default namespace") {
     val atom: String = "http://www.w3.org/2005/Atom"
-    val feed: Xml.Element = Xml.element("feed")
-      .set(XmlAttribute.Xmlns, atom)
-      .setChildren(Seq(Xml.element("entry")))
+    val atomNs: XmlNs = XmlNs(Some(atom))
+    val feed: Xml.Element = atomNs.element("feed", Seq.empty, Seq(atomNs.element("entry")))
     val dumped: String = render(feed)
     assert(dumped.contains(s"""xmlns="$atom""""), dumped)
     assert(!dumped.contains("xmlns=\"\""), dumped)
     assert(dumped.contains("<entry>"), dumped)
+    val uriLess: Xml.Element = atomNs.element("feed", Seq.empty, Seq(Xml.element("entry")))
+    val uriLessDump: String = render(uriLess)
+    assert(uriLessDump.contains("xmlns=\"\""), uriLessDump)
   }
 
   test("a constructed sitemap url stays in the parent default namespace") {
     val sitemapNs: String = "http://www.sitemaps.org/schemas/sitemap/0.9"
-    val urlset: Xml.Element = Xml.element("urlset")
-      .set(XmlAttribute.Xmlns, sitemapNs)
-      .setChildren(Seq(Xml.element("url", Seq.empty, Seq(Xml.element("loc").setText("http://example.test/")))))
+    val sitemap: XmlNs = XmlNs(Some(sitemapNs))
+    val urlset: Xml.Element = sitemap.element(
+      "urlset",
+      Seq.empty,
+      Seq(sitemap.element("url", Seq.empty, Seq(sitemap.element("loc", Seq.empty, Seq(Xml.text("http://example.test/"))))))
+    )
     val dumped: String = render(urlset)
     assert(!dumped.contains("xmlns=\"\""), dumped)
     assert(dumped.contains("<url>"), dumped)
@@ -389,16 +394,17 @@ final class XmlWriterSpec extends AnyFunSuite:
 
   test("a constructed element with conflicting xmlns:xlink throws XmlError") {
     val other: String = "http://example.com/other"
-    val xml: Xml.Element = Xml.element(
-      XmlName("p"),
-      Seq(
-        XmlName.xmlnsAttribute(Some("xlink"), other),
-        XmlName("href", Some(XmlNamespace.xlink)) -> "a"
-      ),
-      Seq.empty
-    )
-    val error: XmlError = intercept[XmlError] { render(xml) }
-    assert(error.getMessage.contains("Conflicting binding for prefix xlink"), error.getMessage)
+    val thrown: XmlError = intercept[XmlError] {
+      Xml.element(
+        XmlName("p"),
+        Seq(
+          XmlName.xmlnsAttribute(Some("xlink"), other),
+          XmlName("href", Some(XmlNamespace.xlink)) -> "a"
+        ),
+        Seq.empty
+      )
+    }
+    assert(thrown.getMessage == "xmlns is not an attribute")
   }
 
   test("a child element rebinding an ancestor prefix emits its own xmlns:p") {
@@ -407,11 +413,12 @@ final class XmlWriterSpec extends AnyFunSuite:
       Seq.empty,
       Seq.empty
     )
-    val root: Xml.Element = Xml.element("root")
-      .set(XmlAttribute.Xmlns("p"), "http://example.com/one")
-      .setChildren(Seq(child))
+    val root: Xml.Element = Xml.element(
+      XmlName("root"),
+      Seq.empty,
+      Seq(child)
+    )
     val dumped: String = render(root)
-    assert(dumped.contains("""<root xmlns:p="http://example.com/one""""), dumped)
     assert(dumped.contains("""<p:child xmlns:p="http://example.com/two""""), dumped)
   }
 
@@ -419,16 +426,16 @@ final class XmlWriterSpec extends AnyFunSuite:
     val unboundName: XmlName = XmlName("bar", XmlNamespace.of(Some("foo"), None))
     val unboundAttr: (XmlName, String) = XmlName("href", XmlNamespace.of(Some("foo"), None)) -> "a.xml"
     val underAncestor: Xml.Element = Xml.element("root")
-      .set(XmlAttribute.Xmlns("foo"), "http://example.com/foo")
       .setChildren(Seq(
         Xml.element(unboundName, Seq(unboundAttr), Seq.empty[XmlNode])
       ))
-    val ancestorDump: String = render(underAncestor)
-    assert(ancestorDump.contains("<foo:bar"), ancestorDump)
-    assert(ancestorDump.contains("""foo:href="a.xml""""), ancestorDump)
+    val ancestorError: XmlError = intercept[XmlError](render(underAncestor))
+    assert(ancestorError.getMessage.contains("Unbound prefix"), ancestorError.getMessage)
+    val boundName: XmlName = XmlName("bar", Some(XmlNamespace("http://example.com/foo", Some("foo"))))
+    val boundAttr: (XmlName, String) = XmlName("href", Some(XmlNamespace("http://example.com/foo", Some("foo")))) -> "a.xml"
     val ownDecl: Xml.Element = Xml.element(
-      unboundName,
-      Seq(XmlName.xmlnsAttribute(Some("foo"), "http://example.com/foo"), unboundAttr),
+      boundName,
+      Seq(boundAttr),
       Seq.empty
     )
     val ownDump: String = render(ownDecl)
@@ -701,56 +708,48 @@ final class XmlWriterSpec extends AnyFunSuite:
   }
 
   test("conflicting prefix or default namespace binding throws XmlError") {
-    val badPrefix: Xml.Element = Xml.element(
-      XmlName("el", Some(XmlNamespace("urn:new", Some("p")))),
-      Seq(XmlAttribute.Xmlns("p").name -> "urn:old"),
-      Seq.empty
-    )
-    val prefixError: XmlError = intercept[XmlError](render(badPrefix))
-    assert(prefixError.getMessage.contains("Conflicting binding for prefix p"), prefixError.getMessage)
+    val prefixError: XmlError = intercept[XmlError] {
+      Xml.element(
+        XmlName("el", Some(XmlNamespace("urn:new", Some("p")))),
+        Seq(XmlAttribute.Xmlns("p").name -> "urn:old"),
+        Seq.empty
+      )
+    }
+    assert(prefixError.getMessage == "xmlns is not an attribute")
 
-    val badAttr: Xml.Element = Xml.element(
-      XmlName("el"),
-      Seq(
-        XmlAttribute.Xmlns("p").name -> "urn:old",
-        XmlName("a", Some(XmlNamespace("urn:new", Some("p")))) -> "1"
-      ),
-      Seq.empty
-    )
-    val attrError: XmlError = intercept[XmlError](render(badAttr))
-    assert(attrError.getMessage.contains("Conflicting binding for prefix p"), attrError.getMessage)
+    val attrError: XmlError = intercept[XmlError] {
+      Xml.element(
+        XmlName("el"),
+        Seq(
+          XmlAttribute.Xmlns("p").name -> "urn:old",
+          XmlName("a", Some(XmlNamespace("urn:new", Some("p")))) -> "1"
+        ),
+        Seq.empty
+      )
+    }
+    assert(attrError.getMessage == "xmlns is not an attribute")
 
-    val badDefault: Xml.Element = Xml.element(
-      XmlName("el", Some(XmlNamespace("urn:new", None))),
-      Seq(XmlAttribute.Xmlns.name -> ""),
-      Seq.empty
-    )
-    val defaultError: XmlError = intercept[XmlError](render(badDefault))
-    assert(defaultError.getMessage.contains("Conflicting default namespace"), defaultError.getMessage)
+    val defaultError: XmlError = intercept[XmlError] {
+      Xml.element(
+        XmlName("el", Some(XmlNamespace("urn:new", None))),
+        Seq(XmlAttribute.Xmlns.name -> ""),
+        Seq.empty
+      )
+    }
+    assert(defaultError.getMessage == "xmlns is not an attribute")
 
     val tei: String = "http://www.tei-c.org/ns/1.0"
-    val conflict: Xml.Element = Xml.element(
+    val named: Xml.Element = Xml.element(
       XmlName("p", Some(XmlNamespace(tei, Some("tei")))),
-      Seq(XmlAttribute.Xmlns("tei").name -> "http://example.org/other"),
+      Seq.empty,
       Seq(Xml.text("a"))
     )
-    val touched: Xml.Element = conflict.set("id", "x")
+    val touched: Xml.Element = named.set("id", "x")
     assert(touched.getName.uri.contains(tei))
-    val setError: XmlError = intercept[XmlError](render(touched))
-    assert(setError.getMessage.contains("Conflicting binding for prefix tei"), setError.getMessage)
-    val renamed: Xml.Element = conflict.rename("tei:div")
-    assert(renamed.getName.uri.contains(tei))
-    val renameError: XmlError = intercept[XmlError](render(renamed))
-    assert(renameError.getMessage.contains("Conflicting binding for prefix tei"), renameError.getMessage)
-    val removed: Xml.Element = conflict.set("id", "x").remove("id")
-    assert(removed.getName.uri.contains(tei))
-    val removeError: XmlError = intercept[XmlError](render(removed))
-    assert(removeError.getMessage.contains("Conflicting binding for prefix tei"), removeError.getMessage)
-    val replaced: Xml.Element = conflict.setAttributes(conflict.getAttributes)
-    assert(replaced.getName.uri.contains(tei))
-    val setAttributesError: XmlError = intercept[XmlError](render(replaced))
-    assert(setAttributesError.getMessage.contains("Conflicting binding for prefix tei"), setAttributesError.getMessage)
-    val droppedPrefix: Xml.Element = conflict.rename("div")
+    val renamed: Xml.Element = named.rename("tei:div")
+    assert(renamed.getName.prefix.contains("tei"))
+    assert(renamed.getName.uri.isEmpty)
+    val droppedPrefix: Xml.Element = named.rename("div")
     assert(droppedPrefix.getName.prefix.isEmpty)
     assert(droppedPrefix.getName.uri.isEmpty)
     assert(render(droppedPrefix).contains("<div"))

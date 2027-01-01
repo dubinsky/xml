@@ -1,6 +1,6 @@
 package org.podval.xml.adapters
 
-import org.podval.xml.{XmlAst, XmlName, XmlNamespace}
+import org.podval.xml.{XmlAst, XmlName, XmlNamespace, XmlNs}
 import scala.xml.{Atom, Attribute, Comment, Elem, EntityRef, Group, MetaData, NamespaceBinding, NodeSeq, PCData,
   PrefixedAttribute, ProcInstr, Text, TopScope, Unparsed}
 
@@ -27,14 +27,23 @@ object ScalaXml extends XmlAst[Elem]:
     name: XmlName,
     attributes: Seq[(XmlName, String)],
     children: Nodes
-  ): Element = Elem(
-    prefix = name.prefix.filter(_.nonEmpty).orNull,
-    label = name.localName,
-    attributes = toMetaData(attributes),
-    scope = toScope(name, attributes),
-    minimizeEmpty = false,
-    child = children*
-  )
+  ): Element =
+    val boundName: XmlName =
+      if name.uri.isDefined then name else XmlNs.bindForeign(name, attributes, isAttribute = false)
+    val boundAttrs: Seq[(XmlName, String)] = attributes
+      .filterNot((attr, _) => attr.isXmlnsDeclaration)
+      .map: (attr, value) =>
+        val bound: XmlName =
+          if attr.uri.isDefined then attr else XmlNs.bindForeign(attr, attributes, isAttribute = true)
+        bound -> value
+    Elem(
+      prefix = boundName.prefix.filter(_.nonEmpty).orNull,
+      label = boundName.localName,
+      attributes = toMetaData(boundAttrs),
+      scope = toScope(boundName, boundAttrs),
+      minimizeEmpty = false,
+      child = children*
+    )
 
   override def foldNode[A](
     node: Node,
@@ -100,19 +109,12 @@ object ScalaXml extends XmlAst[Elem]:
     val namespace: Option[String] = XmlNamespace.resolve(p, local, isAttribute, inScope)
     XmlName(local, XmlNamespace.of(p, namespace))
 
-  // `xmlns*` stay attributes so the writer still emits them. Bindings also come
-  // from expanded names so a child without its own xmlns keeps the URI.
+  // Bindings come from expanded names. The foreign scope is the declaration.
   private def toScope(
     name: XmlName,
     attributes: Seq[(XmlName, String)]
   ): NamespaceBinding =
-    val declared: NamespaceBinding = attributes.foldLeft(xmlScope):
-      case (scope, (n, uri)) if n.isDefaultXmlns =>
-        NamespaceBinding(null, uri, scope)
-      case (scope, (n, uri)) if n.isXmlnsDeclaration =>
-        NamespaceBinding(n.localName, uri, scope)
-      case (scope, _) => scope
-    (name +: attributes.map(_._1)).foldLeft(declared)(bind)
+    (name +: attributes.map(_._1)).foldLeft(xmlScope)(bind)
 
   private val xmlScope: NamespaceBinding = NamespaceBinding(
     XmlNamespace.xml.prefix.orNull,

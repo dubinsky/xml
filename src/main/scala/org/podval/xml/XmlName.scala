@@ -4,9 +4,8 @@ import zio.blocks.schema.Schema
 
 /** Expanded name: local part and optional namespace (URI + prefix).
   *
-  * `xmlns*` stay attributes (declarations for the writer). This is the
-  * in-scope name of an element or attribute, including URIs inherited from
-  * ancestors. */
+  * The URI is the one given when the name was created. The tree stores no
+  * `xmlns*` attributes. */
 final case class XmlName(
   localName: String,
   namespace: Option[XmlNamespace] = None
@@ -75,9 +74,9 @@ object XmlName:
     existing: Option[XmlName] = None
   ): XmlName =
     val parsed: XmlName = parseQName(name)
-    bind(parsed, isAttribute, xmlnsUri(parsed.prefix, attributes, isAttribute), existing)
+    bind(parsed, isAttribute, existing)
 
-  /** Like `parse`, with xmlns taken from already-expanded attributes (`declaredUri`). */
+  /** Like `parse`. Sibling `xmlns*` pairs are ignored. */
   def parseDeclared(
     name: String,
     attributes: Seq[(XmlName, String)],
@@ -85,29 +84,27 @@ object XmlName:
     existing: Option[XmlName] = None
   ): XmlName =
     val parsed: XmlName = parseQName(name)
-    bind(parsed, isAttribute, declaredUri(parsed.prefix, attributes, isAttribute), existing)
+    bind(parsed, isAttribute, existing)
 
   def parseDeclared(
     name: XmlName,
     attributes: Seq[(XmlName, String)],
     isAttribute: Boolean
   ): XmlName =
-    bind(name, isAttribute, declaredUri(name.prefix, attributes, isAttribute), Some(name))
+    bind(name, isAttribute, Some(name))
 
   private def bind(
     parsed: XmlName,
     isAttribute: Boolean,
-    declared: Option[String],
     existing: Option[XmlName]
   ): XmlName =
-    val inScope: Option[String] =
-      declared.orElse(existing.filter(_.prefix == parsed.prefix).flatMap(_.uri))
+    val kept: Option[String] = existing.filter(_.prefix == parsed.prefix).flatMap(_.uri)
     val uri: Option[String] =
-      XmlNamespace.resolve(parsed.prefix, parsed.localName, isAttribute, inScope)
+      XmlNamespace.resolve(parsed.prefix, parsed.localName, isAttribute, kept)
     parsed.copy(namespace = XmlNamespace.of(parsed.prefix, uri))
 
   def attributes(attributes: Seq[(String, String)]): Seq[(XmlName, String)] =
-    attributes.map((name, value) => parse(name, attributes, isAttribute = true) -> value)
+    attributes.map((name, value) => parse(name, isAttribute = true) -> value)
 
   def xmlnsUri(
     prefix: Option[String],

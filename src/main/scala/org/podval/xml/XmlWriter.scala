@@ -14,9 +14,10 @@ import org.typelevel.paiges.Doc
   * (https://github.com/typelevel/paiges), after Phil Wadler's
   * "A prettier printer", so dialect layout stays declarative.
   *
-  * A declaration is written only when that prefix is not already bound to the
-  * same URI. A prefix already declared on the current element is not declared
-  * again. A name with no URI does not gain a synthesized `xmlns=""`.
+  * The XML dialect synthesizes a declaration from name URIs. A declaration is
+  * written only when that prefix is not already bound to the same URI. An
+  * unprefixed name with no URI under a default namespace writes `xmlns=""`.
+  * The HTML dialect never emits `xmlns*`.
   * An empty element is `<e></e>` unless its local name is in `selfClose`, or
   * `selfCloseEmpty` is set.
   * `xml:space="preserve"` writes that subtree like `preformat`: consecutive
@@ -60,17 +61,23 @@ object XmlWriter:
     parent: NsScope
   )(using config: XmlWriterConfig): (Seq[(String, String)], NsScope) =
     val existing: Seq[(XmlName, String)] = element.getAttributes
-    val afterDeclared: NsScope = existing.foldLeft(parent): (scope, pair) =>
-      val (name, value) = pair
-      declaredPrefix(name).fold(scope)(prefix => scope.bind(prefix, value))
-    val synthesized: Seq[(XmlName, String)] =
-      (element.getName +: existing.map(_._1)).foldLeft(Seq.empty[(XmlName, String)]): (acc, name) =>
-        neededDeclaration(name, afterDeclared, acc, existing)
-    val child: NsScope = synthesized.foldLeft(afterDeclared): (scope, pair) =>
-      val (name, value) = pair
-      declaredPrefix(name).fold(scope)(prefix => scope.bind(prefix, value))
-    requireBoundPrefixes(element.getName, existing.map(_._1), child)
-    (XmlName.asPairs(synthesized ++ existing), child)
+    if config.htmlNamespaceRawText then
+      (XmlName.asPairs(existing), parent)
+    else
+      val synthesized: Seq[(XmlName, String)] =
+        undeclareDefault(element.getName, parent) ++
+          (element.getName +: existing.map(_._1)).foldLeft(Seq.empty[(XmlName, String)]): (acc, name) =>
+            neededDeclaration(name, parent, acc, existing)
+      val child: NsScope = synthesized.foldLeft(parent): (scope, pair) =>
+        val (name, value) = pair
+        declaredPrefix(name).fold(scope)(prefix => scope.bind(prefix, value))
+      requireBoundPrefixes(element.getName, existing.map(_._1), child)
+      (XmlName.asPairs(synthesized ++ existing), child)
+
+  private def undeclareDefault(name: XmlName, parent: NsScope): Seq[(XmlName, String)] =
+    if name.prefix.forall(_.isEmpty) && name.uri.isEmpty && parent.get(None).isDefined then
+      Seq(XmlName.xmlnsAttribute(None, ""))
+    else Seq.empty
 
   /** Prefixed names with no URI are legal only when that prefix is already bound,
     * unless the dialect writes that unbound name. Any name carrying a URI must
@@ -537,7 +544,8 @@ object XmlWriter:
     s"<![CDATA[${value.replace("]]>", "]]]]><![CDATA[>")}]]>"
 
 /** Foreign-content namespace for HTML dialect raw text.
-  * HTML parse leaves unprefixed names without a URI, so ancestors decide.
+  * Parsed HTML names carry the jsoup namespace URI. Constructed and inserted
+  * nodes stay URI-less, so ancestors and local names still decide for those.
   */
 private enum HtmlForeign derives CanEqual:
   case Html, Svg, Math, MathText, MathAnnotation

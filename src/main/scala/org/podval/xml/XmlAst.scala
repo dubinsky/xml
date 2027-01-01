@@ -64,20 +64,13 @@ trait XmlAst[ELEMENT]:
 
   def attributesOf(element: Element): Seq[(XmlName, String)]
 
-  final def withName(element: Element, name: String): Element = this.element(
-    name = keepConflictingName(
-      XmlName.parseDeclared(
-        name,
-        element.getAttributes,
-        isAttribute = false,
-        existing = Some(element.getName)
-      ),
-      element.getName,
-      element.getAttributes
-    ),
-    attributes = element.getAttributes,
-    children = element.getChildren
-  )
+  final def withName(element: Element, name: String): Element =
+    XmlNs.rejectXmlns(name)
+    this.element(
+      name = XmlNs.empty.name(name, isAttribute = false),
+      attributes = element.getAttributes,
+      children = element.getChildren
+    )
 
   final def withChildren(element: Element, children: Nodes): Element = this.element(
     name = element.getName,
@@ -88,37 +81,19 @@ trait XmlAst[ELEMENT]:
   final def withAttributes(
     element: Element,
     attributes: Seq[(XmlName, String)]
-  ): Element = this.element(
-    name = keepConflictingName(
-      XmlName.parseDeclared(element.getName, attributes, isAttribute = false),
-      element.getName,
-      attributes
-    ),
-    attributes = attributes,
-    children = element.getChildren
-  )
-
-  /** Keep the existing element-name URI when it and the declared `xmlns*` URI
-    * are both present and unequal. A name with no URI still binds from the declaration.
-    * The construction DSL rebinds separately and does not use this.
-    */
-  private def keepConflictingName(
-    rebound: XmlName,
-    existing: XmlName,
-    attributes: Seq[(XmlName, String)]
-  ): XmlName =
-    val declared: Option[String] = XmlName.declaredUri(rebound.prefix, attributes, isAttribute = false)
-    if existing.prefix == rebound.prefix && existing.uri.exists(uri => declared.exists(_ != uri)) then
-      rebound.copy(namespace = existing.namespace)
-    else rebound
+  ): Element =
+    XmlNs.rejectXmlnsAttributes(attributes)
+    this.element(
+      name = element.getName,
+      attributes = attributes,
+      children = element.getChildren
+    )
 
   private def resolveAttributeName(element: Element, attribute: String): XmlName =
+    XmlNs.rejectXmlns(attribute)
     val attrs: Seq[(XmlName, String)] = element.getAttributes
     val parsed: XmlName = XmlName.parseQName(attribute)
-    val existing: Option[XmlName] = attrs.map(_._1).find(n =>
-      n.qName == parsed.qName || (parsed.prefix.nonEmpty && n.prefix == parsed.prefix && n.uri.isDefined)
-    )
-    XmlName.parseDeclared(attribute, attrs, isAttribute = true, existing = existing)
+    attrs.map(_._1).find(_.qName == parsed.qName).getOrElse(XmlNs.empty.name(attribute, isAttribute = true))
 
   final def withAttribute(element: Element, attribute: String, value: String): Element = withAttribute(
     element,
@@ -150,11 +125,15 @@ trait XmlAst[ELEMENT]:
 
   /** Rebuild `element` in another `XmlAst`. Nodes the destination cannot represent are dropped.
     * Prefer `element.to[TO]` except on Scala XML, whose `NodeSeq.to` shadows the extension. */
-  final def converted[TO](element: Element)(using dest: XmlAst[TO]): TO = dest.element(
-    element.getName,
-    element.getAttributes,
-    toNodes(element.getChildren)
-  )
+  final def converted[TO](element: Element)(using dest: XmlAst[TO]): TO =
+    val attributes: Seq[(XmlName, String)] =
+      if dest eq Xml then element.getAttributes.filterNot((name, _) => name.isXmlnsDeclaration)
+      else element.getAttributes
+    dest.element(
+      element.getName,
+      attributes,
+      toNodes(element.getChildren)
+    )
 
   private def toNodes[TO](children: Nodes)(using dest: XmlAst[TO]): dest.Nodes =
     val buf = List.newBuilder[dest.Node]

@@ -42,6 +42,7 @@ object XmlNode:
   ) extends XmlNode, XmlElementApi derives CanEqual:
     attributes.foldLeft(Seq.empty[XmlName]): (seen, pair) =>
       val (attrName: XmlName, value: String) = pair
+      XmlNs.rejectXmlns(attrName)
       require(XmlSyntax.isXmlChars(value), s"Xml attribute value is not XML Char content: $value")
       require(
         !seen.exists(prev => prev.sameAs(attrName) || prev.qName == attrName.qName),
@@ -143,7 +144,9 @@ object Xml extends XmlAst[XmlNode.Element], XmlAstDsl[XmlNode.Element]:
     name: XmlName,
     attributes: Seq[(XmlName, String)],
     children: Nodes
-  ): Element = XmlNode.Element(name, attributes, children)
+  ): Element =
+    XmlNs.rejectXmlnsAttributes(attributes)
+    XmlNode.Element(name, attributes, children)
 
   override def foldNode[A](
     node: Node,

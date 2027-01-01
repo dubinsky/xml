@@ -161,34 +161,37 @@ final class XmlParserSpec extends AnyFunSuite:
 
     val svg: Xml.Element = XmlParser.parseHtmlOrThrow("""<svg viewBox="0 0 1 1"><circle /></svg>""")
     assert(svg.isNamed("svg"))
-    assert(svg.getName.uri.isEmpty)
+    assert(svg.getName.uri.contains("http://www.w3.org/2000/svg"))
     assert(svg.get("viewBox").contains("0 0 1 1"))
-    assert(svg.childElements.head.getName.uri.isEmpty)
+    assert(svg.childElements.head.getName.uri.contains("http://www.w3.org/2000/svg"))
 
     val svgXmlns: Xml.Element =
       XmlParser.parseHtmlOrThrow("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><circle /></svg>""")
-    assert(svgXmlns.getName.uri.isEmpty)
-    assert(svgXmlns.get("xmlns").contains("http://www.w3.org/2000/svg"))
-    assert(svgXmlns.childElements.head.getName.uri.isEmpty)
+    assert(svgXmlns.getName.uri.contains("http://www.w3.org/2000/svg"))
+    val xmlnsThrown: XmlError = intercept[XmlError](svgXmlns.get("xmlns"))
+    assert(xmlnsThrown.getMessage == "xmlns is not an attribute")
+    assert(svgXmlns.childElements.head.getName.uri.contains("http://www.w3.org/2000/svg"))
 
     val divXmlns: Xml.Element =
       XmlParser.parseHtmlOrThrow("""<div xmlns="http://www.w3.org/1999/xhtml">a</div>""")
-    assert(divXmlns.getName.uri.isEmpty)
-    assert(divXmlns.get("xmlns").contains("http://www.w3.org/1999/xhtml"))
+    assert(divXmlns.getName.uri.contains("http://www.w3.org/1999/xhtml"))
+    intercept[XmlError](divXmlns.get("xmlns"))
 
     val prefixed: Xml.Element =
       XmlParser.parseHtmlOrThrow("""<div xmlns:tei="http://www.tei-c.org/ns/1.0"><tei:n>a</tei:n></div>""")
     val teiN: Xml.Element = prefixed.childElements.head
     assert(teiN.getName.localName == "n")
     assert(teiN.getName.prefix.contains("tei"))
-    assert(teiN.getName.uri.contains("http://www.tei-c.org/ns/1.0"))
+    assert(teiN.getName.uri.isEmpty)
   }
 
   test("parseHtml binds prefixed names and HtmlXmlWriterConfig writes a remaining unbound prefix") {
     val bound: Xml.Element =
       XmlParser.parseHtmlOrThrow("""<div xmlns:tei="http://www.tei-c.org/ns/1.0"><tei:n>a</tei:n></div>""")
-    assert(HtmlXmlWriterConfig.render(bound).contains("""xmlns:tei="http://www.tei-c.org/ns/1.0""""))
-    assert(XmlWriterConfig.Plain.render(bound).contains("tei:n"))
+    assert(!HtmlXmlWriterConfig.render(bound).contains("xmlns:tei"))
+    assert(HtmlXmlWriterConfig.render(bound).contains("<tei:n>"))
+    val boundPlain: XmlError = intercept[XmlError](XmlWriterConfig.Plain.render(bound))
+    assert(boundPlain.getMessage.contains("Unbound prefix"), boundPlain.getMessage)
 
     val unbound: Xml.Element = XmlParser.parseHtmlOrThrow("<div><tei:n>a</tei:n></div>")
     assert(unbound.childElements.head.getName.uri.isEmpty)
@@ -200,21 +203,23 @@ final class XmlParserSpec extends AnyFunSuite:
       XmlParser.parseHtmlOrThrow("""<div xmlns:tei="http://www.tei-c.org/ns/1.0"><p tei:n="1">a</p></div>""")
     val inheritedName: XmlName =
       inherited.childElements.head.getAttributes.collectFirst { case (name, _) if name.qName == "tei:n" => name }.get
-    assert(inheritedName.uri.contains("http://www.tei-c.org/ns/1.0"))
+    assert(inheritedName.uri.isEmpty)
 
     val xlink: Xml.Element = XmlParser.parseHtmlOrThrow("""<svg><a xlink:href="a.xml">x</a></svg>""")
     val href: XmlName =
       xlink.childElements.head.getAttributes.collectFirst { case (name, _) if name.qName == "xlink:href" => name }.get
     assert(href.uri.contains(XmlNamespace.xlink.uri))
     assert(xlink.childElements.head.get("xlink:href").contains("a.xml"))
-    assert(HtmlXmlWriterConfig.render(xlink).contains("""xmlns:xlink="http://www.w3.org/1999/xlink""""))
+    assert(!HtmlXmlWriterConfig.render(xlink).contains("xmlns:xlink"))
+    assert(HtmlXmlWriterConfig.render(xlink).contains("xlink:href"))
     assert(XmlWriterConfig.Plain.render(xlink).contains("""xmlns:xlink="http://www.w3.org/1999/xlink""""))
 
     val xi: Xml.Element = XmlParser.parseHtmlOrThrow("""<div><xi:include href="a.xml"/></div>""")
     val include: Xml.Element = xi.childElements.head
     assert(include.getName.uri.contains(XmlNamespace.xinclude.uri))
     assert(include.get("href").contains("a.xml"))
-    assert(HtmlXmlWriterConfig.render(xi).contains("""xmlns:xi="http://www.w3.org/2001/XInclude""""))
+    assert(!HtmlXmlWriterConfig.render(xi).contains("xmlns:xi"))
+    assert(HtmlXmlWriterConfig.render(xi).contains("<xi:include"))
     assert(XmlWriterConfig.Plain.render(xi).contains("""xmlns:xi="http://www.w3.org/2001/XInclude""""))
 
     val declared: Xml.Element = XmlParser.parseHtmlOrThrow(
@@ -222,32 +227,29 @@ final class XmlParserSpec extends AnyFunSuite:
     )
     val declaredHref: XmlName =
       declared.childElements.head.getAttributes.collectFirst { case (name, _) if name.qName == "xlink:href" => name }.get
-    assert(declaredHref.uri.contains("http://example.com/other"))
+    assert(declaredHref.uri.contains(XmlNamespace.xlink.uri))
 
     val empty: Xml.Element = XmlParser.parseHtmlOrThrow("""<svg xmlns:xlink="" xlink:href="a.xml"></svg>""")
-    assert(empty.getAttributes.collectFirst { case (name, _) if name.qName == "xlink:href" => name }.get.uri.isEmpty)
-    assert(HtmlXmlWriterConfig.render(empty).contains("""xmlns:xlink=""""))
+    assert(empty.getAttributes.collectFirst { case (name, _) if name.qName == "xlink:href" => name }.get.uri.contains(XmlNamespace.xlink.uri))
+    assert(!HtmlXmlWriterConfig.render(empty).contains("xmlns:xlink"))
     assert(HtmlXmlWriterConfig.render(empty).contains("xlink:href"))
-    val emptyPlain: XmlError = intercept[XmlError](XmlWriterConfig.Plain.render(empty))
-    assert(emptyPlain.getMessage.contains("Unbound prefix"), emptyPlain.getMessage)
+    assert(XmlWriterConfig.Plain.render(empty).contains("""xmlns:xlink="http://www.w3.org/1999/xlink""""))
 
     val inheritedEmpty: Xml.Element =
       XmlParser.parseHtmlOrThrow("""<svg xmlns:xlink=""><a xlink:href="a.xml">x</a></svg>""")
     val inheritedHref: Xml.Element = inheritedEmpty.childElements.head
     assert(inheritedHref.get("xlink:href").contains("a.xml"))
-    assert(inheritedHref.getAttributes.collectFirst { case (name, _) if name.qName == "xlink:href" => name }.get.uri.isEmpty)
-    assert(HtmlXmlWriterConfig.render(inheritedEmpty).contains("""xmlns:xlink=""""))
+    assert(inheritedHref.getAttributes.collectFirst { case (name, _) if name.qName == "xlink:href" => name }.get.uri.contains(XmlNamespace.xlink.uri))
+    assert(!HtmlXmlWriterConfig.render(inheritedEmpty).contains("xmlns:xlink"))
     assert(HtmlXmlWriterConfig.render(inheritedEmpty).contains("xlink:href"))
-    val inheritedPlain: XmlError = intercept[XmlError](XmlWriterConfig.Plain.render(inheritedEmpty))
-    assert(inheritedPlain.getMessage.contains("Unbound prefix"), inheritedPlain.getMessage)
+    assert(XmlWriterConfig.Plain.render(inheritedEmpty).contains("""xmlns:xlink="http://www.w3.org/1999/xlink""""))
 
     val emptyXi: Xml.Element = XmlParser.parseHtmlOrThrow("""<div xmlns:xi=""><xi:include href="a.xml"/></div>""")
     val emptyInclude: Xml.Element = emptyXi.childElements.head
-    assert(emptyInclude.getName.uri.isEmpty)
-    assert(HtmlXmlWriterConfig.render(emptyXi).contains("""xmlns:xi=""""))
+    assert(emptyInclude.getName.uri.contains(XmlNamespace.xinclude.uri))
+    assert(!HtmlXmlWriterConfig.render(emptyXi).contains("xmlns:xi"))
     assert(HtmlXmlWriterConfig.render(emptyXi).contains("<xi:include"))
-    val emptyXiPlain: XmlError = intercept[XmlError](XmlWriterConfig.Plain.render(emptyXi))
-    assert(emptyXiPlain.getMessage.contains("Unbound prefix"), emptyXiPlain.getMessage)
+    assert(XmlWriterConfig.Plain.render(emptyXi).contains("""xmlns:xi="http://www.w3.org/2001/XInclude""""))
 
     val xmlId: Xml.Element = XmlParser.parseHtmlOrThrow("""<p xml:id="n1">a</p>""")
     assert(HtmlXmlWriterConfig.render(xmlId).contains("""xml:id="n1""""))
@@ -256,11 +258,9 @@ final class XmlParserSpec extends AnyFunSuite:
     val boundId: XmlName =
       emptyXml.getAttributes.collectFirst { case (name, _) if name.qName == "xml:id" => name }.get
     assert(boundId.uri.contains(XmlNamespace.xml.uri))
-    assert(emptyXml.getAttributes.exists((name, value) => name.qName == "xmlns:xml" && value.isEmpty))
-    val htmlXmlConflict: XmlError = intercept[XmlError](HtmlXmlWriterConfig.render(emptyXml))
-    assert(htmlXmlConflict.getMessage.contains("Conflicting binding"), htmlXmlConflict.getMessage)
-    val plainXmlConflict: XmlError = intercept[XmlError](XmlWriterConfig.Plain.render(emptyXml))
-    assert(plainXmlConflict.getMessage.contains("Conflicting binding"), plainXmlConflict.getMessage)
+    assert(!emptyXml.getAttributes.exists((name, _) => name.qName == "xmlns:xml"))
+    assert(HtmlXmlWriterConfig.render(emptyXml).contains("""xml:id="n1""""))
+    assert(XmlWriterConfig.Plain.render(emptyXml).contains("""xml:id="n1""""))
 
     val loneXml: Xml.Element = XmlParser.parseHtmlOrThrow("""<p xmlns:xml="">a</p>""")
     assert(!loneXml.getAttributes.exists((name, _) => name.qName == "xmlns:xml"))
@@ -268,7 +268,7 @@ final class XmlParserSpec extends AnyFunSuite:
 
     val descendantXml: Xml.Element =
       XmlParser.parseHtmlOrThrow("""<div xmlns:xml=""><p xml:id="n1">a</p></div>""")
-    assert(descendantXml.getAttributes.exists((name, value) => name.qName == "xmlns:xml" && value.isEmpty))
+    assert(!descendantXml.getAttributes.exists((name, _) => name.qName == "xmlns:xml"))
   }
 
   test("parseHtml keeps SVG element case and lower-cases MathML element names") {
@@ -537,14 +537,14 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(secondDoctype.swap.toOption.get.getMessage.contains("internal subset"))
     val twoBomSubset: String = "\uFEFF\uFEFF<!DOCTYPE html []><p>a</p>"
     val twoBomHtml: Either[XmlError, Xml.Element] = XmlParser.parseHtml(twoBomSubset)
-    assert(twoBomHtml.swap.toOption.get.getMessage.contains("internal subset"), twoBomHtml.toString)
+    assert(twoBomHtml.swap.toOption.get.getMessage.contains("U+FEFF is not allowed in the prolog"), twoBomHtml.toString)
     val twoBomFragment: Either[XmlError, Xml.Nodes] = XmlParser.parseHtmlFragment(twoBomSubset)
-    assert(twoBomFragment.swap.toOption.get.getMessage.contains("internal subset"), twoBomFragment.toString)
+    assert(twoBomFragment.swap.toOption.get.getMessage.contains("U+FEFF is not allowed in the prolog"), twoBomFragment.toString)
     val threeBomSubset: String = "\uFEFF\uFEFF\uFEFF<!DOCTYPE html []><p>a</p>"
     val threeBomHtml: Either[XmlError, Xml.Element] = XmlParser.parseHtml(threeBomSubset)
-    assert(threeBomHtml.swap.toOption.get.getMessage.contains("internal subset"), threeBomHtml.toString)
+    assert(threeBomHtml.swap.toOption.get.getMessage.contains("U+FEFF is not allowed in the prolog"), threeBomHtml.toString)
     val threeBomFragment: Either[XmlError, Xml.Nodes] = XmlParser.parseHtmlFragment(threeBomSubset)
-    assert(threeBomFragment.swap.toOption.get.getMessage.contains("internal subset"), threeBomFragment.toString)
+    assert(threeBomFragment.swap.toOption.get.getMessage.contains("U+FEFF is not allowed in the prolog"), threeBomFragment.toString)
     val oneBomSubset: Either[XmlError, Xml.Element] =
       XmlParser.parseHtml("\uFEFF<!DOCTYPE html []><p>a</p>")
     assert(oneBomSubset.swap.toOption.get.getMessage.contains("internal subset"))
@@ -557,9 +557,9 @@ final class XmlParserSpec extends AnyFunSuite:
       "\uFEFF\r\n\uFEFF<!DOCTYPE html []><p>a</p>"
     ).foreach: input =>
       val html: Either[XmlError, Xml.Element] = XmlParser.parseHtml(input)
-      assert(html.swap.toOption.get.getMessage.contains("internal subset"), html.toString)
+      assert(html.swap.toOption.get.getMessage.contains("U+FEFF is not allowed in the prolog"), html.toString)
       val fragment: Either[XmlError, Xml.Nodes] = XmlParser.parseHtmlFragment(input)
-      assert(fragment.swap.toOption.get.getMessage.contains("internal subset"), fragment.toString)
+      assert(fragment.swap.toOption.get.getMessage.contains("U+FEFF is not allowed in the prolog"), fragment.toString)
   }
 
   test("parseHtml unwraps a head-less attribute-less html/body document") {
@@ -822,7 +822,7 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(spaced.swap.toOption.get.getMessage.contains("internal subset"))
     val threeBom: Either[XmlError, Xml.Element] =
       XmlParser.parseXml("\uFEFF\uFEFF\uFEFF<!DOCTYPE x []><x/>")
-    assert(threeBom.swap.toOption.get.getMessage.contains("internal subset"), threeBom.toString)
+    assert(threeBom.swap.toOption.get.getMessage.contains("U+FEFF is not allowed in the prolog"), threeBom.toString)
   }
 
   test("parseXml rejects an internal-subset entity expansion bomb") {
@@ -1067,12 +1067,10 @@ final class XmlParserSpec extends AnyFunSuite:
     val emptyHtml: Xml.Element = XmlParser.parseHtmlOrThrow("<html></html>")
     assert(emptyHtml.isElement(XmlElement.Html))
     assert(emptyHtml.getChildren.isEmpty)
-    val twoBomEmpty: Xml.Element = XmlParser.parseHtmlOrThrow("\uFEFF\uFEFF<html></html>")
-    assert(twoBomEmpty.isElement(XmlElement.Html))
-    assert(twoBomEmpty.getChildren.isEmpty)
-    val twoBomEmptyFragment: Xml.Nodes = XmlParser.parseHtmlFragment("\uFEFF\uFEFF<html></html>").toOption.get
-    assert(twoBomEmptyFragment.flatMap(_.asElement).map(_.getName.localName) == Seq("html"))
-    assert(twoBomEmptyFragment.flatMap(_.asElement).head.getChildren.isEmpty)
+    val twoBomEmpty: Either[XmlError, Xml.Element] = XmlParser.parseHtml("\uFEFF\uFEFF<html></html>")
+    assert(twoBomEmpty.swap.toOption.get.getMessage.contains("U+FEFF is not allowed in the prolog"), twoBomEmpty.toString)
+    val twoBomEmptyFragment: Either[XmlError, Xml.Nodes] = XmlParser.parseHtmlFragment("\uFEFF\uFEFF<html></html>")
+    assert(twoBomEmptyFragment.swap.toOption.get.getMessage.contains("U+FEFF is not allowed in the prolog"), twoBomEmptyFragment.toString)
     val authored: Xml.Element =
       XmlParser.parseHtmlOrThrow("<html><head></head><body><p>a</p></body></html>")
     assert(authored.isElement(XmlElement.Html))
@@ -1215,8 +1213,21 @@ final class XmlParserSpec extends AnyFunSuite:
 
     val math: Xml.Element = XmlParser.parseHtmlOrThrow("<math><mi>x</mi></math>")
     assert(math.isNamed("math"))
-    assert(math.getName.uri.isEmpty)
+    assert(math.getName.uri.contains("http://www.w3.org/1998/Math/MathML"))
     assert(math.childElements.map(_.getName.localName) == Seq("mi"))
+
+    val parsedP: Xml.Element = XmlParser.parseHtmlOrThrow("<p>x</p>")
+    assert(parsedP.getName.uri.contains(XmlNamespace.xhtml.uri))
+    assert(parsedP != Xml.element("p", Seq.empty, Seq(Xml.text("x"))))
+    assert(HtmlXmlWriterConfig.render(parsedP).contains("<p>x</p>"))
+    assert(XmlWriterConfig.Plain.render(parsedP).contains("""xmlns="http://www.w3.org/1999/xhtml""""))
+    val parsedSvg: Xml.Element = XmlParser.parseHtmlOrThrow("<svg></svg>")
+    assert(XmlWriterConfig.Plain.render(parsedSvg).contains("""xmlns="http://www.w3.org/2000/svg""""))
+    val htmlXmlns: Xml.Element = XmlParser.parseHtmlOrThrow("""<html xmlns="http://www.w3.org/1999/xhtml"></html>""")
+    assert(htmlXmlns.isElement(XmlElement.Html))
+    assert(htmlXmlns.childNamed("head").isDefined)
+    val bodyXmlns: Xml.Element = XmlParser.parseHtmlOrThrow("""<body xmlns="http://www.w3.org/1999/xhtml"><p>a</p></body>""")
+    assert(bodyXmlns.isElement(XmlElement.Html))
   }
 
   test("parseHtmlFragment does not keep a CDATA section") {
@@ -1302,31 +1313,24 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(!html.getText.contains("\uFEFF"))
     val secondHtml: Either[XmlError, Xml.Element] = XmlParser.parseHtml("\uFEFF\uFEFF<p>a</p>")
     assert(secondHtml.isLeft)
-    assert(secondHtml.swap.toOption.get.getMessage.contains("HTML fragment is not a single element"))
+    assert(secondHtml.swap.toOption.get.getMessage.contains("U+FEFF is not allowed in the prolog"))
     val fragment: Xml.Nodes = XmlParser.parseHtmlFragment("\uFEFF<p>a</p>").toOption.get
     assert(fragment.flatMap(_.asElement).map(_.getName.qName) == Seq("p"))
     assert(fragment.flatMap(_.asElement).map(_.getText) == Seq("a"))
     assert(fragment.flatMap(_.asText).forall(!_.contains("\uFEFF")))
-    val secondBom: Xml.Nodes = XmlParser.parseHtmlFragment("\uFEFF\uFEFF<p>a</p>").toOption.get
-    assert(secondBom.flatMap(_.asText).exists(_.startsWith("\uFEFF")))
-    assert(secondBom.flatMap(_.asElement).map(_.getText) == Seq("a"))
+    val secondBom: Either[XmlError, Xml.Nodes] = XmlParser.parseHtmlFragment("\uFEFF\uFEFF<p>a</p>")
+    assert(secondBom.swap.toOption.get.getMessage.contains("U+FEFF is not allowed in the prolog"), secondBom.toString)
     val documentBom: String = "\uFEFF\uFEFF<html><head></head><body><p>a</p></body></html>"
-    val documentHtml: Xml.Element = XmlParser.parseHtmlOrThrow(documentBom)
-    assert(documentHtml.isElement(XmlElement.Html))
-    assert(documentHtml.childNamed("body").get.getText.contains("\uFEFF"))
-    val documentFragment: Xml.Nodes = XmlParser.parseHtmlFragment(documentBom).toOption.get
-    assert(documentFragment.flatMap(_.asElement).map(_.getName.localName) == Seq("html"))
-    assert(documentFragment.flatMap(_.asElement).head.childNamed("body").get.getText.contains("\uFEFF"))
+    val documentHtml: Either[XmlError, Xml.Element] = XmlParser.parseHtml(documentBom)
+    assert(documentHtml.swap.toOption.get.getMessage.contains("U+FEFF is not allowed in the prolog"), documentHtml.toString)
+    val documentFragment: Either[XmlError, Xml.Nodes] = XmlParser.parseHtmlFragment(documentBom)
+    assert(documentFragment.swap.toOption.get.getMessage.contains("U+FEFF is not allowed in the prolog"), documentFragment.toString)
     val keptDoctype: XmlDocument[Xml.Element] =
-      HtmlJsoup.parseDocument("\uFEFF<!DOCTYPE html><p>a</p>").toOption.get
+      HtmlJsoup.parseDocument("<!DOCTYPE html><p>a</p>").toOption.get
     assert(keptDoctype.doctype.isDefined, keptDoctype.toString)
-    val lostDoctype: XmlDocument[Xml.Element] =
-      HtmlJsoup.parseDocument("\uFEFF\uFEFF<!DOCTYPE html><p>a</p>").toOption.get
-    assert(lostDoctype.doctype.isEmpty, lostDoctype.toString)
-    val lostNodes: Xml.Nodes =
-      XmlParser.parseHtmlFragment("\uFEFF\uFEFF<!DOCTYPE html><p>a</p>").toOption.get
-    assert(lostNodes.flatMap(_.asText).exists(_.contains("\uFEFF")))
-    assert(lostNodes.flatMap(_.asElement).map(_.getName.localName) == Seq("p"))
+    val lostDoctype: Either[XmlError, Xml.Nodes] =
+      XmlParser.parseHtmlFragment("\uFEFF\uFEFF<!DOCTYPE html><p>a</p>")
+    assert(lostDoctype.swap.toOption.get.getMessage.contains("U+FEFF is not allowed in the prolog"), lostDoctype.toString)
   }
 
   test("HTML parse rewrites CR and expands HTML entities") {

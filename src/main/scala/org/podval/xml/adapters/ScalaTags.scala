@@ -1,6 +1,6 @@
 package org.podval.xml.adapters
 
-import org.podval.xml.{XmlAst, XmlName}
+import org.podval.xml.{XmlAst, XmlName, XmlNs}
 import scala.annotation.unused
 import scalatags.Text
 import scalatags.generic.{Attr, AttrPair}
@@ -12,6 +12,7 @@ import scalatags.text.{Builder, Frag}
 // Text has no comment, CDATA, or processing instruction. CDATA becomes text.
 // `raw` is unparsed markup and is dropped.
 // Text has no namespace scope; a URI is kept with an xmlns attribute.
+// `nameOf` and `attributesOf` bind those foreign declarations.
 // A declaration that disagrees with the name URI is rejected.
 // Two names that share a prefix and disagree on URI are rejected.
 // ScalaTags has no parser, so generating HTML wrappers for XML parsed from
@@ -38,10 +39,17 @@ object ScalaTags extends XmlAst[Text.TypedTag[String]]:
     attributes: Seq[(XmlName, String)],
     children: Nodes
   ): Element =
-    XmlName.requireMatchingDeclarations(name, attributes)
-    val stored: Seq[(XmlName, String)] = attributes ++ XmlName.xmlnsDeclarations(name, attributes)
+    val boundName: XmlName =
+      if name.uri.isDefined then name else XmlNs.bindForeign(name, attributes, isAttribute = false)
+    val boundAttrs: Seq[(XmlName, String)] = attributes.map: (attr, value) =>
+      val bound: XmlName =
+        if attr.uri.isDefined || attr.isXmlnsDeclaration then attr
+        else XmlNs.bindForeign(attr, attributes, isAttribute = true)
+      bound -> value
+    XmlName.requireMatchingDeclarations(boundName, boundAttrs)
+    val stored: Seq[(XmlName, String)] = boundAttrs ++ XmlName.xmlnsDeclarations(boundName, boundAttrs)
     val mods: Seq[Text.Modifier] = stored.map((attr, value) => attribute(attr.qName, value)) ++ children
-    Text.TypedTag(tag = name.qName, modifiers = List(mods), void = false)
+    Text.TypedTag(tag = boundName.qName, modifiers = List(mods), void = false)
 
   override def foldNode[A](
     node: Node,
@@ -57,7 +65,7 @@ object ScalaTags extends XmlAst[Text.TypedTag[String]]:
     case _ => unknown
 
   override def nameOf(element: Element): XmlName =
-    XmlName.parseDeclared(element.tag, attributesOf(element), isAttribute = false)
+    XmlNs.bindForeign(element.tag, rawAttributes(element), isAttribute = false)
 
   override def childrenOf(element: Element): Nodes =
     val builder: Builder = built(element)
@@ -68,7 +76,13 @@ object ScalaTags extends XmlAst[Text.TypedTag[String]]:
     val strings: Seq[(String, String)] = builder.attrs.iterator.take(builder.attrIndex).map { (name, source) =>
       name -> attrValue(source)
     }.toSeq
-    strings.map((name, value) => XmlName.parse(name, strings, isAttribute = true) -> value)
+    strings.map((name, value) => XmlNs.bindForeign(name, strings, isAttribute = true) -> value)
+
+  private def rawAttributes(element: Element): Seq[(String, String)] =
+    val builder: Builder = built(element)
+    builder.attrs.iterator.take(builder.attrIndex).map { (name, source) =>
+      name -> attrValue(source)
+    }.toSeq
 
   // Scalatags rejects some legal XML names. `raw` skips that check.
   private def attribute(name: String, value: String): Text.Modifier =

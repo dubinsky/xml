@@ -1,6 +1,6 @@
 package org.podval.xml.adapters
 
-import org.podval.xml.{XmlAst, XmlName}
+import org.podval.xml.{XmlAst, XmlName, XmlNs}
 import scala.annotation.unused
 import zio.blocks.chunk.Chunk
 import zio.blocks.html.Dom as XML
@@ -9,6 +9,7 @@ import zio.blocks.html.Dom as XML
 // `import org.podval.xml.adapters.ZioBlocksHtml` and `import ZioBlocksHtml.given` to convert
 // (`element.to[ZioBlocksHtml.Element]`).
 // HTML has no namespace scope; a URI is kept with an xmlns attribute.
+// `nameOf` and `attributesOf` bind those foreign declarations.
 // A declaration that disagrees with the name URI is rejected.
 // Two names that share a prefix and disagree on URI are rejected.
 object ZioBlocksHtml extends XmlAst[XML.Element]:
@@ -30,10 +31,17 @@ object ZioBlocksHtml extends XmlAst[XML.Element]:
     attributes: Seq[(XmlName, String)],
     children: Nodes
   ): Element =
-    XmlName.requireMatchingDeclarations(name, attributes)
-    val stored: Seq[(XmlName, String)] = attributes ++ XmlName.xmlnsDeclarations(name, attributes)
+    val boundName: XmlName =
+      if name.uri.isDefined then name else XmlNs.bindForeign(name, attributes, isAttribute = false)
+    val boundAttrs: Seq[(XmlName, String)] = attributes.map: (attr, value) =>
+      val bound: XmlName =
+        if attr.uri.isDefined || attr.isXmlnsDeclaration then attr
+        else XmlNs.bindForeign(attr, attributes, isAttribute = true)
+      bound -> value
+    XmlName.requireMatchingDeclarations(boundName, boundAttrs)
+    val stored: Seq[(XmlName, String)] = boundAttrs ++ XmlName.xmlnsDeclarations(boundName, boundAttrs)
     XML.Element.Generic(
-      tag = name.qName,
+      tag = boundName.qName,
       children = Chunk.from(children),
       attributes = Chunk.from(stored).map((name, value) => XML.Attribute.KeyValue(
         name.qName,
@@ -56,7 +64,7 @@ object ZioBlocksHtml extends XmlAst[XML.Element]:
     case _ => unknown
 
   override def nameOf(element: Element): XmlName =
-    XmlName.parseDeclared(element.tag, attributesOf(element), isAttribute = false)
+    XmlNs.bindForeign(element.tag, rawAttributes(element), isAttribute = false)
 
   override def childrenOf(element: Element): Nodes =
     element.children.map:
@@ -81,7 +89,7 @@ object ZioBlocksHtml extends XmlAst[XML.Element]:
       if seen.contains(name) then seen else seen :+ name
     val strings: Seq[(String, String)] = names.flatMap: name =>
       mergeAttribute(grouped(name)).map(name -> _)
-    strings.map((name, value) => XmlName.parse(name, strings, isAttribute = true) -> value)
+    strings.map((name, value) => XmlNs.bindForeign(name, strings, isAttribute = true) -> value)
 
   private def mergeAttribute(attributes: Chunk[XML.Attribute]): Option[String] =
     val base: Option[XML.AttributeValue] = attributes.collect {
@@ -108,6 +116,14 @@ object ZioBlocksHtml extends XmlAst[XML.Element]:
     case XML.AttributeValue.BooleanValue(false) => true
     case XML.AttributeValue.MultiValue(values, _) => values.isEmpty
     case _ => false
+
+  private def rawAttributes(element: Element): Seq[(String, String)] =
+    val grouped: Map[String, Chunk[XML.Attribute]] = element.attributes.groupBy(attributeName)
+    val names: Seq[String] = element.attributes.foldLeft(Seq.empty[String]): (seen, attribute) =>
+      val name: String = attributeName(attribute)
+      if seen.contains(name) then seen else seen :+ name
+    names.flatMap: name =>
+      mergeAttribute(grouped(name)).map(name -> _)
 
   private def attributeName(attribute: XML.Attribute): String = attribute match
     case XML.Attribute.BooleanAttribute(name, _) => name

@@ -155,7 +155,8 @@ final class XmlDslSpec extends AnyFunSuite:
   test("element(name, mods*) builds names without a tag function") {
     val el: Xml.Element = element("urlset", xmlns := "http://www.sitemaps.org/schemas/sitemap/0.9", "x")
     assert(el.isNamed("urlset"))
-    assert(el.get(XmlAttribute.Xmlns).contains("http://www.sitemaps.org/schemas/sitemap/0.9"))
+    assert(el.getName.uri.contains("http://www.sitemaps.org/schemas/sitemap/0.9"))
+    intercept[XmlError](el.get(XmlAttribute.Xmlns))
     assert(el.getChildren.flatMap(_.asText) == Seq("x"))
   }
 
@@ -171,7 +172,7 @@ final class XmlDslSpec extends AnyFunSuite:
       xmlns := sitemapNs
     )
     assert(el.getName.uri.contains(sitemapNs))
-    assert(attrName(el, "xmlns:xsi").uri.contains(XmlNamespace.xmlns.uri))
+    intercept[XmlError](el.get("xmlns:xsi"))
     assert(attrName(el, "xsi:schemaLocation").uri.contains(xsi))
     val reversed: Xml.Element = element(
       "urlset",
@@ -180,27 +181,27 @@ final class XmlDslSpec extends AnyFunSuite:
       xmlns("xsi") := xsi
     )
     assert(reversed.getName.uri.contains(sitemapNs))
-    assert(attrName(reversed, "xmlns:xsi").uri.contains(XmlNamespace.xmlns.uri))
+    intercept[XmlError](reversed.get("xmlns:xsi"))
     assert(attrName(reversed, "xsi:schemaLocation").uri.contains(xsi))
     val html: Xml.Element = div(xmlns := sitemapNs, hidden := false, id := "x")
     assert(html.getName.uri.contains(sitemapNs))
     assert(attrName(html, "id").uri.isEmpty)
-    assert(qNames(html) == Seq("xmlns" -> sitemapNs, "id" -> "x"))
+    assert(qNames(html) == Seq("id" -> "x"))
   }
 
   test(".when updates, appends, and removes already-bound prefixed attributes") {
     val ns: String = "http://example.com/p"
     val base: Xml.Element = div(xmlns("p") := ns, attr("p:a") := "1")
     val updated: Xml.Element = base.when(true)(attr("p:a") := "2")
-    assert(qNames(updated) == Seq("xmlns:p" -> ns, "p:a" -> "2"))
+    assert(qNames(updated) == Seq("p:a" -> "2"))
     assert(attrName(updated, "p:a").uri.contains(ns))
 
     val removed: Xml.Element = base.when(true)(attr("p:a").remove)
-    assert(qNames(removed) == Seq("xmlns:p" -> ns))
+    assert(qNames(removed).isEmpty)
 
     val multi: Xml.MultiAttr = new Xml.MultiAttr(XmlName.parseQName("p:a"))
     val appended: Xml.Element = base.when(true)(multi += "2")
-    assert(qNames(appended) == Seq("xmlns:p" -> ns, "p:a" -> "1 2"))
+    assert(qNames(appended) == Seq("p:a" -> "1 2"))
     assert(attrName(appended, "p:a").uri.contains(ns))
 
     val inherited: Xml.Element = Xml.element(

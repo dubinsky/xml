@@ -40,15 +40,11 @@ final class XmlNamespaceSpec extends AnyFunSuite:
     assert(xml.name.prefix.contains("tei"))
     assert(xml.name.namespace.contains(tei))
     assert(xml.attr(XmlAttribute.XmlId).contains("n1"))
-    assert(xml.attr(XmlAttribute.Xmlns("tei")).contains(tei))
+    intercept[XmlError](xml.to[Xml.Element].get(XmlAttribute.Xmlns("tei")))
     val xmlId: ZioXmlName = attrName(xml, "xml:id")
     assert(xmlId.localName == "id")
     assert(xmlId.prefix.contains("xml"))
     assert(xmlId.namespace.contains(XmlNamespace.xml.uri))
-    val xmlnsTei: ZioXmlName = attrName(xml, "xmlns:tei")
-    assert(xmlnsTei.localName == "tei")
-    assert(xmlnsTei.prefix.contains("xmlns"))
-    assert(xmlnsTei.namespace.contains(XmlNamespace.xmlns.uri))
   }
 
   test("SAX: default namespace on the element and its children") {
@@ -58,7 +54,7 @@ final class XmlNamespaceSpec extends AnyFunSuite:
     assert(xml.getName.matches("article"))
     assert(xml.name.prefix.isEmpty)
     assert(xml.name.namespace.contains(docbook))
-    assert(xml.attr(XmlAttribute.Xmlns).contains(docbook))
+    intercept[XmlError](xml.to[Xml.Element].get(XmlAttribute.Xmlns))
     val title: ZioBlocksXml.Element = children(xml).head
     assert(title.getName.is(XmlElement.Title))
     assert(title.name.namespace.contains(docbook))
@@ -119,10 +115,10 @@ final class XmlNamespaceSpec extends AnyFunSuite:
     assert(result.isLeft)
   }
 
-  test("HTML parse drops the XHTML namespace") {
+  test("HTML parse copies the XHTML namespace") {
     val xml: ZioBlocksXml.Element = XmlParser.parseHtmlOrThrow("<p id=\"x\">a</p>").to[ZioBlocksXml.Element]
     assert(xml.getName.is(XmlElement.P))
-    assert(xml.name.namespace.isEmpty)
+    assert(xml.name.namespace.contains(XmlNamespace.xhtml.uri))
     assert(xml.attr(XmlAttribute.Id).contains("x"))
   }
 
@@ -142,16 +138,14 @@ final class XmlNamespaceSpec extends AnyFunSuite:
     assert(xml.name.localName == "p")
     assert(xml.name.prefix.contains("tei"))
     assert(xml.name.namespace.contains(tei))
-    assert(XmlName.asPairs(xml.getAttributes) == Seq("xmlns:tei" -> tei, "xml:id" -> "n1"))
+    assert(XmlName.asPairs(xml.getAttributes) == Seq("xml:id" -> "n1"))
     assert(attrName(xml, "xml:id").namespace.contains(XmlNamespace.xml.uri))
-    assert(attrName(xml, "xmlns:tei").namespace.contains(XmlNamespace.xmlns.uri))
   }
 
   test("Xml.element default xmlns does not apply to unprefixed attributes") {
     val xml: ZioBlocksXml.Element = ZioBlocksXml.element(XmlElement.P.qName, Seq("xmlns" -> tei, "n" -> "1"), Seq.empty)
     assert(xml.name.namespace.contains(tei))
     assert(attrName(xml, "n").namespace.isEmpty)
-    assert(attrName(xml, "xmlns").namespace.contains(XmlNamespace.xmlns.uri))
   }
 
   test("Xml rename and set keep an inherited namespace") {
@@ -159,7 +153,7 @@ final class XmlNamespaceSpec extends AnyFunSuite:
     assert(child.name.namespace.contains(tei))
     val renamed: ZioBlocksXml.Element = ZioBlocksXml.withName(child, "p")
     assert(renamed.getName.is(XmlElement.P))
-    assert(renamed.name.namespace.contains(tei))
+    assert(renamed.name.namespace.isEmpty)
     val withId: ZioBlocksXml.Element = ZioBlocksXml.withAttribute(child, XmlAttribute.XmlId.name, "n1")
     assert(withId.name.namespace.contains(tei))
     assert(withId.attr("n").contains("1"))
@@ -177,7 +171,7 @@ final class XmlNamespaceSpec extends AnyFunSuite:
     assert(el.label == "p")
     assert(el.scope.getURI("tei") == tei)
     assert(el.scope.getURI("xml") == XmlNamespace.xml.uri)
-    assert(XmlName.asPairs(ScalaXml.getAttributes(el)) == Seq("xmlns:tei" -> tei, "xml:id" -> "n1"))
+    assert(XmlName.asPairs(ScalaXml.getAttributes(el)) == Seq("xml:id" -> "n1"))
   }
 
   test("ScalaXml default xmlns is on scope") {
@@ -198,7 +192,7 @@ final class XmlNamespaceSpec extends AnyFunSuite:
     assert(round.name.prefix.contains("tei"))
     assert(round.name.namespace.contains(tei))
     assert(round.attr(XmlAttribute.XmlId).contains("n1"))
-    assert(round.attr(XmlAttribute.Xmlns("tei")).contains(tei))
+    intercept[XmlError](round.to[Xml.Element].get(XmlAttribute.Xmlns("tei")))
     assert(children(round).map(_.getName.qName) == Seq("tei:hi"))
     assert(children(round).head.name.prefix.contains("tei"))
     assert(children(round).head.name.namespace.contains(tei))
@@ -292,9 +286,9 @@ final class XmlNamespaceSpec extends AnyFunSuite:
       Seq("xmlns:xlink" -> other),
       isAttribute = true
     )
-    assert(reboundName.uri.contains(other))
+    assert(reboundName.uri.contains(XmlNamespace.xlink.uri))
     val reboundXi: XmlName = XmlName.parse("xi:include", Seq("xmlns:xi" -> other))
-    assert(reboundXi.uri.contains(other))
+    assert(reboundXi.uri.contains(XmlNamespace.xinclude.uri))
     assert(XmlName.parse("xi:include").isInclude)
 
     val inherited: ZioBlocksXml.Element = parse(
@@ -413,7 +407,7 @@ final class XmlNamespaceSpec extends AnyFunSuite:
     assert(name.uri.contains("http://example.com/p"))
     assert(value == "2")
 
-    val sibling: Xml.Element = updated.set("p:b", "3")
+    val sibling: Xml.Element = updated.set(XmlNs(prefixes = Map("p" -> "http://example.com/p")), "p:b", "3")
     assert(sibling.getAttributes.find(_._1.qName == "p:b").flatMap(_._1.uri).contains("http://example.com/p"))
 
     val removed: Xml.Element = updated.remove("p:a")

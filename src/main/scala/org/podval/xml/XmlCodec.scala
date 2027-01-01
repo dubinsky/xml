@@ -279,7 +279,9 @@ object XmlCodec:
     override def unsafeDecode(element: Xml.Element): XmlTree = element
     override def encodeNamed(name: String, value: XmlTree): Xml.Element =
       requireCodecName(name, "Xml.Element")
-      Xml.withName(value, name)
+      val parsed: XmlName = XmlName.parseQName(name)
+      val renamed: XmlName = parsed.copy(namespace = XmlNamespace.of(parsed.prefix, value.getName.uri))
+      Xml.element(renamed, value.getAttributes, value.getChildren)
     override def encode(value: XmlTree): Xml.Element = value
 
   val deriver: Deriver[XmlCodec] = XmlCodecDeriver

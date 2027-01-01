@@ -11,25 +11,10 @@ import java.io.StringReader
   * `parseXmlDocument` returns `Either[XmlError, XmlDocument[Xml.Element]]`.
   * `parseHtmlFragment` returns `Either[XmlError, Xml.Nodes]`.
   * `parseXml(String)` and `parseHtml(String)` take already-decoded characters.
-  * `parseXml(String)` and `parseXmlDocument(String)` drop one leading
-  * `U+FEFF` before the parse. A second leading `U+FEFF` is character data
-  * and fails the parse. `parseHtml` and `parseHtmlFragment` drop one leading
-  * `U+FEFF`. A second leading `U+FEFF` stays as character data. On fragment
-  * unwrap, `parseHtml` then fails because that leftover is non-whitespace
-  * text, and `parseHtmlFragment` keeps it. A real HTML document still
-  * returns `html`, and jsoup 1.24.1 places that leftover BOM in `body`.
-  * `parseHtmlFragment` of that document returns `Seq(html)` with the BOM
-  * inside `body`. Authored empty `<html></html>` stays a document when
-  * `body` holds only that leftover BOM, and both entry points return empty
-  * `html`. After the first BOM is dropped, a remaining leading
-  * `U+FEFF` makes jsoup 1.24.1 ignore a following doctype, so a two-BOM
-  * input with a doctype and no subset can lose that doctype. jsoup 1.24.1
-  * `Parser.parseInput(String, String)` does not consume a leading `U+FEFF`
-  * (https://github.com/jhy/jsoup/issues/1070). A parse of a string that
-  * starts with that leftover `U+FEFF` and a doctype keeps no document type.
-  * The HTML subset scan skips `U+FEFF` in the prolog the same way it skips
-  * whitespace, so a two-BOM or three-BOM prolog subset is still rejected.
-  * The XML subset scan skips every remaining leading `U+FEFF` only.
+  * The shared input stage drops one leading `U+FEFF`. A further `U+FEFF`
+  * in the prolog is `Left("U+FEFF is not allowed in the prolog")`.
+  * `U+FEFF` after the prolog is character data and stays: it is an XML 1.0
+  * `Char`.
   * Byte streams, `parseResource`, and `systemId` loads detect encoding from
   * the BOM or first octets, then the XML declaration, then `InputSource`
   * encoding, then UTF-8.
@@ -48,16 +33,12 @@ import java.io.StringReader
   * A self-closed SVG `script` is rewritten to `<script …></script>` before
   * the jsoup 1.24.1 parse, so following markup is kept
   * (https://github.com/jhy/jsoup/issues/2655).
-  * Default `xmlns` stays an attribute and does not bind a URI on an
-  * unprefixed name. A prefixed name, such as `tei:n`, takes the URI from
-  * an in-scope `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
-  * `xmlns:prefix` on the element or an ancestor undeclares that prefix, so
-  * the fallback does not apply and the name stays unbound. The reserved
-  * `xml` prefix is the exception: Namespaces in XML forbids undeclaring it,
-  * so an empty `xmlns:xml` leaves `xml:*` bound. A lone empty `xmlns:xml`,
-  * with no `xml:*` name on that element or a descendant, is dropped. When an
-  * `xml:*` name is present, the empty declaration stays and the writers
-  * reject the conflicting declaration. A name whose parts are not XML
+  * HTML parse discards every `xmlns*` attribute. An unprefixed HTML name
+  * copies the jsoup namespace: XHTML, SVG, or MathML. A prefixed HTML name
+  * uses the reserved `xml` binding, then the `xlink` or `xi` fallback.
+  * XML parse binds each name from the document declarations, then drops
+  * every `xmlns*` attribute. `get`, `set`, and `remove` of `xmlns*` throw
+  * `xmlns is not an attribute`. A name whose parts are not XML
   * NCNames is `Left`.
   * An HTML comment that contains `--` or ends with `-` is rewritten so
   * the comment is an XML comment: `--` becomes `- -`, and a trailing `-`
@@ -212,21 +193,16 @@ object XmlParser:
     * `<?xml-stylesheet` is dropped when end of input arrives before the
     * target is finished. Once that target is finished, an unclosed `xml` or
     * `xml-stylesheet` is a comment through the end of input.
-    * A prefixed name such as `tei:n` takes the URI from an in-scope
-    * `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
-    * `xmlns:prefix` on the element or an ancestor undeclares that prefix,
-    * so the fallback does not apply and the name stays unbound. The reserved
-    * `xml` prefix is the exception: Namespaces in XML forbids undeclaring it,
-    * so an empty `xmlns:xml` leaves `xml:*` bound. A lone empty `xmlns:xml`,
-    * with no `xml:*` name on that element or a descendant, is dropped. When an
-    * `xml:*` name is present, the empty declaration stays and the writers
-    * reject the conflicting declaration. A name whose parts
+    * HTML parse discards `xmlns*`. An unprefixed name copies the jsoup
+    * namespace. A prefixed name uses the reserved `xml` binding, then the
+    * `xlink` or `xi` fallback. A name whose parts
     * are not XML NCNames is `Left`.
     * An HTML comment that contains `--` or ends with `-` is rewritten so
     * the comment is an XML comment.
     */
   def parseHtml(content: String): Either[XmlError, Xml.Element] =
-    parseHtmlDocument(content).flatMap(document => HtmlJsoup.htmlRoot(document, HtmlJsoup.prepare(content)))
+    parseHtmlDocument(content).flatMap: (document, authored) =>
+      HtmlJsoup.htmlRoot(document, XmlInput.prepareHtml(content), authored)
 
   def parseHtmlOrThrow(content: String): Xml.Element =
     parseHtml(content).fold(throw _, identity)
@@ -285,33 +261,32 @@ object XmlParser:
     * `<?xml-stylesheet` is dropped when end of input arrives before the
     * target is finished. Once that target is finished, an unclosed `xml` or
     * `xml-stylesheet` is a comment through the end of input.
-    * A prefixed name such as `tei:n` takes the URI from an in-scope
-    * `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
-    * `xmlns:prefix` on the element or an ancestor undeclares that prefix,
-    * so the fallback does not apply and the name stays unbound. The reserved
-    * `xml` prefix is the exception: Namespaces in XML forbids undeclaring it,
-    * so an empty `xmlns:xml` leaves `xml:*` bound. A lone empty `xmlns:xml`,
-    * with no `xml:*` name on that element or a descendant, is dropped. When an
-    * `xml:*` name is present, the empty declaration stays and the writers
-    * reject the conflicting declaration. A name whose parts
+    * HTML parse discards `xmlns*`. An unprefixed name copies the jsoup
+    * namespace. A prefixed name uses the reserved `xml` binding, then the
+    * `xlink` or `xi` fallback. A name whose parts
     * are not XML NCNames is `Left`.
     * An HTML comment that contains `--` or ends with `-` is rewritten so
     * the comment is an XML comment.
     */
   def parseHtmlFragment(content: String): Either[XmlError, Xml.Nodes] =
-    parseHtmlDocumentAllowEmpty(content).map: document =>
-      HtmlJsoup.fragmentNodes(document, HtmlJsoup.prepare(content))
+    parseHtmlDocumentAllowEmpty(content).map: (document, authored) =>
+      HtmlJsoup.fragmentNodes(document, XmlInput.prepareHtml(content), authored)
 
-  private def parseHtmlDocument(content: String): Either[XmlError, XmlDocument[Xml.Element]] =
+  private def parseHtmlDocument(
+    content: String
+  ): Either[XmlError, (XmlDocument[Xml.Element], HtmlJsoup.AuthoredAttributes)] =
     parseHtmlDocumentAllowEmpty(content)
 
   private def parseHtmlDocumentAllowEmpty(
     content: String
-  ): Either[XmlError, XmlDocument[Xml.Element]] =
-    if HtmlJsoup.hasHtmlInternalSubset(content) then
-      Left(XmlError("Doctype internal subset is not supported"))
-    else
-      HtmlJsoup.parseDocument(content).left.map(asXmlError())
+  ): Either[XmlError, (XmlDocument[Xml.Element], HtmlJsoup.AuthoredAttributes)] =
+    try
+      val prepared: String = XmlInput.prepareHtml(content)
+      if XmlInput.hasHtmlInternalSubset(prepared) then
+        Left(XmlError(XmlInput.InternalSubset))
+      else
+        HtmlJsoup.parseClassified(prepared).left.map(asXmlError())
+    catch case error: XmlError => Left(error)
 
   /** SAX, not StAX: JDK SAX preserves CDATA via `LexicalHandler`.
     * An empty CDATA section is kept as an empty CDATA child.
