@@ -1,6 +1,6 @@
 package org.podval.xml.adapters
 
-import org.podval.xml.{XmlAst, XmlName, XmlNamespace}
+import org.podval.xml.{XmlAst, XmlName, XmlNamespace, XmlNs}
 import scala.annotation.unused
 import zio.blocks.chunk.Chunk
 import zio.blocks.schema.xml.Xml as XML
@@ -26,11 +26,24 @@ object ZioBlocksXml extends XmlAst[XML.Element]:
     name: XmlName,
     attributes: Seq[(XmlName, String)],
     children: Nodes
-  ): Element = XML.Element(
-    name = toZio(name, attributes, isAttribute = false),
-    attributes = Chunk.from(attributes).map((attr, value) => (toZio(attr, attributes, isAttribute = true), value)),
-    children = Chunk.from(children)
-  )
+  ): Element =
+    val boundName: XmlName = bindIfNeeded(name, attributes, isAttribute = false)
+    val boundAttrs: Seq[(XmlName, String)] = attributes
+      .filterNot((attr, _) => attr.isXmlnsDeclaration)
+      .map((attr, value) => bindIfNeeded(attr, attributes, isAttribute = true) -> value)
+    XML.Element(
+      name = toZio(boundName, boundAttrs, isAttribute = false),
+      attributes = Chunk.from(boundAttrs).map((attr, value) => (toZio(attr, boundAttrs, isAttribute = true), value)),
+      children = Chunk.from(children)
+    )
+
+  private def bindIfNeeded(
+    name: XmlName,
+    attributes: Seq[(XmlName, String)],
+    isAttribute: Boolean
+  ): XmlName =
+    if name.uri.isDefined then name
+    else XmlNs.bindForeign(name, attributes, isAttribute)
 
   override def foldNode[A](
     node: Node,
@@ -59,10 +72,8 @@ object ZioBlocksXml extends XmlAst[XML.Element]:
     attributes: Seq[(XmlName, String)],
     isAttribute: Boolean
   ): ZioXmlName =
-    val inScope: Option[String] =
-      name.uri.orElse(XmlName.declaredUri(name.prefix, attributes, isAttribute))
     val resolved: Option[String] =
-      XmlNamespace.resolve(name.prefix, name.localName, isAttribute, inScope)
+      XmlNamespace.resolve(name.prefix, name.localName, isAttribute, name.uri)
     val bound: XmlName = XmlName(name.localName, XmlNamespace.of(name.prefix, resolved))
     ZioXmlName(localName = bound.localName, prefix = bound.prefix, namespace = bound.uri)
 

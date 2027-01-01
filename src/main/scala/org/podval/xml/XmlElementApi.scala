@@ -7,14 +7,20 @@ private[xml] trait XmlElementApi:
   /** Element children. */
   def childElements: Seq[XmlNode.Element] = getChildren.flatMap(_.asElement)
 
-  /** Replaces the element name. A name URI that disagrees with `xmlns*` stays
-    * when the new name keeps the same prefix, so a later write still rejects
-    * the conflict. `rename("div")` drops that prefix and the kept URI.
+  /** Replaces the element name. The new name is resolved with `XmlNs()`.
+    * Children keep their URIs. `rename("div")` yields an unprefixed name with no URI.
     */
   def rename(name: String): XmlNode.Element = Xml.withName(this, name)
 
+  def rename(ns: XmlNs, name: String): XmlNode.Element =
+    XmlNs.rejectXmlns(name)
+    Xml.element(ns.name(name, isAttribute = false), getAttributes, getChildren)
+
   def renameKeepingClass(name: String): XmlNode.Element =
     addClass(getName.localName).rename(name)
+
+  def renameKeepingClass(ns: XmlNs, name: String): XmlNode.Element =
+    addClass(getName.localName).rename(ns, name)
 
   def isA: Boolean = isElement(XmlElement.A)
 
@@ -28,21 +34,28 @@ private[xml] trait XmlElementApi:
   def updateChildren(f: Seq[XmlNode] => Seq[XmlNode]): XmlNode.Element =
     setChildren(f(getChildren))
 
-  /** Replaces every attribute. A name URI that disagrees with `xmlns*` stays,
-    * so a later write still rejects the conflict.
-    */
+  /** Replaces every attribute. An `xmlns*` pair is rejected. */
   def setAttributes(attributes: Seq[(XmlName, String)]): XmlNode.Element =
     Xml.withAttributes(this, attributes)
+
+  def setAttributes(ns: XmlNs, attributes: Seq[(String, String)]): XmlNode.Element =
+    attributes.foreach((name, _) => XmlNs.rejectXmlns(name))
+    setAttributes(attributes.map: (name, value) =>
+      getAttributes.map(_._1).find(_.qName == XmlName.parseQName(name).qName)
+        .getOrElse(ns.name(name, isAttribute = true)) -> value
+    )
 
   /** Clark identity: local name plus URI, prefix ignored. `get(XmlAttribute.Id)` does not see `xml:id`.
     * See [[XmlName.is(XmlAttribute)]] and [[XmlName.sameAs]].
     */
   def get(attribute: XmlAttribute): Option[String] =
+    XmlNs.rejectXmlns(attribute.name)
     getAttributes.collectFirst:
       case (n, v) if n.is(attribute) => v
 
   /** Exact qualified name. `get("id")` does not see `xml:id`. Clark identity is `get(XmlAttribute)`. */
   def get(attribute: String): Option[String] =
+    XmlNs.rejectXmlns(attribute)
     getAttributes.collectFirst:
       case (n, v) if n.qName == attribute => v
 
@@ -58,41 +71,51 @@ private[xml] trait XmlElementApi:
   def getNonEmpty(attribute: String): Option[String] =
     get(attribute).map(_.trim).filter(_.nonEmpty)
 
-  /** Writes the attribute. A name URI that disagrees with `xmlns*` stays,
-    * so a later write still rejects the conflict.
-    */
+  /** Writes the attribute. An `xmlns*` name is rejected. */
   def set(attribute: XmlAttribute, value: String): XmlNode.Element =
+    XmlNs.rejectXmlns(attribute.name)
     Xml.withAttribute(this, attribute.name, value)
 
-  /** Writes the attribute. A name URI that disagrees with `xmlns*` stays,
-    * so a later write still rejects the conflict.
-    */
+  /** Writes the attribute. An `xmlns*` name is rejected. */
   def set(attribute: String, value: String): XmlNode.Element =
+    XmlNs.rejectXmlns(attribute)
     Xml.withAttribute(this, attribute, value)
+
+  def set(ns: XmlNs, attribute: String, value: String): XmlNode.Element =
+    XmlNs.rejectXmlns(attribute)
+    val name: XmlName =
+      getAttributes.map(_._1).find(_.qName == XmlName.parseQName(attribute).qName)
+        .getOrElse(ns.name(attribute, isAttribute = true))
+    Xml.withAttribute(this, name, value)
 
   /** `Some` writes the value. `None` leaves the current value unchanged.
     * Drop the attribute with [[remove]].
     */
   def set(attribute: XmlAttribute, value: Option[String]): XmlNode.Element =
+    XmlNs.rejectXmlns(attribute.name)
     value.fold(this)(set(attribute, _))
 
   /** `Some` writes the value. `None` leaves the current value unchanged.
     * Drop the attribute with [[remove]].
     */
   def set(attribute: String, value: Option[String]): XmlNode.Element =
+    XmlNs.rejectXmlns(attribute)
     value.fold(this)(set(attribute, _))
 
-  /** Drops the attribute. A name URI that disagrees with `xmlns*` stays,
-    * so a later write still rejects the conflict.
-    */
+  /** Drops the attribute. An `xmlns*` name is rejected. */
   def remove(attribute: XmlAttribute): XmlNode.Element =
+    XmlNs.rejectXmlns(attribute.name)
     Xml.withoutAttribute(this, attribute.name)
 
-  /** Drops the attribute. A name URI that disagrees with `xmlns*` stays,
-    * so a later write still rejects the conflict.
-    */
+  /** Drops the attribute. An `xmlns*` name is rejected. */
   def remove(attribute: String): XmlNode.Element =
+    XmlNs.rejectXmlns(attribute)
     Xml.withoutAttribute(this, attribute)
+
+  def remove(ns: XmlNs, attribute: String): XmlNode.Element =
+    XmlNs.rejectXmlns(attribute)
+    val parsed: XmlName = XmlName.parseQName(attribute)
+    getAttributes.map(_._1).find(_.qName == parsed.qName).fold(this)(Xml.withoutAttribute(this, _))
 
   /** HTML `id` only. Does not see `xml:id`. */
   def getId: Option[String] = get(XmlAttribute.Id)

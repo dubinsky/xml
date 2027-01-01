@@ -9,13 +9,15 @@ package org.podval.xml
   * {{{
   * div(className := "toc", h3("Table of Contents"), ul(items))
   * script(typeAttr := "module").inlineJs(code)
-  * element("urlset", xmlns := ns, urls)
+  * val sitemap: XmlNs = XmlNs(Some(ns))
+  * element(sitemap, "urlset", element(sitemap, "url", element(sitemap, "loc", href)))
   * }}}
   *
   * This DSL builds `Xml.Element`. Another AST is `element.to[TO]`.
   * Coordinates and `import …given` stay in Adapter dependencies.
   * `set` and `:=` store an empty string as the attribute value, including
-  * `alt=""` and `xmlns=""`. `set(attribute, None)` and `setId(None)` leave
+  * `alt=""`. `xmlns := uri` is construction-context sugar and does not store
+  * an attribute. `set(attribute, None)` and `setId(None)` leave
   * the current value unchanged. `remove` drops the attribute.
   * A Boolean `:= false` omits the attribute; `:= true` writes `"true"`.
   * Owned nodes are well-formed at construction (see [[XmlNode.Element]]).

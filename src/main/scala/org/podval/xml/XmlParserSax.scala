@@ -101,10 +101,7 @@ private[xml] object XmlParserSax:
     val decoded: String =
       if fromCharacters then
         val chars: String = readCharacters(source.getCharacterStream)
-        // XML character input drops one leading BOM, matching byte parse.
-        val xmlChars: String = stripLeadingBom(chars)
-        copy.setCharacterStream(StringReader(xmlChars))
-        xmlChars
+        XmlInput.prepareXml(chars)
       else
         val bytes: Array[Byte] =
           if source.getByteStream != null then source.getByteStream.readAllBytes()
@@ -115,15 +112,15 @@ private[xml] object XmlParserSax:
             val stream = java.net.URI.create(systemId).toURL.openStream()
             try stream.readAllBytes()
             finally stream.close()
-        decodeXmlBytes(bytes, source.getEncoding)
-    // Character streams are already decoded. XML character input drops one
-    // leading U+FEFF. Byte and systemId loads detect encoding and drop one
-    // leading U+FEFF before the subset scan and the entity rewrite.
-    // The subset scan then skips every remaining leading U+FEFF only.
+        val (text, decoderConsumedBom) = decodeXmlBytes(bytes, source.getEncoding)
+        if decoderConsumedBom && text.startsWith("\uFEFF") then
+          throw XmlError(XmlInput.PrologBom)
+        XmlInput.prepareXml(text)
+    // The shared stage drops one leading U+FEFF and rejects a further prolog BOM.
     // A doctype with an internal subset, including empty `[]`, is rejected.
     // PUBLIC and SYSTEM doctypes without a subset still parse; the external DTD is not loaded.
-    if hasInternalSubset(decoded) then
-      throw XmlError("Doctype internal subset is not supported")
+    if XmlInput.hasXmlInternalSubset(decoded) then
+      throw XmlError(XmlInput.InternalSubset)
     // The decoded text is what the subset check already scanned. Pass characters
     // so SAX sees the rewritten references, not the original bytes.
     val rewritten: XmlUndeclaredEntities.Rewritten = XmlUndeclaredEntities.rewrite(decoded)
@@ -137,13 +134,17 @@ private[xml] object XmlParserSax:
     out.toString
 
   /** XML 1.0 Appendix F: BOM / first octets, then the declaration, then `InputSource` encoding, then UTF-8. */
-  private def decodeXmlBytes(bytes: Array[Byte], inputEncoding: String): String =
+  private def decodeXmlBytes(bytes: Array[Byte], inputEncoding: String): (String, Boolean) =
     val detected: DetectedEncoding = detectEncoding(bytes)
-    val initialText: String = stripLeadingBom(decode(bytes, detected.charset))
+    val initialRaw: String = decode(bytes, detected.charset)
+    val decoderConsumedBom: Boolean = detected.bom.isDefined && !initialRaw.startsWith("\uFEFF")
+    val initialText: String = XmlInput.dropLeadingBom(initialRaw)
     val declared: Option[String] = declarationEncoding(bytes, detected, initialText)
     val charset: Charset = resolveCharset(detected, declared, inputEncoding)
-    if charset.name.equalsIgnoreCase(detected.charset.name) then initialText
-    else stripLeadingBom(decode(bytes, charset))
+    if charset.name.equalsIgnoreCase(detected.charset.name) then (initialRaw, decoderConsumedBom)
+    else
+      val raw: String = decode(bytes, charset)
+      (raw, detected.bom.isDefined && !raw.startsWith("\uFEFF"))
 
   private enum BomKind derives CanEqual:
     case Utf8, Utf16Be, Utf16Le, Utf32Be, Utf32Le
@@ -282,9 +283,6 @@ private[xml] object XmlParserSax:
       case e: CharacterCodingException =>
         throw XmlError(s"Malformed ${charset.name} XML bytes", e)
 
-  private def stripLeadingBom(text: String): String =
-    if text.startsWith("\uFEFF") then text.drop(1) else text
-
   /** Cp037 reads most EBCDIC declarations. IBM1026 uses a different `"` byte, so probe that page too. */
   private def declarationEncoding(
     bytes: Array[Byte],
@@ -299,7 +297,7 @@ private[xml] object XmlParserSax:
   private def ebcdicDeclarationEncoding(bytes: Array[Byte]): Option[String] =
     Seq("IBM500", "IBM1026").iterator.map: name =>
       val decoded: Option[String] =
-        try Some(stripLeadingBom(decode(bytes, Charset.forName(name)))) catch
+        try Some(XmlInput.dropLeadingBom(decode(bytes, Charset.forName(name)))) catch
           case _: XmlError => None
       decoded.flatMap(declarationEncoding)
     .collectFirst { case Some(encoding) => encoding }
@@ -343,26 +341,8 @@ private[xml] object XmlParserSax:
     bytes.length >= octets.length && octets.zipWithIndex.forall: (octet, i) =>
       (bytes(i) & 0xff) == octet
 
-  /** After the parse path drops one leading `U+FEFF`, skip every remaining
-    * leading `U+FEFF` only. A BOM after XML whitespace is not skipped.
-    */
   private[xml] def hasInternalSubset(text: String): Boolean =
-    scanProlog(text.dropWhile(_ == '\uFEFF'), 0)
-
-  @scala.annotation.tailrec
-  private def scanProlog(text: String, from: Int): Boolean =
-    var i: Int = from
-    while i < text.length && isXmlWhitespace(text.charAt(i)) do i += 1
-    if text.startsWith("<!--", i) then
-      val end: Int = text.indexOf("-->", i + 4)
-      end >= 0 && scanProlog(text, end + 3)
-    else if text.startsWith("<?", i) then
-      val end: Int = text.indexOf("?>", i + 2)
-      end >= 0 && scanProlog(text, end + 2)
-    else if XmlSyntax.startsWithDoctype(text, i) then
-      val hit: Int = XmlSyntax.findUnquoted(text, i + XmlSyntax.DoctypeOpen.length, '[', '>')
-      hit >= 0 && text.charAt(hit) == '['
-    else false
+    XmlInput.hasXmlInternalSubset(text)
 
   private def fromName(
     uri: String,
@@ -415,7 +395,7 @@ private final class XmlParserSax(
     attributes: Attributes
   ): Unit = builder.startElement(
     XmlParserSax.fromName(uri, localName, qName, isAttribute = false),
-    XmlParserSax.fromAttributes(attributes)
+    XmlParserSax.fromAttributes(attributes).filterNot((name, _) => name.isXmlnsDeclaration)
   )
 
   override def endElement(uri: String, localName: String, qName: String): Unit =

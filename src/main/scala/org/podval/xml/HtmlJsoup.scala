@@ -17,20 +17,15 @@ import scala.util.control.NonFatal
   * WHATWG adjust-SVG list keep that spelling (`viewBox`, `pathLength`,
   * `clipPathUnits`). The MathML attribute `definitionURL` keeps its case.
   * Every other SVG or MathML attribute name is ASCII lower-cased.
-  * Default `xmlns` stays an attribute and does not bind a URI on an
-  * unprefixed name. A prefixed name takes the URI from an in-scope
-  * `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
-  * `xmlns:prefix` on the element or an ancestor undeclares that prefix,
-  * so the fallback does not apply and the name stays unbound. The reserved
-  * `xml` prefix is the exception: Namespaces in XML forbids undeclaring it,
-  * so an empty `xmlns:xml` leaves `xml:*` bound. A lone empty `xmlns:xml`,
-  * with no `xml:*` name on that element or a descendant, is dropped. When an
-  * `xml:*` name is present, the empty declaration stays and the writers
-  * reject the conflicting declaration.
+  * HTML parse discards every `xmlns*` attribute. Those attributes bind
+  * nothing in HTML. An unprefixed element name copies jsoup
+  * `Tag.namespace()`: XHTML, SVG, or MathML. A prefixed name keeps the
+  * prefix from the qName. Its URI is the reserved `xml` binding, then the
+  * `xlink` or `xi` fallback. HTML parse does not read `xmlns:prefix`.
   *
   * jsoup 1.24.1 `Parser.parseInput(String, String)` keeps a leading `U+FEFF`
-  * and a CR. This object strips one leading BOM and rewrites CR and CRLF to
-  * LF before the parse. jsoup 1.24.1 pops a self-closed SVG `script` and
+  * and a CR. The shared input stage drops one leading BOM and rewrites CR
+  * and CRLF to LF before the parse. jsoup 1.24.1 pops a self-closed SVG `script` and
   * still enters script data, so a self-closed SVG `script` is rewritten to
   * `<script …></script>` before the parse. A NUL
   * becomes U+FFFD in an attribute, a comment, RCDATA, a raw-text element,
@@ -62,15 +57,18 @@ import scala.util.control.NonFatal
   */
 private[xml] object HtmlJsoup:
   def parseDocument(content: String): Either[Throwable, XmlDocument[Xml.Element]] =
+    parseClassified(content).map(_._1)
+
+  private[xml] def parseClassified(
+    content: String
+  ): Either[Throwable, (XmlDocument[Xml.Element], AuthoredAttributes)] =
     try
       val doc: Document = Parser.htmlParser.parseInput(prepare(content), "")
-      Right(toXmlDocument(doc))
+      Right((toXmlDocument(doc), recordAuthored(doc)))
     catch case NonFatal(e) => Left(e)
 
   private[xml] def prepare(content: String): String =
-    val withoutBom: String =
-      if content.startsWith("\uFEFF") then content.drop(1) else content
-    closeSelfClosedSvgScripts(withoutBom.replace("\r\n", "\n").replace('\r', '\n'))
+    closeSelfClosedSvgScripts(XmlInput.htmlNewlines(content))
 
   /** A real document stays `html`: `html` attributes, `body` attributes, an
     * explicit `<head` start tag, authored `html` with an explicit `head`, or
@@ -85,10 +83,11 @@ private[xml] object HtmlJsoup:
     */
   private[xml] def htmlRoot(
     document: XmlDocument[Xml.Element],
-    source: String
+    source: String,
+    authored: AuthoredAttributes
   ): Either[XmlError, Xml.Element] =
-    if isHtmlDocument(document.root, source) then Right(documentRoot(document.root, source)) else
-      val nodes: Xml.Nodes = unwrappedNodes(document)
+    if isHtmlDocument(document.root, source, authored) then Right(documentRoot(document.root, source, authored)) else
+      val nodes: Xml.Nodes = unwrappedNodes(document, authored)
       val elements: Seq[Xml.Element] = nodes.flatMap(_.asElement)
       elements match
         case Seq() => Left(XmlError("HTML has no element"))
@@ -106,27 +105,25 @@ private[xml] object HtmlJsoup:
     */
   private[xml] def fragmentNodes(
     document: XmlDocument[Xml.Element],
-    source: String
+    source: String,
+    authored: AuthoredAttributes
   ): Xml.Nodes =
-    if isHtmlDocument(document.root, source) then Seq(documentRoot(document.root, source)) else
-      val nodes: Xml.Nodes = unwrappedNodes(document)
+    if isHtmlDocument(document.root, source, authored) then Seq(documentRoot(document.root, source, authored)) else
+      val nodes: Xml.Nodes = unwrappedNodes(document, authored)
       if nodes.forall(_.isWhitespace) then Seq.empty else nodes
 
-  private def unwrappedNodes(document: XmlDocument[Xml.Element]): Xml.Nodes =
-    document.prolog ++ unwrappedRoot(document.root) ++ document.epilogue
-
-  private def isHtmlDocument(root: Xml.Element, source: String): Boolean =
+  private def isHtmlDocument(root: Xml.Element, source: String, authored: AuthoredAttributes): Boolean =
     root.isElement(XmlElement.Html) && (
-      root.getAttributes.nonEmpty ||
+      authored.html ||
         htmlStartTagHasAttribute(source) ||
-        root.childElements.exists(child => child.isElement(XmlElement.Body) && child.getAttributes.nonEmpty) ||
+        authored.body ||
         (hasAsciiStartTag(source, "html") && hasAsciiStartTag(source, "head")) ||
         hasAsciiStartTag(source, "head") ||
-        (isEmptyHtmlDocument(root, source) && hasAsciiStartTag(source, "html"))
+        (isEmptyHtmlDocument(root, source, authored) && hasAsciiStartTag(source, "html"))
     )
 
-  private def documentRoot(root: Xml.Element, source: String): Xml.Element =
-    if isEmptyHtmlDocument(root, source) && !hasAsciiStartTag(source, "head") && !hasAsciiStartTag(source, "body")
+  private def documentRoot(root: Xml.Element, source: String, authored: AuthoredAttributes): Xml.Element =
+    if isEmptyHtmlDocument(root, source, authored) && !hasAsciiStartTag(source, "head") && !hasAsciiStartTag(source, "body")
     then root.setChildren(Seq.empty)
     else root
 
@@ -134,16 +131,17 @@ private[xml] object HtmlJsoup:
     * The leftover-BOM case requires no `html` attributes and no `head` or `body` start tag,
     * and attribute-less `head`/`body`. An authored `<body>` start tag stays outside that case.
     */
-  private def isEmptyHtmlDocument(root: Xml.Element, source: String): Boolean =
+  private def isEmptyHtmlDocument(root: Xml.Element, source: String, authored: AuthoredAttributes): Boolean =
     val allowBomOnlyBody: Boolean =
       !htmlStartTagHasAttribute(source) &&
         !hasAsciiStartTag(source, "head") &&
         !hasAsciiStartTag(source, "body")
-    root.getAttributes.isEmpty &&
+    !authored.html &&
       root.childElements.nonEmpty &&
       root.childElements.forall: child =>
         (child.isElement(XmlElement.Head) || child.isElement(XmlElement.Body)) &&
-          child.getAttributes.isEmpty &&
+          !(child.isElement(XmlElement.Head) && authored.head) &&
+          !(child.isElement(XmlElement.Body) && authored.body) &&
           (child.getChildren.isEmpty || (allowBomOnlyBody && child.isElement(XmlElement.Body) && bomOnly(child)))
 
   private def bomOnly(body: Xml.Element): Boolean =
@@ -152,18 +150,20 @@ private[xml] object HtmlJsoup:
 
   // jsoup puts phrasing under body, head-only content under head, and a
   // frameset beside them.
-  private def unwrappedRoot(root: Xml.Element): Xml.Nodes =
-    if !root.isElement(XmlElement.Html) then Seq(root)
-    else root.getChildren.flatMap(unwrapHtmlChild)
+  private def unwrappedNodes(document: XmlDocument[Xml.Element], authored: AuthoredAttributes): Xml.Nodes =
+    document.prolog ++ unwrappedRoot(document.root, authored) ++ document.epilogue
 
-  private def unwrapHtmlChild(node: XmlNode): Xml.Nodes = node.asElement match
-    case Some(element) if isInventedWrapper(element) => element.getChildren
+  private def unwrappedRoot(root: Xml.Element, authored: AuthoredAttributes): Xml.Nodes =
+    if !root.isElement(XmlElement.Html) then Seq(root)
+    else root.getChildren.flatMap(unwrapHtmlChild(_, authored))
+
+  private def unwrapHtmlChild(node: XmlNode, authored: AuthoredAttributes): Xml.Nodes = node.asElement match
+    case Some(element) if isInventedWrapper(element, authored) => element.getChildren
     case _ => Seq(node)
 
-  private def isInventedWrapper(element: Xml.Element): Boolean =
-    element.getAttributes.isEmpty && (
-      element.isElement(XmlElement.Head) || element.isElement(XmlElement.Body)
-    )
+  private def isInventedWrapper(element: Xml.Element, authored: AuthoredAttributes): Boolean =
+    (element.isElement(XmlElement.Head) && !authored.head) ||
+      (element.isElement(XmlElement.Body) && !authored.body)
 
   private def toXmlDocument(doc: Document): XmlDocument[Xml.Element] =
     val html: Element = Option(doc.selectFirst("html")).getOrElse(
@@ -179,7 +179,7 @@ private[xml] object HtmlJsoup:
       declaration = None,
       doctype = Option(doc.documentType).flatMap(toDoctype),
       prolog = prolog,
-      root = toElement(html, Map.empty),
+      root = toElement(html),
       epilogue = epilogue
     )
 
@@ -195,67 +195,42 @@ private[xml] object HtmlJsoup:
     try Some(XmlDoctype(name, publicId, systemId.orElse(publicId.map(_ => ""))))
     catch case _: IllegalArgumentException => None
 
-  private def toElement(element: Element, inherited: Map[String, Option[String]]): Xml.Element =
-    val rawAttrs: Seq[(XmlName, String)] = element.attributes.asList.asScala.toSeq.map: attribute =>
-      XmlName.parseQName(attribute.getKey) -> xmlChars(attribute.getValue)
-    // `None` is an empty `xmlns:prefix`: the prefix is undeclared, and the fallback does not apply.
-    val scope: Map[String, Option[String]] = rawAttrs.foldLeft(inherited): (acc, pair) =>
-      val (name, value) = pair
-      if name.isXmlnsDeclaration && !name.isDefaultXmlns then
-        acc.updated(name.localName, Option(value).filter(_.nonEmpty))
-      else acc
-    val attrs: Seq[(XmlName, String)] = rawAttrs.map: (name, value) =>
-      bindHtmlName(name, isAttribute = true, scope) -> value
-    val children: Seq[XmlNode] = element.childNodes.asScala.toSeq.flatMap(toNode(_, scope))
-    val name: XmlName = bindHtmlName(XmlName.parseQName(element.tagName), isAttribute = false, scope)
-    Xml.element(name, dropLoneEmptyXmlnsXml(name, attrs, children), children)
+  private[xml] final case class AuthoredAttributes(html: Boolean, head: Boolean, body: Boolean)
 
-  /** Drop empty `xmlns:xml` when this element and its descendants have no `xml:*` name. */
-  private def dropLoneEmptyXmlnsXml(
-    name: XmlName,
-    attrs: Seq[(XmlName, String)],
-    children: Seq[XmlNode]
-  ): Seq[(XmlName, String)] =
-    val lone: Boolean = attrs.exists((attr, value) => isEmptyXmlnsXml(attr, value)) &&
-      !hasXmlPrefixedName(name, attrs, children)
-    if lone then attrs.filterNot((attr, value) => isEmptyXmlnsXml(attr, value)) else attrs
+  private def recordAuthored(doc: Document): AuthoredAttributes =
+    def hasAttrs(element: Element): Boolean = !element.attributes.isEmpty
+    val html: Element = Option(doc.selectFirst("html")).getOrElse(throw XmlError("HTML has no element"))
+    AuthoredAttributes(
+      html = hasAttrs(html),
+      head = Option(doc.selectFirst("head")).exists(hasAttrs),
+      body = Option(doc.selectFirst("body")).exists(hasAttrs)
+    )
 
-  private def isEmptyXmlnsXml(name: XmlName, value: String): Boolean =
-    name.isXmlnsDeclaration && name.localName == "xml" && value.isEmpty
+  private def toElement(element: Element): Xml.Element =
+    val rawAttrs: Seq[(XmlName, String)] = element.attributes.asList.asScala.toSeq.flatMap: attribute =>
+      val name: XmlName = XmlName.parseQName(attribute.getKey)
+      if name.isXmlnsDeclaration then None
+      else Some(bindHtmlName(name, isAttribute = true, element) -> xmlChars(attribute.getValue))
+    val children: Seq[XmlNode] = element.childNodes.asScala.toSeq.flatMap(toNode)
+    val name: XmlName = bindHtmlName(XmlName.parseQName(element.tagName), isAttribute = false, element)
+    Xml.element(name, rawAttrs, children)
 
-  private def hasXmlPrefixedName(
-    name: XmlName,
-    attrs: Seq[(XmlName, String)],
-    children: Seq[XmlNode]
-  ): Boolean =
-    isXmlPrefixed(name) ||
-      attrs.exists((attr, _) => isXmlPrefixed(attr)) ||
-      children.exists:
-        case child: Xml.Element =>
-          hasXmlPrefixedName(child.getName, child.getAttributes, child.getChildren)
-        case _ => false
-
-  private def isXmlPrefixed(name: XmlName): Boolean =
-    name.prefix.contains("xml") && !name.isXmlnsDeclaration
-
-  /** Unprefixed HTML names stay without a URI. A prefixed name uses the reserved
-    * `xml`/`xmlns` binding, then an in-scope `xmlns:prefix`. The `xlink`/`xi` fallback
-    * applies only when that prefix was never declared. An empty declaration undeclares it,
-    * except the reserved `xml` prefix, which Namespaces in XML forbids undeclaring.
+  /** Unprefixed HTML names copy jsoup `Tag.namespace()`. A prefixed name uses
+    * the reserved `xml` binding, then the `xlink` / `xi` fallback.
     */
-  private def bindHtmlName(name: XmlName, isAttribute: Boolean, scope: Map[String, Option[String]]): XmlName =
+  private def bindHtmlName(name: XmlName, isAttribute: Boolean, element: Element): XmlName =
     name.prefix.filter(_.nonEmpty) match
-      case None => name
-      case Some(prefix) =>
-        val uri: Option[String] = scope.get(prefix) match
-          case Some(declared) =>
-            XmlNamespace.reserved(name.prefix, name.localName, isAttribute).map(_.uri).orElse(declared)
-          case None =>
-            XmlNamespace.resolve(name.prefix, name.localName, isAttribute, None)
+      case Some(_) =>
+        val uri: Option[String] =
+          XmlNamespace.resolve(name.prefix, name.localName, isAttribute, None)
         name.copy(namespace = XmlNamespace.of(name.prefix, uri))
+      case None if isAttribute => name
+      case None =>
+        val uri: String = element.tag.namespace
+        name.copy(namespace = XmlNamespace.of(None, Option(uri).filter(_.nonEmpty)))
 
-  private def toNode(node: Node, scope: Map[String, Option[String]]): Seq[XmlNode] = node match
-    case element: Element => Seq(toElement(element, scope))
+  private def toNode(node: Node): Seq[XmlNode] = node match
+    case element: Element => Seq(toElement(element))
     case text: TextNode => xmlText(text.getWholeText)
     case data: DataNode => xmlText(data.getWholeData)
     case comment: Comment => xmlComment(comment.getData).toSeq
@@ -620,32 +595,5 @@ private[xml] object HtmlJsoup:
         else loop(rest.tail, quote = 0, afterEquals = false)
     loop(source.drop(from), quote = 0, afterEquals = false)
 
-  /** HTML prolog scan for a doctype internal subset.
-    * `prepare` drops one leading `U+FEFF`. The scan then skips `U+FEFF`
-    * wherever it skips whitespace, including after comments, PIs, bogus
-    * declarations, and a doctype without a subset. Comments, PIs, and bogus
-    * `<!` declarations are skipped. jsoup 1.24.1
-    * `MarkupDeclarationOpen` turns `<!foo>` and HTML `<![CDATA[` into a bogus
-    * comment that ends at `>`. A doctype without a subset is skipped so a
-    * later prolog doctype subset is still seen. The scan stops at the first
-    * start tag. HTML ignores a doctype after that.
-    */
   private[xml] def hasHtmlInternalSubset(content: String): Boolean =
-    val source: String = prepare(content).dropWhile(_ == '\uFEFF')
-    @scala.annotation.tailrec
-    def loop(rest: String): Boolean =
-      val trimmed: String = rest.dropWhile(c => c <= ' ' || c == '\uFEFF')
-      if trimmed.startsWith("<!--") then loop(source.drop(commentEnd(source, source.length - trimmed.length)))
-      else if trimmed.startsWith("<?") then
-        loop(source.drop(piEnd(source, source.length - trimmed.length + 2)))
-      else if XmlSyntax.startsWithDoctype(trimmed, 0) then
-        val hit: Int = XmlSyntax.findUnquoted(trimmed, XmlSyntax.DoctypeOpen.length, '[', '>')
-        if hit >= 0 && trimmed.drop(hit).startsWith("[") then true
-        else
-          val end: Int = XmlSyntax.findUnquoted(trimmed, XmlSyntax.DoctypeOpen.length, '>')
-          end >= 0 && loop(trimmed.drop(end + 1))
-      else if trimmed.startsWith("<!") then
-        val close: Int = trimmed.indexOf('>')
-        close >= 0 && loop(trimmed.drop(close + 1))
-      else false
-    loop(source)
+    XmlInput.hasHtmlInternalSubset(content)

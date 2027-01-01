@@ -34,10 +34,10 @@ private[xml] trait XmlCodecRecord:
     private val namespace: Option[(String, String)] = namespaceOf(modifiers)
     namespace.foreach: (_, prefix) =>
       if prefix.nonEmpty then XmlCodec.requireCodecName(prefix, s"${typeId.fullName} namespace prefix")
-    private val nsAttrs: Seq[(XmlName, String)] = namespace match
-      case Some((uri, prefix)) if prefix.nonEmpty => Seq(XmlName.xmlnsAttribute(Some(prefix), uri))
-      case Some((uri, _)) => Seq(XmlName.xmlnsAttribute(None, uri))
-      case None => Seq.empty
+    private val recordNs: XmlNs = namespace match
+      case Some((uri, prefix)) if prefix.nonEmpty => XmlNs(prefixes = Map(prefix -> uri))
+      case Some((uri, _)) => XmlNs(defaultUri = Some(uri))
+      case None => XmlNs.empty
     private val ignoreUnknown: Boolean = configValue(modifiers, XmlCodec.IgnoreUnknown).isDefined
     // Recursive records cache this array before every slot is filled; look up after derivation.
     private lazy val tagField: Option[FieldInfo] = fieldInfos.find(_.kind == FieldKind.Tag)
@@ -98,7 +98,7 @@ private[xml] trait XmlCodecRecord:
               // Clark identity when a URI is known (unprefixed, reserved, fallback, or record namespace).
               // Fall back to qName only when a prefixed field has no known URI.
               def takesAttribute(key: XmlName, attrName: String): Boolean =
-                val wanted: XmlName = XmlName.parseDeclared(attrName, nsAttrs, isAttribute = true)
+                val wanted: XmlName = recordNs.name(attrName, isAttribute = true)
                 key.sameAs(wanted) || (wanted.uri.isEmpty && attrName.contains(':') && key.matches(attrName))
               val matched: Seq[(XmlName, String)] = attrs.iterator.collect:
                 case (key, value) if info.attrNames.exists(takesAttribute(key, _)) => (key, value)
@@ -185,7 +185,7 @@ private[xml] trait XmlCodecRecord:
             encodedText(regs, info).filter(_.nonEmpty).foreach(text => children += Xml.text(text))
           case FieldKind.Attribute(attrName) =>
             encodedText(regs, info).foreach: value =>
-              attributes += XmlName.parseDeclared(attrName, nsAttrs, isAttribute = true) -> value
+              attributes += recordNs.name(attrName, isAttribute = true) -> value
           case FieldKind.Include =>
             loadItems(regs, info).map(_.asInstanceOf[String]).filter(_.nonEmpty).foreach: href =>
               children += Xml.element(
@@ -198,14 +198,14 @@ private[xml] trait XmlCodecRecord:
               val encoded: Xml.Element =
                 if info.codec.caseNames.nonEmpty then info.codec.encode(item)
                 else info.codec.encodeNamed(info.itemNames.head, item)
-              children += encoded
+              children += primitiveInRecordContext(info.codec, encoded, namespace)
             if info.bindsFieldValue then
               val value: Any = info.typeTag.load(regs, info.offset)
               def appendField(fieldValue: Any): Unit =
                 val encoded: Xml.Element =
                   if info.codec.caseNames.nonEmpty then info.codec.encode(fieldValue)
                   else info.codec.encodeNamed(info.itemNames.head, fieldValue)
-                children += encoded
+                children += primitiveInRecordContext(info.codec, encoded, namespace)
               if info.optional then value match
                 case None => ()
                 case present => appendField(present)
@@ -225,8 +225,21 @@ private[xml] trait XmlCodecRecord:
             )
           parsedName.copy(namespace = XmlNamespace.of(parsedName.prefix, Some(uri)))
         case None =>
-          XmlName.parseDeclared(name, nsAttrs ++ attributes.toSeq)
-      Xml.element(expandedName, nsAttrs ++ attributes.toSeq, children.toSeq)
+          recordNs.name(name, isAttribute = false)
+      Xml.element(expandedName, attributes.toSeq, children.toSeq)
+
+  private def primitiveInRecordContext(
+    codec: XmlCodec[?],
+    encoded: Xml.Element,
+    namespace: Option[(String, String)]
+  ): Xml.Element =
+    if !codec.supportsText then encoded
+    else namespace match
+      case Some((uri, prefix)) if encoded.getName.prefix.isEmpty =>
+        val ns: XmlNamespace =
+          if prefix.nonEmpty then XmlNamespace(uri, Some(prefix)) else XmlNamespace(uri, None)
+        Xml.element(encoded.getName.copy(namespace = Some(ns)), encoded.getAttributes, encoded.getChildren)
+      case _ => encoded
 
   protected def fieldInfo[F[_, _], A](recordTypeId: TypeId[A], field: Term[F, A, ?], offset: RegisterOffset)(using
     F: HasBinding[F],

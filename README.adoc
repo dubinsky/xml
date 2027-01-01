@@ -44,7 +44,8 @@ The operators follow https://github.com/zio/zio-blocks[ZIO Blocks HTML] (`:=` / 
 ----
 div(className := "toc", h3("Table of Contents"), ul(items))
 script(typeAttr := "module").inlineJs(code)
-element("urlset", xmlns := ns, urls)
+val sitemap: XmlNs = XmlNs(Some(ns))
+element(sitemap, "urlset", element(sitemap, "url", element(sitemap, "loc", href)))
 ----
 
 This DSL builds `Xml.Element`.

@@ -3,7 +3,7 @@ package org.podval.xml
 /** HTML dialect. `selfCloseEmpty` stays off, so an empty `script` stays
   * `<script></script>` and `br` stays `<br/>`. HTML `script`/`style` and SVG
   * `script` are raw text. MathML `script` and SVG/MathML `style` are markup.
-  * A prefixed name that still has no URI and no binding is written as
+  * This HTML dialect never emits `xmlns*`. A prefixed name is written as
   * that qName. A processing instruction whose data contains `>` is
   * rejected: HTML ends the instruction at that `>`. A copy that keeps
   * this HTML dialect rejects the same way. `render` writes [[Xml.Element]]
