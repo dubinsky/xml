@@ -33,6 +33,9 @@ import java.io.StringReader
   *
   * `xi:include` is not expanded. The element stays in the tree. HTML uses
   * jsoup (`parseHtml`, `parseHtmlFragment`): HTML only, not for TEI.
+  * Those methods, `parseHtmlOrThrow`, and `parse` with HTML need
+  * `org.jsoup:jsoup` on the runtime classpath. jsoup is `compileOnly` and
+  * is not on the POM; a caller declares it.
   * HTML element names are lower-cased. SVG element names such as
   * `clipPath` keep their case. MathML element names are lower-cased.
   * HTML attribute names are ASCII lower-cased. SVG attribute names on the
@@ -134,6 +137,8 @@ object XmlParser:
 
   /** Parse HTML as one element.
     *
+    * Needs `org.jsoup:jsoup` on the runtime classpath. jsoup is
+    * `compileOnly` and is not on the POM; a caller declares it.
     * jsoup wraps the tree in `html` and synthesizes `head` and `body`. A
     * document with `html` attributes, `body` attributes, an
     * explicit `<head` start tag, authored `html` with an explicit `head`, or
@@ -220,6 +225,8 @@ object XmlParser:
 
   /** Parse HTML as a node sequence.
     *
+    * Needs `org.jsoup:jsoup` on the runtime classpath. jsoup is
+    * `compileOnly` and is not on the POM; a caller declares it.
     * Fragment unwrap keeps text, comments, PIs, and prolog/epilogue misc.
     * A real document is `Right(Seq(html))` and drops surrounding comments
     * and processing instructions. A head-less, attribute-less
