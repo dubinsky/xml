@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- The `XmlParser` object Scaladoc summary of `parseHtmlFragment` says that
+  once the target is finished, an unclosed `xml` or `xml-stylesheet` is a
+  comment through the end of input.
+- `parseHtml` docs say a closed legal processing instruction beside the
+  single fragment element is the single-element error, an unclosed legal
+  processing instruction is dropped only when no later `>` closes it, and a
+  `<?` that becomes a comment may sit beside that element. A real HTML
+  document still returns `html`.
+- `XmlCodec` Scaladoc and the README Codec section describe enumeration
+  binding: default case names, case-level `Element` and `rename`, root
+  encode and decode, child tags, and attribute or text values.
+- `XmlCodec` Scaladoc states the child `@Modifier.alias` rule once for every
+  child field, including the `caseNames` exception.
 - `XmlCodec` decode accepts an attribute `@Modifier.alias` and still encodes
   the primary attribute name. Derivation rejects two attribute fields that
   share a primary name or an alias. Decode fails when more than one accepted

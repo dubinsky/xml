@@ -1089,6 +1089,37 @@ final class XmlParserSpec extends AnyFunSuite:
     val withPi: Either[XmlError, Xml.Element] = XmlParser.parseHtml("<?pi d?><p>a</p>")
     assert(withPi.isLeft)
     assert(withPi.swap.toOption.get.getMessage == "HTML fragment is not a single element")
+    val trailingPi: Either[XmlError, Xml.Element] = XmlParser.parseHtml("<p>a</p><?pi d?>")
+    assert(trailingPi.isLeft)
+    assert(trailingPi.swap.toOption.get.getMessage == "HTML fragment is not a single element")
+
+    val stylesheet: Xml.Element =
+      XmlParser.parseHtmlOrThrow("""<?xml-stylesheet href="a.css"?><p>a</p>""")
+    assert(stylesheet.isElement(XmlElement.P))
+    val xmlDecl: Xml.Element = XmlParser.parseHtmlOrThrow("""<?xml version="1.0"?><p>a</p>""")
+    assert(xmlDecl.isElement(XmlElement.P))
+    val illegal: Xml.Element = XmlParser.parseHtmlOrThrow("<?1bad?><p>a</p>")
+    assert(illegal.isElement(XmlElement.P))
+    val emptyPi: Xml.Element = XmlParser.parseHtmlOrThrow("<?><p>a</p>")
+    assert(emptyPi.isElement(XmlElement.P))
+    val trailingStylesheet: Xml.Element =
+      XmlParser.parseHtmlOrThrow("""<p>a</p><?xml-stylesheet href="a.css"?>""")
+    assert(trailingStylesheet.isElement(XmlElement.P))
+    val trailingXml: Xml.Element = XmlParser.parseHtmlOrThrow("""<p>a</p><?xml version="1.0"?>""")
+    assert(trailingXml.isElement(XmlElement.P))
+    val trailingIllegal: Xml.Element = XmlParser.parseHtmlOrThrow("<p>a</p><?1bad?>")
+    assert(trailingIllegal.isElement(XmlElement.P))
+
+    val unclosed: Xml.Element = XmlParser.parseHtmlOrThrow("<p>a</p><?pi d")
+    assert(unclosed.isElement(XmlElement.P))
+    assert(unclosed.getText == "a")
+    val leadingClosedByTag: Either[XmlError, Xml.Element] = XmlParser.parseHtml("<?pi <p>a</p>")
+    assert(leadingClosedByTag.isLeft)
+
+    val document: Xml.Element = XmlParser.parseHtmlOrThrow(
+      "<!DOCTYPE html><html><head></head><body><p>a</p></body></html><?pi d?>"
+    )
+    assert(document.isElement(XmlElement.Html))
   }
 
   test("parseHtmlFragment keeps text, comments, PIs, and several roots") {

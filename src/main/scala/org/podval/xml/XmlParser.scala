@@ -64,6 +64,18 @@ import java.io.StringReader
   * that HTML5 synthesizes. A bare `<td>` or `<tr>` is dropped in body
   * context, and leftover text stays. Text in front of a table row is
   * foster-parented beside the table.
+  * Surrounding whitespace and comments may sit beside the single fragment
+  * element. A closed legal HTML processing instruction that remains beside
+  * that fragment element is `Left("HTML fragment is not a single element")`,
+  * before or after the element. A legal processing instruction ends at the
+  * next `>`. An unclosed legal processing instruction is dropped only when
+  * no later `>` closes it, so it does not remain beside the element. A
+  * leading `<?pi` with no `>` of its own ends at the next `>`, including
+  * the `>` of a following tag. A `<?` that HTML parse turns into a comment
+  * may sit beside the fragment element, the same as any other comment:
+  * `xml`, `xml-stylesheet`, an illegal target, and `<?>`. A real HTML
+  * document returns `html`, including when a processing instruction follows
+  * that document.
   * Empty, text-only, comment-only, and PI-only input is
   * `Left("HTML has no element")`. Mixed non-whitespace text plus one element
   * is `Left("HTML fragment is not a single element")`. Two fragment roots
@@ -75,7 +87,9 @@ import java.io.StringReader
   * processing-instruction target is also a comment. A legal HTML processing
   * instruction ends at the next `>`. `?>` is accepted. A legal processing
   * instruction with no `>` is dropped. `<?xml` or `<?xml-stylesheet` is
-  * dropped when end of input arrives before the target is finished. A real document is `Seq(html)`.
+  * dropped when end of input arrives before the target is finished. Once
+  * that target is finished, an unclosed `xml` or `xml-stylesheet` is a
+  * comment through the end of input. A real document is `Seq(html)`.
   * Empty or whitespace-only input is `Seq.empty`.
   *
   * `parseXml` / `parseResource` return the document element. Prolog/epilogue
@@ -114,7 +128,18 @@ object XmlParser:
     * `<style>`, `<title>`, `<meta>`, `<link>`, or `<base>` is not a document.
     * Otherwise invented `html` and attribute-less `head`/`body` unwrap,
     * including a head-less, attribute-less `<html><body>…`. Surrounding
-    * whitespace and comments may sit beside the single fragment element. No
+    * whitespace and comments may sit beside the single fragment element.
+    * A closed legal HTML processing instruction that remains beside that
+    * fragment element is `Left(XmlError("HTML fragment is not a single
+    * element"))`, before or after the element. A legal processing
+    * instruction ends at the next `>`. An unclosed legal processing
+    * instruction is dropped only when no later `>` closes it, so it does
+    * not remain beside the element. A leading `<?pi` with no `>` of its
+    * own ends at the next `>`, including the `>` of a following tag. A
+    * `<?` that HTML parse turns into a comment may sit beside the fragment
+    * element, the same as any other comment: `xml`, `xml-stylesheet`, an
+    * illegal target, and `<?>`. A real HTML document returns `html`,
+    * including when a processing instruction follows that document. No
     * element is `Left(XmlError("HTML has no element"))`. Non-whitespace text
     * beside that element is `Left(XmlError("HTML fragment is not a single
     * element"))`. One leading `U+FEFF` is dropped. A second leading `U+FEFF`
