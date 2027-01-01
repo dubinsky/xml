@@ -530,7 +530,7 @@ object XmlWriter:
   * HTML parse leaves unprefixed names without a URI, so ancestors decide.
   */
 private enum HtmlForeign derives CanEqual:
-  case Html, Svg, Math, MathText
+  case Html, Svg, Math, MathText, MathAnnotation
 
 private object HtmlForeign:
   val html: HtmlForeign = Html
@@ -538,6 +538,14 @@ private object HtmlForeign:
   private val SvgUri: String = "http://www.w3.org/2000/svg"
   private val MathUri: String = "http://www.w3.org/1998/Math/MathML"
   private val XhtmlUri: String = "http://www.w3.org/1999/xhtml"
+
+  /** Parse-scanner breakout tags. A foreign `font` breaks out only with `color`, `face`, or `size`. */
+  private val InForeignToHtml: Set[String] = Set(
+    "b", "big", "blockquote", "body", "br", "center", "code", "dd", "div", "dl", "dt",
+    "em", "embed", "h1", "h2", "h3", "h4", "h5", "h6", "head", "hr", "i", "img", "li",
+    "listing", "menu", "meta", "nobr", "ol", "p", "pre", "ruby", "s", "small", "span",
+    "strike", "strong", "sub", "sup", "table", "tt", "u", "ul", "var"
+  )
 
   def of(parent: HtmlForeign, element: Xml.Element): HtmlForeign =
     element.getName.uri match
@@ -548,10 +556,12 @@ private object HtmlForeign:
         val local: String = element.getName.localName
         parent match
           case MathText if local == "mglyph" || local == "malignmark" => Math
-          case MathText => Html
-          case Math if local.equalsIgnoreCase("svg") => Svg
-          case Html if local.equalsIgnoreCase("svg") => Svg
-          case Html if local.equalsIgnoreCase("math") => Math
+          case MathText => htmlStart(local)
+          case MathAnnotation if local.equalsIgnoreCase("svg") => Svg
+          case MathAnnotation if breaksOut(element) => htmlStart(local)
+          case MathAnnotation => Math
+          case Math | Svg if breaksOut(element) => htmlStart(local)
+          case Html => htmlStart(local)
           case _ => parent
 
   def child(parent: HtmlForeign, element: Xml.Element): HtmlForeign =
@@ -564,8 +574,25 @@ private object HtmlForeign:
       case Math =>
         if Set("mi", "mn", "mo", "ms", "mtext").contains(local) then MathText
         else if local == "annotation-xml" && htmlEncoding(element) then Html
+        else if local == "annotation-xml" then MathAnnotation
         else Math
       case MathText => Html
+      case MathAnnotation => MathAnnotation
+
+  /** HTML insertion creates an SVG or MathML element for those start tags. */
+  private def htmlStart(local: String): HtmlForeign =
+    if local.equalsIgnoreCase("svg") then Svg
+    else if local.equalsIgnoreCase("math") then Math
+    else Html
+
+  private def breaksOut(element: Xml.Element): Boolean =
+    val local: String = element.getName.localName.toLowerCase
+    InForeignToHtml.contains(local) ||
+      (local == "font" && element.getAttributes.exists: (name, _) =>
+        name.localName.equalsIgnoreCase("color") ||
+          name.localName.equalsIgnoreCase("face") ||
+          name.localName.equalsIgnoreCase("size")
+      )
 
   private def htmlEncoding(element: Xml.Element): Boolean =
     element.getAttributes.exists: (name, value) =>
