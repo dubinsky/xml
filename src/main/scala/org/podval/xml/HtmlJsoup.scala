@@ -606,8 +606,8 @@ private[xml] object HtmlJsoup:
     loop(source.drop(from), quote = 0, afterEquals = false)
 
   /** HTML prolog scan for a doctype internal subset.
-    * `prepare` drops one leading `U+FEFF`. The scan then drops one remaining
-    * leading `U+FEFF`, matching the XML subset scan. Comments, PIs, and bogus
+    * `prepare` drops one leading `U+FEFF`. The scan then drops every remaining
+    * leading `U+FEFF`. Comments, PIs, and bogus
     * `<!` declarations are skipped. jsoup 1.24.1
     * `MarkupDeclarationOpen` turns `<!foo>` and HTML `<![CDATA[` into a bogus
     * comment that ends at `>`. A doctype without a subset is skipped so a
@@ -615,9 +615,7 @@ private[xml] object HtmlJsoup:
     * start tag. HTML ignores a doctype after that.
     */
   private[xml] def hasHtmlInternalSubset(content: String): Boolean =
-    val prepared: String = prepare(content)
-    val source: String =
-      if prepared.startsWith("\uFEFF") then prepared.drop(1) else prepared
+    val source: String = prepare(content).dropWhile(_ == '\uFEFF')
     @scala.annotation.tailrec
     def loop(rest: String): Boolean =
       val trimmed: String = rest.dropWhile(c => c <= ' ')

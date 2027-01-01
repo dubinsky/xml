@@ -139,8 +139,11 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   *    `elementNameOf` stay the type tag (`Colour` is `colour`).
   *    `XmlCodec.derived(element = "shade")` sets that tag and does not
   *    change `encode`.
-  *    Root decode accepts that element and ignores its attributes and
-  *    content: `<red x="1">oops</red>` decodes as `Red`. `<Red/>` fails.
+  *    Root decode accepts that element and ignores its attributes,
+  *    character data, and child elements: `<red x="1">oops</red>` and
+  *    `<red><x/></red>` decode as `Red`. `<Red/>` fails because `Red` is
+  *    not a case name, so decode reads the empty character data and
+  *    reports `Unknown enumeration value:  (expected red|blue)`.
   *    Root decode also accepts an element whose name is not a case name
   *    when the trimmed character data is a case name. That wrapper form
   *    uses only trimmed character data and ignores child elements:

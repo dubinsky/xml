@@ -25,8 +25,8 @@ import java.io.StringReader
   * `Parser.parseInput(String, String)` does not consume a leading `U+FEFF`
   * (https://github.com/jhy/jsoup/issues/1070). A parse of a string that
   * starts with that leftover `U+FEFF` and a doctype keeps no document type.
-  * The HTML subset scan drops one remaining leading BOM, so a two-BOM
-  * prolog subset is still rejected.
+  * The HTML subset scan drops every remaining leading BOM, so a two-BOM
+  * or three-BOM prolog subset is still rejected.
   * Byte streams, `parseResource`, and `systemId` loads detect encoding from
   * the BOM or first octets, then the XML declaration, then `InputSource`
   * encoding, then UTF-8.
@@ -61,7 +61,7 @@ import java.io.StringReader
   * HTML parse expands HTML entities,
   * so `&nbsp;` becomes U+00A0. XML parse leaves external DTD and entity
   * resolution off. A prolog doctype with an internal subset, including empty
-  * `[]`, is rejected. The HTML scan drops one remaining leading `U+FEFF`
+  * `[]`, is rejected. The HTML scan drops every remaining leading `U+FEFF`
   * after the first BOM is dropped, skips comments, PIs, and bogus `<!`
   * declarations before that doctype, and stops at the first start tag.
   * HTML ignores a doctype after the first start tag. PUBLIC and SYSTEM
@@ -166,8 +166,8 @@ object XmlParser:
     * (https://github.com/jhy/jsoup/issues/1070). A parse of a string that
     * starts with that leftover `U+FEFF` and a doctype keeps no document type.
     * The HTML subset scan
-    * drops one remaining leading BOM, so a two-BOM prolog subset is still
-    * rejected. A self-closed SVG `script` is rewritten to
+    * drops every remaining leading BOM, so a two-BOM or three-BOM prolog
+    * subset is still rejected. A self-closed SVG `script` is rewritten to
     * `<script …></script>` before the parse, so following markup is kept.
     * CR and CRLF become LF. A NUL becomes U+FFFD in an
     * attribute, a comment, RCDATA, a raw-text element, plaintext, and foreign
@@ -235,8 +235,8 @@ object XmlParser:
     * (https://github.com/jhy/jsoup/issues/1070). A parse of a string that
     * starts with that leftover `U+FEFF` and a doctype keeps no document type.
     * The HTML subset scan
-    * drops one remaining leading BOM, so a two-BOM prolog subset is still
-    * rejected. A self-closed
+    * drops every remaining leading BOM, so a two-BOM or three-BOM prolog
+    * subset is still rejected. A self-closed
     * SVG `script` is rewritten to `<script …></script>` before the parse, so
     * following markup is kept. CR and CRLF
     * become LF. A NUL becomes

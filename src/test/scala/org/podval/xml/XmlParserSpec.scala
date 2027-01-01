@@ -540,6 +540,11 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(twoBomHtml.swap.toOption.get.getMessage.contains("internal subset"), twoBomHtml.toString)
     val twoBomFragment: Either[XmlError, Xml.Nodes] = XmlParser.parseHtmlFragment(twoBomSubset)
     assert(twoBomFragment.swap.toOption.get.getMessage.contains("internal subset"), twoBomFragment.toString)
+    val threeBomSubset: String = "\uFEFF\uFEFF\uFEFF<!DOCTYPE html []><p>a</p>"
+    val threeBomHtml: Either[XmlError, Xml.Element] = XmlParser.parseHtml(threeBomSubset)
+    assert(threeBomHtml.swap.toOption.get.getMessage.contains("internal subset"), threeBomHtml.toString)
+    val threeBomFragment: Either[XmlError, Xml.Nodes] = XmlParser.parseHtmlFragment(threeBomSubset)
+    assert(threeBomFragment.swap.toOption.get.getMessage.contains("internal subset"), threeBomFragment.toString)
     val oneBomSubset: Either[XmlError, Xml.Element] =
       XmlParser.parseHtml("\uFEFF<!DOCTYPE html []><p>a</p>")
     assert(oneBomSubset.swap.toOption.get.getMessage.contains("internal subset"))
