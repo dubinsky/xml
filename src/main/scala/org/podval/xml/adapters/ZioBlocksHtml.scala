@@ -9,6 +9,7 @@ import zio.blocks.html.Dom as XML
 // `import org.podval.xml.adapters.ZioBlocksHtml` and `import ZioBlocksHtml.given` to convert
 // (`element.to[ZioBlocksHtml.Element]`).
 // HTML has no namespace scope; a URI is kept with an xmlns attribute.
+// A declaration that disagrees with the name URI is rejected.
 object ZioBlocksHtml extends XmlAst[XML.Element]:
   given ZioBlocksHtml.type = this
 
@@ -28,6 +29,7 @@ object ZioBlocksHtml extends XmlAst[XML.Element]:
     attributes: Seq[(XmlName, String)],
     children: Nodes
   ): Element =
+    XmlName.requireMatchingDeclarations(name, attributes)
     val stored: Seq[(XmlName, String)] = attributes ++ XmlName.xmlnsDeclarations(name, attributes)
     XML.Element.Generic(
       tag = name.qName,

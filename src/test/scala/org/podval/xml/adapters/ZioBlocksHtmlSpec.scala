@@ -1,6 +1,6 @@
 package org.podval.xml.adapters
 
-import org.podval.xml.{Xml, XmlAttribute, XmlName, XmlParser}
+import org.podval.xml.{Xml, XmlAttribute, XmlError, XmlName, XmlNamespace, XmlParser}
 import Xml.given
 import ZioBlocksHtml.given
 import org.scalatest.funsuite.AnyFunSuite
@@ -66,6 +66,31 @@ final class ZioBlocksHtmlSpec extends AnyFunSuite:
     val n: XmlName = hi.getAttributes.collect { case (name, _) if name.qName == "tei:n" => name }.head
     assert(n.uri.contains(tei))
     assert(hi.get("tei:n").contains("1"))
+  }
+
+  test("conversion rejects a conflicting namespace declaration") {
+    val prefixed: Xml.Element = Xml.element(
+      XmlName("p", Some(XmlNamespace(tei, Some("tei")))),
+      Seq(XmlAttribute.Xmlns("tei").name -> "http://example.org/other"),
+      Seq(Xml.text("a"))
+    )
+    val prefixError: XmlError = intercept[XmlError](prefixed.to[ZioBlocksHtml.Element])
+    assert(prefixError.getMessage.contains("Conflicting binding for prefix tei"), prefixError.getMessage)
+    val empty: Xml.Element = Xml.element(
+      XmlName("p", Some(XmlNamespace(tei, Some("tei")))),
+      Seq(XmlAttribute.Xmlns("tei").name -> ""),
+      Seq.empty
+    )
+    val emptyError: XmlError = intercept[XmlError](empty.to[ZioBlocksHtml.Element])
+    assert(emptyError.getMessage.contains("Conflicting binding for prefix tei"), emptyError.getMessage)
+    assert(emptyError.getMessage.contains("declared ,"), emptyError.getMessage)
+    val defaulted: Xml.Element = Xml.element(
+      XmlName("p", Some(XmlNamespace(tei, None))),
+      Seq(XmlAttribute.Xmlns.name -> "http://example.org/other"),
+      Seq.empty
+    )
+    val defaultError: XmlError = intercept[XmlError](defaulted.to[ZioBlocksHtml.Element])
+    assert(defaultError.getMessage.contains("Conflicting default namespace"), defaultError.getMessage)
   }
 
   test("conversion keeps void children") {

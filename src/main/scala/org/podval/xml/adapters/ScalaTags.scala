@@ -12,6 +12,7 @@ import scalatags.text.{Builder, Frag}
 // Text has no comment, CDATA, or processing instruction. CDATA becomes text.
 // `raw` is unparsed markup and is dropped.
 // Text has no namespace scope; a URI is kept with an xmlns attribute.
+// A declaration that disagrees with the name URI is rejected.
 // ScalaTags has no parser, so generating HTML wrappers for XML parsed from
 // files is awkward (https://github.com/lihaoyi/scalatags/issues/102).
 // A second HTML AST, including zio-blocks-html as a construction-only tree,
@@ -36,6 +37,7 @@ object ScalaTags extends XmlAst[Text.TypedTag[String]]:
     attributes: Seq[(XmlName, String)],
     children: Nodes
   ): Element =
+    XmlName.requireMatchingDeclarations(name, attributes)
     val stored: Seq[(XmlName, String)] = attributes ++ XmlName.xmlnsDeclarations(name, attributes)
     val mods: Seq[Text.Modifier] = stored.map((attr, value) => attribute(attr.qName, value)) ++ children
     Text.TypedTag(tag = name.qName, modifiers = List(mods), void = false)

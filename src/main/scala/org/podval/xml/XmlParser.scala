@@ -14,9 +14,16 @@ import java.io.StringReader
   * `parseXml(String)` and `parseXmlDocument(String)` drop one leading
   * `U+FEFF` before the parse. A second leading `U+FEFF` is character data
   * and fails the parse. `parseHtml` and `parseHtmlFragment` drop one leading
-  * `U+FEFF`. A second leading `U+FEFF` stays as character data: `parseHtml`
-  * then fails because that leftover is non-whitespace text, and
-  * `parseHtmlFragment` keeps it.
+  * `U+FEFF`. A second leading `U+FEFF` stays as character data. On fragment
+  * unwrap, `parseHtml` then fails because that leftover is non-whitespace
+  * text, and `parseHtmlFragment` keeps it. A real HTML document still
+  * returns `html`, and jsoup 1.24.1 places that leftover BOM in `body`.
+  * `parseHtmlFragment` of that document returns `Seq(html)` with the BOM
+  * inside `body`. After the first BOM is dropped, a remaining leading
+  * `U+FEFF` makes jsoup 1.24.1 ignore a following doctype, so a two-BOM
+  * input with a doctype and no subset can lose that doctype. The HTML
+  * subset scan drops one remaining leading BOM, so a two-BOM prolog
+  * subset is still rejected.
   * Byte streams, `parseResource`, and `systemId` loads detect encoding from
   * the BOM or first octets, then the XML declaration, then `InputSource`
   * encoding, then UTF-8.
@@ -51,7 +58,8 @@ import java.io.StringReader
   * HTML parse expands HTML entities,
   * so `&nbsp;` becomes U+00A0. XML parse leaves external DTD and entity
   * resolution off. A prolog doctype with an internal subset, including empty
-  * `[]`, is rejected. The HTML scan skips comments, PIs, and bogus `<!`
+  * `[]`, is rejected. The HTML scan drops one remaining leading `U+FEFF`
+  * after the first BOM is dropped, skips comments, PIs, and bogus `<!`
   * declarations before that doctype, and stops at the first start tag.
   * HTML ignores a doctype after the first start tag. PUBLIC and SYSTEM
   * doctypes without a subset still parse; the
@@ -81,8 +89,10 @@ import java.io.StringReader
   * is `Left("HTML fragment is not a single element")`. Two fragment roots
   * stay `Left(Multiple top-level elements: ...)`.
   *
-  * `parseHtmlFragment` always uses fragment semantics and returns every
-  * top-level node, including text, comments, and PIs. `<?xml …?>` and
+  * `parseHtmlFragment` uses fragment semantics and, for a fragment, returns
+  * every top-level node, including text, comments, PIs, and prolog or
+  * epilogue misc. A real document returns only `Seq(html)` and drops
+  * surrounding comments and processing instructions. `<?xml …?>` and
   * `<?xml-stylesheet …?>` are comments. A `<?` whose target is not an HTML
   * processing-instruction target is also a comment. A legal HTML processing
   * instruction ends at the next `>`. `?>` is accepted. A legal processing
@@ -142,9 +152,15 @@ object XmlParser:
     * including when a processing instruction follows that document. No
     * element is `Left(XmlError("HTML has no element"))`. Non-whitespace text
     * beside that element is `Left(XmlError("HTML fragment is not a single
-    * element"))`. One leading `U+FEFF` is dropped. A second leading `U+FEFF`
-    * stays as character data, so `parseHtml` fails because that leftover is
-    * non-whitespace text. A self-closed SVG `script` is rewritten to
+    * element"))`. One leading `U+FEFF` is dropped. A second leading
+    * `U+FEFF` stays as character data. On fragment unwrap, `parseHtml` fails
+    * because that leftover is non-whitespace text. A real HTML document
+    * still returns `html`, and jsoup 1.24.1 places that leftover BOM in
+    * `body`. After the first BOM is dropped, a remaining leading `U+FEFF`
+    * makes jsoup 1.24.1 ignore a following doctype, so a two-BOM input with
+    * a doctype and no subset can lose that doctype. The HTML subset scan
+    * drops one remaining leading BOM, so a two-BOM prolog subset is still
+    * rejected. A self-closed SVG `script` is rewritten to
     * `<script …></script>` before the parse, so following markup is kept.
     * CR and CRLF become LF. A NUL becomes U+FFFD in an
     * attribute, a comment, RCDATA, a raw-text element, plaintext, and foreign
@@ -199,9 +215,18 @@ object XmlParser:
     *
     * Always fragment semantics: unwrap invented `html` and attribute-less
     * `head`/`body`, and keep text, comments, PIs, and prolog/epilogue misc.
-    * A real document is `Right(Seq(html))`. Empty or whitespace-only input is
+    * A real document is `Right(Seq(html))` and drops surrounding comments
+    * and processing instructions. A head-less, attribute-less
+    * `<html><body>` is fragment unwrap, so a trailing comment or PI stays.
+    * Empty or whitespace-only input is
     * `Right(Seq.empty)`. Several roots stay in order. One leading `U+FEFF` is
-    * dropped. A second leading `U+FEFF` stays as a text node. A self-closed
+    * dropped. A second leading `U+FEFF` stays as character data. On fragment
+    * unwrap it stays as a text node. A real document keeps that BOM inside
+    * `body`. After the first BOM is dropped, a remaining leading `U+FEFF`
+    * makes jsoup 1.24.1 ignore a following doctype, so a two-BOM input with
+    * a doctype and no subset can lose that doctype. The HTML subset scan
+    * drops one remaining leading BOM, so a two-BOM prolog subset is still
+    * rejected. A self-closed
     * SVG `script` is rewritten to `<script …></script>` before the parse, so
     * following markup is kept. CR and CRLF
     * become LF. A NUL becomes

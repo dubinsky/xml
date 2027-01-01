@@ -141,7 +141,8 @@ class XmlCodecDeriver(
               empty.getOrElse(codec.unsafeDecode(element))
             case None if enumeration =>
               unsafeDecodeText(characterData(element))
-            case None => throw XmlError(s"Unknown variant case: ${name.qName}")
+            case None =>
+              throw XmlError(s"Unknown variant case: ${name.qName} (expected ${caseNames.mkString("|")})")
         override def encodeNamed(name: String, value: A): Xml.Element =
           val idx: Int = discriminator.discriminate(value)
           val (caseName, codec, _) = caseCodecs(idx)
@@ -157,7 +158,8 @@ class XmlCodecDeriver(
           if !enumeration then throw XmlError("Variant does not decode from text")
           caseCodecs.find((caseName, _, _) => caseName == text.trim) match
             case Some((_, _, Some(value))) => value
-            case _ => throw XmlError(s"Unknown enumeration value: $text")
+            case _ =>
+              throw XmlError(s"Unknown enumeration value: $text (expected ${caseNames.mkString("|")})")
         override def encodeText(value: A): String =
           if !enumeration then throw XmlError("Variant does not encode as text")
           caseCodecs(discriminator.discriminate(value))._1
