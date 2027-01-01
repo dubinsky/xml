@@ -18,7 +18,10 @@ import scala.util.control.NonFatal
   * unprefixed name. A prefixed name takes the URI from an in-scope
   * `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
   * `xmlns:prefix` on the element or an ancestor undeclares that prefix,
-  * so the fallback does not apply and the name stays unbound.
+  * so the fallback does not apply and the name stays unbound. The reserved
+  * `xml` prefix is the exception: Namespaces in XML forbids undeclaring it,
+  * so an empty `xmlns:xml` leaves `xml:*` bound and the writers reject the
+  * conflicting declaration.
   *
   * jsoup 1.24.1 `Parser.parseInput(String, String)` keeps a leading `U+FEFF`
   * and a CR. This object strips one leading BOM and rewrites CR and CRLF to
@@ -166,7 +169,8 @@ private[xml] object HtmlJsoup:
 
   /** Unprefixed HTML names stay without a URI. A prefixed name uses the reserved
     * `xml`/`xmlns` binding, then an in-scope `xmlns:prefix`. The `xlink`/`xi` fallback
-    * applies only when that prefix was never declared. An empty declaration undeclares it.
+    * applies only when that prefix was never declared. An empty declaration undeclares it,
+    * except the reserved `xml` prefix, which Namespaces in XML forbids undeclaring.
     */
   private def bindHtmlName(name: XmlName, isAttribute: Boolean, scope: Map[String, Option[String]]): XmlName =
     name.prefix.filter(_.nonEmpty) match

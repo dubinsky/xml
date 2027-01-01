@@ -13,6 +13,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - HTML conversion binds a prefixed name from an in-scope `xmlns:prefix`,
   then the `xlink` or `xi` fallback. An empty `xmlns:prefix` on the element
   or an ancestor undeclares that prefix, so the fallback does not apply.
+  The reserved `xml` prefix is the exception: Namespaces in XML forbids
+  undeclaring it, so an empty `xmlns:xml` leaves `xml:*` bound and the
+  writers reject the conflicting declaration.
   Default `xmlns` still does not bind an unprefixed name.
   `HtmlXmlWriterConfig` writes a remaining unbound prefix as that qName.
   XML writers still reject it.
@@ -45,6 +48,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   prefixed name such as `tei:n` takes the URI from an in-scope
   `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
   `xmlns:prefix` undeclares that prefix, so the fallback does not apply.
+  The reserved `xml` prefix is the exception: Namespaces in XML forbids
+  undeclaring it, so an empty `xmlns:xml` leaves `xml:*` bound and the
+  writers reject the conflicting declaration.
   A name whose parts are not XML NCNames is `Left`.
   An HTML comment that contains `--` or ends with `-` is rewritten so the
   comment is an XML comment. SVG and MathML keep local names such as
