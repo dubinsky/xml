@@ -42,8 +42,10 @@ import scala.util.control.NonFatal
   * jsoup 1.24.1 `TokeniserState` starts an HTML processing instruction only
   * when the target starts with an ASCII letter or `_` and continues with
   * ASCII letters, digits, `-`, or `_`. `xml` and `xml-stylesheet` become
-  * comments. Any other `<?` becomes a comment whose text is the source from
-  * `?` through the character before `>`.
+  * comments. An illegal target also becomes a comment. Conversion starts
+  * that comment from the source from `?` through the character before `>`,
+  * drops characters that are not XML 1.0 `Char`, and applies the XML
+  * comment rewrite.
   * An HTML comment may contain
   * `--` or end with `-`; conversion rewrites those so the comment is an XML
   * comment.

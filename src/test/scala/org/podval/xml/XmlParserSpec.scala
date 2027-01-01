@@ -930,6 +930,12 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(fragmentChild("<p><?foo.bar data?></p>").getChildren.flatMap(_.asComment) == Seq("?foo.bar data?"))
     assert(htmlChild("<p><?foo bar?></p>").getChildren.flatMap(_.asProcessingInstruction) == Seq(("foo", "bar")))
     assert(fragmentChild("<p><?foo bar?></p>").getChildren.flatMap(_.asProcessingInstruction) == Seq(("foo", "bar")))
+    assert(htmlChild("<p><?foo a\uFFFEb?></p>").getChildren.flatMap(_.asProcessingInstruction) == Seq(("foo", "ab")))
+    assert(fragmentChild("<p><?foo a\uFFFEb?></p>").getChildren.flatMap(_.asProcessingInstruction) == Seq(("foo", "ab")))
+    assert(htmlChild("<p><?1bad a\uFFFEb?></p>").getChildren.flatMap(_.asComment) == Seq("?1bad ab?"))
+    assert(fragmentChild("<p><?1bad a\uFFFEb?></p>").getChildren.flatMap(_.asComment) == Seq("?1bad ab?"))
+    assert(htmlChild("<p><?1--bad?></p>").getChildren.flatMap(_.asComment) == Seq("?1- -bad?"))
+    assert(fragmentChild("<p><?1--bad?></p>").getChildren.flatMap(_.asComment) == Seq("?1- -bad?"))
   }
 
   test("parseXml rejects U+0000, C0 controls, and duplicate attributes") {
