@@ -134,7 +134,11 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   *    `@Modifier.config(XmlCodec.Element, "crimson")` names that case.
   *    A case-level `@Modifier.rename` does not change the case name. A
   *    non-empty case-level `Element` config wins when both are present.
-  *    Root `encode` writes an empty element named by the case (`<red/>`).
+  *    A derived enumeration overrides `encode`. Root `encode` writes an
+  *    empty element named by the case (`<red/>`). `elementName` and
+  *    `elementNameOf` stay the type tag (`Colour` is `colour`).
+  *    `XmlCodec.derived(element = "shade")` sets that tag and does not
+  *    change `encode`.
   *    Root decode accepts that element and ignores its attributes and
   *    content: `<red x="1">oops</red>` decodes as `Red`. `<Red/>` fails.
   *    Root decode also accepts an element whose name is not a case name
@@ -142,7 +146,10 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   *    uses only trimmed character data and ignores child elements:
   *    `<wrapper>red</wrapper>` and `<wrapper><x/>red</wrapper>` decode,
   *    and `<wrapper>Red</wrapper>` fails. `encodeNamed("wrapper", …)` writes the
-  *    case name as text. An unannotated field, an `Option` field, or a
+  *    case name as text, so `encode` is not
+  *    `encodeNamed(elementNameOf(value), value)`. `encodeNamed` of the case
+  *    name itself also writes text: `encodeNamed("red", Red)` is
+  *    `<red>red</red>`. An unannotated field, an `Option` field, or a
   *    sequence field of an enumeration is a child. `caseNames` is non-empty,
   *    so the child tags are the case names and encode writes `<red/>`, not
   *    a wrapper named by the field. A required child with another tag
@@ -367,6 +374,7 @@ trait XmlCodec[A]:
     * and for other codec failures. Owned-tree construction still throws `IllegalArgumentException`
     * for ill-formed content.
     * A derived non-enumeration variant checks `name` and still writes the case name as the tag.
+    * A derived enumeration writes the case name as text in an element named `name`.
     */
   def encodeNamed(name: String, value: A): Xml.Element
 

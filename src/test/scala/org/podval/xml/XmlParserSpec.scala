@@ -535,6 +535,14 @@ final class XmlParserSpec extends AnyFunSuite:
     val secondDoctype: Either[XmlError, Xml.Element] =
       XmlParser.parseHtml("<!DOCTYPE html><!DOCTYPE html []><p>a</p>")
     assert(secondDoctype.swap.toOption.get.getMessage.contains("internal subset"))
+    val twoBomSubset: String = "\uFEFF\uFEFF<!DOCTYPE html []><p>a</p>"
+    val twoBomHtml: Either[XmlError, Xml.Element] = XmlParser.parseHtml(twoBomSubset)
+    assert(twoBomHtml.swap.toOption.get.getMessage.contains("internal subset"), twoBomHtml.toString)
+    val twoBomFragment: Either[XmlError, Xml.Nodes] = XmlParser.parseHtmlFragment(twoBomSubset)
+    assert(twoBomFragment.swap.toOption.get.getMessage.contains("internal subset"), twoBomFragment.toString)
+    val oneBomSubset: Either[XmlError, Xml.Element] =
+      XmlParser.parseHtml("\uFEFF<!DOCTYPE html []><p>a</p>")
+    assert(oneBomSubset.swap.toOption.get.getMessage.contains("internal subset"))
   }
 
   test("parseHtml unwraps a head-less attribute-less html/body document") {
@@ -1168,6 +1176,17 @@ final class XmlParserSpec extends AnyFunSuite:
       XmlParser.parseHtmlFragment("<html><body><p>a</p></body></html><?pi d?>").toOption.get
     assert(afterPi.flatMap(_.asProcessingInstruction) == Seq(("pi", "d")))
 
+    val documentComment: Xml.Nodes = XmlParser.parseHtmlFragment(
+      "<!--c--><html><head></head><body><p>a</p></body></html>"
+    ).toOption.get
+    assert(documentComment.flatMap(_.asElement).map(_.getName.localName) == Seq("html"))
+    assert(documentComment.flatMap(_.asComment).isEmpty)
+    val documentPi: Xml.Nodes = XmlParser.parseHtmlFragment(
+      "<html><head></head><body><p>a</p></body></html><?pi d?>"
+    ).toOption.get
+    assert(documentPi.flatMap(_.asElement).map(_.getName.localName) == Seq("html"))
+    assert(documentPi.flatMap(_.asProcessingInstruction).isEmpty)
+
     val math: Xml.Element = XmlParser.parseHtmlOrThrow("<math><mi>x</mi></math>")
     assert(math.isNamed("math"))
     assert(math.getName.uri.isEmpty)
@@ -1265,6 +1284,17 @@ final class XmlParserSpec extends AnyFunSuite:
     val secondBom: Xml.Nodes = XmlParser.parseHtmlFragment("\uFEFF\uFEFF<p>a</p>").toOption.get
     assert(secondBom.flatMap(_.asText).exists(_.startsWith("\uFEFF")))
     assert(secondBom.flatMap(_.asElement).map(_.getText) == Seq("a"))
+    val documentBom: String = "\uFEFF\uFEFF<html><head></head><body><p>a</p></body></html>"
+    val documentHtml: Xml.Element = XmlParser.parseHtmlOrThrow(documentBom)
+    assert(documentHtml.isElement(XmlElement.Html))
+    assert(documentHtml.childNamed("body").get.getText.contains("\uFEFF"))
+    val documentFragment: Xml.Nodes = XmlParser.parseHtmlFragment(documentBom).toOption.get
+    assert(documentFragment.flatMap(_.asElement).map(_.getName.localName) == Seq("html"))
+    assert(documentFragment.flatMap(_.asElement).head.childNamed("body").get.getText.contains("\uFEFF"))
+    val lostDoctype: Xml.Nodes =
+      XmlParser.parseHtmlFragment("\uFEFF\uFEFF<!DOCTYPE html><p>a</p>").toOption.get
+    assert(lostDoctype.flatMap(_.asText).exists(_.contains("\uFEFF")))
+    assert(lostDoctype.flatMap(_.asElement).map(_.getName.localName) == Seq("p"))
   }
 
   test("HTML parse rewrites CR and expands HTML entities") {

@@ -73,7 +73,9 @@ The default case name follows the record-tag rule: a trailing `Dto` is removed, 
 A case-level `@Modifier.config(XmlCodec.Element, …)` names that case.
 A case-level `@Modifier.rename` does not.
 Root encode writes an empty element named by the case.
-An unannotated enumeration field is a child whose tags are those case names.
+Root decode of a case-named element ignores its attributes and content.
+The wrapper form uses only trimmed character data.
+An unannotated field, an `Option` field, or a sequence field of an enumeration is a child whose tags are those case names.
 An enumeration can also be an attribute or text, because it encodes as text.
 `EntityList.title` in `site-publisher` uses Element `head` plus aliases `title`, `tei-title`, and `tei-head`.
 A foreign tree is `element.to[Xml.Element]` before decode (`ScalaXml.converted` when `NodeSeq.to` would shadow it).

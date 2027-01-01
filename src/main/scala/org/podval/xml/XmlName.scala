@@ -136,6 +136,36 @@ object XmlName:
     case Some(p) => XmlName(localName = p, namespace = Some(XmlNamespace.xmlns)) -> uri
     case None => XmlName(localName = "xmlns", namespace = Some(XmlNamespace.xmlns.unprefixed)) -> uri
 
+  /** Reject a name URI that disagrees with an `xmlns*` already on this element.
+    * HTML trees store the URI only as that declaration, so conversion cannot
+    * keep both. The messages match the writer.
+    */
+  def requireMatchingDeclarations(
+    name: XmlName,
+    attributes: Seq[(XmlName, String)]
+  ): Unit =
+    requireMatchingDeclaration(name, attributes, isAttribute = false)
+    attributes.foreach: (attribute, _) =>
+      requireMatchingDeclaration(attribute, attributes, isAttribute = true)
+
+  private def requireMatchingDeclaration(
+    name: XmlName,
+    attributes: Seq[(XmlName, String)],
+    isAttribute: Boolean
+  ): Unit =
+    name.uri.foreach: uri =>
+      declaredUri(name.prefix, attributes, isAttribute).foreach: declared =>
+        if declared != uri then
+          name.prefix.filter(_.nonEmpty) match
+            case Some(prefix) =>
+              throw XmlError(
+                s"Conflicting binding for prefix $prefix on ${name.qName}: declared $declared, expected $uri"
+              )
+            case None =>
+              throw XmlError(
+                s"Conflicting default namespace on ${name.qName}: declared $declared, expected $uri"
+              )
+
   /** `xmlns*` for URIs on `name` and attributes that are not already declared. */
   def xmlnsDeclarations(
     name: XmlName,

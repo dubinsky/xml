@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- The HTML internal-subset scan drops one remaining leading `U+FEFF` after
+  the first BOM is dropped, so a two-BOM prolog subset is rejected on
+  `parseHtml` and `parseHtmlFragment`. Second-BOM docs say fragment unwrap
+  fails `parseHtml`, a real document still returns `html` with the BOM in
+  `body`, and a two-BOM input with a doctype and no subset can lose that
+  doctype.
+- `parseHtmlFragment` docs say a real document returns only `html` and
+  drops surrounding comments and processing instructions.
+- `XmlCodec` docs say a derived enumeration overrides `encode`: `encode`
+  writes the empty case element, `elementName` stays the type tag, and
+  `encodeNamed` writes the case name as text. The README Codec section
+  describes root decode and says an `Option` or sequence enumeration field
+  is a child.
+- `Name` trims `flavour`. A flavour that is blank after trim is absent.
+  `satisfies` treats a blank lookup flavour as absent.
+- `ZioBlocksHtml` and `ScalaTags` conversion reject a name URI that
+  disagrees with an `xmlns*` already on that element, with the same
+  `Conflicting binding` error as the writer.
+- `Unknown enumeration value` and `Unknown variant case` name the allowed
+  case names.
 - The `XmlParser` object Scaladoc summary of `parseHtmlFragment` says that
   once the target is finished, an unclosed `xml` or `xml-stylesheet` is a
   comment through the end of input.
@@ -147,8 +167,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Deriving `@Modifier.config(XmlCodec.Attribute, _)` on a sequence field fails,
   naming the field and the type.
 - `parseHtml` and `parseHtmlFragment` drop one leading `U+FEFF`. A second
-  leading `U+FEFF` stays as character data, so `parseHtml` fails and
-  `parseHtmlFragment` keeps that leftover text.
+  leading `U+FEFF` stays as character data. On fragment unwrap, `parseHtml`
+  fails and `parseHtmlFragment` keeps that leftover text. A real HTML
+  document still returns `html` with the BOM in `body`.
 - CR and CRLF become LF in HTML text and attributes. Tab and LF stay in a
   quoted attribute.
 - `ZioBlocksHtml` omits an attribute whose resolved value is `BooleanValue(false)`

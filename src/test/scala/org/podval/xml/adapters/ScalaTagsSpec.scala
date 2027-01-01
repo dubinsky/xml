@@ -1,6 +1,6 @@
 package org.podval.xml.adapters
 
-import org.podval.xml.{Xml, XmlAttribute, XmlElement, XmlName, XmlNamespace, XmlParser}
+import org.podval.xml.{Xml, XmlAttribute, XmlElement, XmlError, XmlName, XmlNamespace, XmlParser}
 import Xml.given
 import ScalaTags.given
 import org.scalatest.funsuite.AnyFunSuite
@@ -109,6 +109,31 @@ final class ScalaTagsSpec extends AnyFunSuite:
     val href: XmlName = ref.getAttributes.collect { case (name, _) if name.qName == "xlink:href" => name }.head
     assert(href.uri.contains(XmlNamespace.xlink.uri))
     assert(ref.get("xlink:href").contains("a.xml"))
+  }
+
+  test("conversion rejects a conflicting namespace declaration") {
+    val prefixed: Xml.Element = Xml.element(
+      XmlName("p", Some(XmlNamespace(tei, Some("tei")))),
+      Seq(XmlAttribute.Xmlns("tei").name -> "http://example.org/other"),
+      Seq(Xml.text("a"))
+    )
+    val prefixError: XmlError = intercept[XmlError](prefixed.to[ScalaTags.Element])
+    assert(prefixError.getMessage.contains("Conflicting binding for prefix tei"), prefixError.getMessage)
+    val empty: Xml.Element = Xml.element(
+      XmlName("p", Some(XmlNamespace(tei, Some("tei")))),
+      Seq(XmlAttribute.Xmlns("tei").name -> ""),
+      Seq.empty
+    )
+    val emptyError: XmlError = intercept[XmlError](empty.to[ScalaTags.Element])
+    assert(emptyError.getMessage.contains("Conflicting binding for prefix tei"), emptyError.getMessage)
+    assert(emptyError.getMessage.contains("declared ,"), emptyError.getMessage)
+    val defaulted: Xml.Element = Xml.element(
+      XmlName("p", Some(XmlNamespace(tei, None))),
+      Seq(XmlAttribute.Xmlns.name -> "http://example.org/other"),
+      Seq.empty
+    )
+    val defaultError: XmlError = intercept[XmlError](defaulted.to[ScalaTags.Element])
+    assert(defaultError.getMessage.contains("Conflicting default namespace"), defaultError.getMessage)
   }
 
   test("a ScalaTags tree reads tags, styles, and text") {

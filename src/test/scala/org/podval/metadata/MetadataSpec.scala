@@ -19,6 +19,21 @@ final class MetadataSpec extends AnyFunSuite:
     assert(Language.getForDefaultName(" en ") == Language.English)
     val paddedLang: Name = Name.codec.decode(XmlParser.parseXmlOrThrow("""<name lang=" en " n="English"/>""")).toOption.get
     assert(paddedLang.languageSpec.language.contains(Language.English))
+    val paddedFlavour: Name = Name.codec.decode(
+      XmlParser.parseXmlOrThrow("""<name lang="en" n="book" flavour=" ashkenaz "/>""")
+    ).toOption.get
+    assert(paddedFlavour.languageSpec.flavour.contains("ashkenaz"))
+    assert(paddedFlavour.satisfies(Language.Spec(Some(Language.English), None, Some("ashkenaz"))))
+    assert(paddedFlavour.satisfies(Language.Spec(Some(Language.English), None, Some(" ashkenaz "))))
+    val blankFlavour: Name = Name.codec.decode(
+      XmlParser.parseXmlOrThrow("""<name lang="en" n="book" flavour="   "/>""")
+    ).toOption.get
+    assert(blankFlavour.languageSpec.flavour.isEmpty)
+    assert(blankFlavour.satisfies(Language.Spec(Some(Language.English), None, Some("   "))))
+    val constructedFlavour: Name = Name("book", Language.Spec(Some(Language.English), None, Some(" ashkenaz ")))
+    assert(constructedFlavour.languageSpec.flavour.contains("ashkenaz"))
+    assert(constructedFlavour.copy(languageSpec = Language.Spec(Some(Language.English), None, Some(" sefarad ")))
+      .languageSpec.flavour.contains("sefarad"))
     assert(Language.Swedish.names.hasName("Swedish"))
     assert(Language.Swedish.names.hasName("sv"))
     assert(Language.Swedish.names.hasName("шведский"))

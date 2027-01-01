@@ -5,8 +5,10 @@ import zio.blocks.schema.{Modifier, Schema}
 import zio.blocks.typeid.TypeId
 
 /** One catalog name. `<name>` takes `n` or text, not both.
-  * Construction, `copy`, and decode trim `name` and the grammatical attributes
-  * `plural`, `few`, `many`, and `two`.
+  * Construction, `copy`, and decode trim `name`, `flavour`, and the grammatical
+  * attributes `plural`, `few`, `many`, and `two`. A flavour that is blank after
+  * trim is absent. `satisfies` trims a lookup flavour the same way, and a blank
+  * lookup flavour is absent.
   * An empty `name` is a valid catalog placeholder; whitespace-only `name` trims to
   * empty. Text still requires a non-empty trimmed value.
   * A blank grammatical attribute is an error after trim.
@@ -21,6 +23,8 @@ final case class Name private (
   two: Option[String] = None
 ) derives CanEqual:
   require(name == name.trim, s"Name is not trimmed: '$name'")
+  languageSpec.flavour.foreach: v =>
+    require(v == v.trim && v.nonEmpty, s"Flavour is not trimmed: '$v'")
   plural.foreach(v => require(v == v.trim && v.nonEmpty, "Blank 'plural'"))
   few.foreach(v => require(v == v.trim && v.nonEmpty, "Blank 'few'"))
   many.foreach(v => require(v == v.trim && v.nonEmpty, "Blank 'many'"))
@@ -37,7 +41,10 @@ final case class Name private (
 
   def satisfies(spec: Language.Spec): Boolean =
     def satisfies[T](f: Language.Spec => Option[T])(using CanEqual[T, T]): Boolean = f(spec).isEmpty || (f(languageSpec) == f(spec))
-    satisfies(_.language) && satisfies(_.isTransliterated) && satisfies(_.flavour)
+    def flavourOf(value: Language.Spec): Option[String] =
+      value.flavour.map(_.trim).filter(_.nonEmpty)
+    satisfies(_.language) && satisfies(_.isTransliterated) &&
+      (flavourOf(spec).isEmpty || flavourOf(languageSpec) == flavourOf(spec))
 
   def form(category: PluralCategory): Option[String] = category match
     case PluralCategory.One => Some(name)
@@ -56,7 +63,7 @@ object Name:
     two: Option[String] = None
   ): Name = new Name(
     name.trim,
-    languageSpec,
+    languageSpec.copy(flavour = languageSpec.flavour.map(_.trim).filter(_.nonEmpty)),
     plural.map(_.trim),
     few.map(_.trim),
     many.map(_.trim),
