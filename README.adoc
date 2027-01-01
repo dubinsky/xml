@@ -22,7 +22,7 @@ val html: Xml.Element = XmlParser.parseHtmlOrThrow(fragment)
 ----
 
 A foreign tree converts with `element.to[Xml.Element]` (`import Xml.given`).
-`parseHtml` needs jsoup (see Adapter dependencies).
+`parseHtml`, `parseHtmlFragment`, `parseHtmlOrThrow`, and `parse` with HTML require declaring `org.jsoup:jsoup` so it is on the runtime classpath. jsoup is `compileOnly` and is not on the POM (see Adapter dependencies).
 `xi:include` stays in the tree and is not expanded.
 
 == Write
@@ -152,7 +152,6 @@ Walk, attribute, and class operations on the owned `Xml.Element` are members and
 
 `zio-blocks-schema-xml` is only for the `ZioBlocksXml` adapter.
 ZIO Blocks XML, ZIO Blocks HTML, Scala XML, and ScalaTags need an extra dependency, not pulled in by default.
-`parseHtml` needs jsoup (also not on the POM).
 These adapters are `compileOnly` and are not on the POM. The versions this library is built with are in `build.gradle`.
 
 ----
@@ -160,6 +159,11 @@ implementation "dev.zio:zio-blocks-schema-xml_3"
 implementation "dev.zio:zio-blocks-html_3"
 implementation "org.scala-lang.modules:scala-xml_3"
 implementation "com.lihaoyi:scalatags_3"
+----
+
+`parseHtml`, `parseHtmlFragment`, `parseHtmlOrThrow`, and `parse` with HTML need jsoup. jsoup is `compileOnly` and is not on the POM. A caller of those methods declares `org.jsoup:jsoup` so it is on the runtime classpath.
+
+----
 implementation "org.jsoup:jsoup"
 ----
 

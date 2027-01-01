@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- README and Scaladoc say a caller of `parseHtml`, `parseHtmlFragment`,
+  `parseHtmlOrThrow`, and `parse` with HTML declares `org.jsoup:jsoup` so
+  it is on the runtime classpath. jsoup stays `compileOnly`.
 - The HTML internal-subset scan drops every remaining leading `U+FEFF` after
   the first BOM is dropped, so a two-BOM or three-BOM prolog subset is
   rejected on `parseHtml` and `parseHtmlFragment`. Second-BOM docs say
