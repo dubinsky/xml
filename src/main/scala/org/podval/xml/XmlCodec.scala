@@ -128,16 +128,20 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   *    `XmlCodec.derived(element = "wrapper")` wins over the class annotation
   *    for that derivation only.
   *  - A derived enumeration is a variant whose cases are empty records.
-  *    The default case name uses the record-tag rule: `Red` is `red`, and
-  *    `HTTP` stays `HTTP`. A case-level
+  *    The default case name uses the record-tag rule: a trailing `Dto` is
+  *    removed, the first character is lower-cased, and two leading capitals
+  *    stay (`Red` is `red`, `RedDto` is `red`, `HTTP` stays `HTTP`). A case-level
   *    `@Modifier.config(XmlCodec.Element, "crimson")` names that case.
   *    A case-level `@Modifier.rename` does not change the case name. A
   *    non-empty case-level `Element` config wins when both are present.
   *    Root `encode` writes an empty element named by the case (`<red/>`).
-  *    Root decode accepts that element. `<Red/>` fails. Root decode also
-  *    accepts an element whose name is not a case name when the trimmed
-  *    character data is a case name: `<wrapper>red</wrapper>` decodes, and
-  *    `<wrapper>Red</wrapper>` fails. `encodeNamed("wrapper", …)` writes the
+  *    Root decode accepts that element and ignores its attributes and
+  *    content: `<red x="1">oops</red>` decodes as `Red`. `<Red/>` fails.
+  *    Root decode also accepts an element whose name is not a case name
+  *    when the trimmed character data is a case name. That wrapper form
+  *    uses only trimmed character data and ignores child elements:
+  *    `<wrapper>red</wrapper>` and `<wrapper><x/>red</wrapper>` decode,
+  *    and `<wrapper>Red</wrapper>` fails. `encodeNamed("wrapper", …)` writes the
   *    case name as text. An unannotated field, an `Option` field, or a
   *    sequence field of an enumeration is a child. `caseNames` is non-empty,
   *    so the child tags are the case names and encode writes `<red/>`, not
@@ -148,8 +152,9 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   *    `@Modifier.config(XmlCodec.Text, …)` are allowed, because an
   *    enumeration encodes as text. Attribute and text values are trimmed
   *    and matched case-sensitively to the case name. An attribute alias is
-  *    a decode name. Encode writes the case name. A non-enumeration variant
-  *    still cannot be an attribute or text.
+  *    a decode name. Encode writes the primary attribute name, with the
+  *    case name as its value. A non-enumeration variant still cannot be an
+  *    attribute or text.
   *
   * A parent `XmlCodec.derived` inlines the child. It reads a class
   * `@Modifier.config(XmlCodec.Element, …)` and does not use a codec value

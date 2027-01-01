@@ -646,8 +646,10 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(colour.encode(Colour.Red).getName.qName == "red")
     assert(colour.encode(Colour.Red).getChildren.isEmpty)
     assert(colour.decode(parse("<red/>")).toOption.get == Colour.Red)
+    assert(colour.decode(parse("""<red x="1">oops</red>""")).toOption.get == Colour.Red)
     assert(colour.decode(parse("<Red/>")).isLeft)
     assert(colour.decode(parse("<wrapper>red</wrapper>")).toOption.get == Colour.Red)
+    assert(colour.decode(parse("<wrapper><x/>red</wrapper>")).toOption.get == Colour.Red)
     val wrapperRed: Either[XmlError, Colour] = colour.decode(parse("<wrapper>Red</wrapper>"))
     assert(wrapperRed.swap.toOption.get.getMessage.contains("Unknown enumeration value: Red"))
     val named: Xml.Element = colour.encodeNamed("wrapper", Colour.Red)
@@ -657,6 +659,10 @@ final class XmlCodecSpec extends AnyFunSuite:
     val url: XmlCodec[HttpName] = XmlCodec.derived(using HttpName.schema)
     assert(url.caseNames == Seq("HTTP", "FTP"))
     assert(url.encode(HttpName.HTTP).getName.qName == "HTTP")
+
+    val dto: XmlCodec[ColourDto] = XmlCodec.derived(using ColourDto.schema)
+    assert(dto.caseNames == Seq("red", "blue"))
+    assert(dto.encode(ColourDto.RedDto).getName.qName == "red")
 
     val elementCase: XmlCodec[ElementCase] = XmlCodec.derived(using ElementCase.schema)
     assert(elementCase.caseNames == Seq("crimson", "blue"))
@@ -700,7 +706,9 @@ final class XmlCodecSpec extends AnyFunSuite:
     assert(attr.decode(parse("""<ColourAttr kind="red"/>""")).toOption.get == ColourAttr(Colour.Red))
     assert(attr.decode(parse("""<ColourAttr colour=" red "/>""")).toOption.get == ColourAttr(Colour.Red))
     assert(attr.decode(parse("""<ColourAttr colour="Red"/>""")).swap.toOption.get.getMessage.contains("Unknown enumeration value: Red"))
-    assert(attr.encode(ColourAttr(Colour.Blue)).get("kind").contains("blue"))
+    val encodedAttr: Xml.Element = attr.encode(ColourAttr(Colour.Blue))
+    assert(encodedAttr.get("kind").contains("blue"))
+    assert(encodedAttr.get("colour").isEmpty)
 
     val text: XmlCodec[ColourText] = XmlCodec.derived(using ColourText.schema)
     assert(text.decode(parse("<ColourText> blue </ColourText>")).toOption.get == ColourText(Colour.Blue))
@@ -1533,6 +1541,11 @@ enum HttpName derives CanEqual:
   case HTTP, FTP
 object HttpName:
   given schema: Schema[HttpName] = Schema.derived
+
+enum ColourDto derives CanEqual:
+  case RedDto, Blue
+object ColourDto:
+  given schema: Schema[ColourDto] = Schema.derived
 
 enum ElementCase derives CanEqual:
   @Modifier.config(XmlCodec.Element, "crimson")
