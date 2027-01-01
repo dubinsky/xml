@@ -32,8 +32,11 @@ import java.io.StringReader
   * `xmlns:prefix` on the element or an ancestor undeclares that prefix, so
   * the fallback does not apply and the name stays unbound. The reserved
   * `xml` prefix is the exception: Namespaces in XML forbids undeclaring it,
-  * so an empty `xmlns:xml` leaves `xml:*` bound and the writers reject the
-  * conflicting declaration. A name whose parts are not XML NCNames is `Left`.
+  * so an empty `xmlns:xml` leaves `xml:*` bound. A lone empty `xmlns:xml`,
+  * with no `xml:*` name on that element or a descendant, is dropped. When an
+  * `xml:*` name is present, the empty declaration stays and the writers
+  * reject the conflicting declaration. A name whose parts are not XML
+  * NCNames is `Left`.
   * An HTML comment that contains `--` or ends with `-` is rewritten so
   * the comment is an XML comment: `--` becomes `- -`, and a trailing `-`
   * gains a space. HTML parse expands HTML entities,
@@ -105,8 +108,11 @@ object XmlParser:
     * stays as character data, so `parseHtml` fails because that leftover is
     * non-whitespace text. CR and CRLF become LF. C0 controls other than tab
     * and LF are dropped so the tree stays XML. A NUL becomes U+FFFD in an
-    * attribute, a comment, RCDATA, a raw-text element, plaintext, and SVG or
-    * MathML text and CDATA. A NUL in ordinary HTML text and in a PI is dropped.
+    * attribute, a comment, RCDATA, a raw-text element, plaintext, and foreign
+    * SVG or MathML text and CDATA. A NUL in ordinary HTML text, in a PI, at an
+    * HTML integration point (`foreignObject`, SVG `desc`/`title`,
+    * `annotation-xml` with `text/html` or `application/xhtml+xml`), and at a
+    * MathML text integration point (`mi`, `mn`, `mo`, `ms`, `mtext`) is dropped.
     * The first of a repeated
     * attribute wins. `<?xml …?>` and `<?xml-stylesheet …?>` are comments.
     * A prefixed name such as `tei:n` takes the URI from an in-scope
@@ -114,8 +120,10 @@ object XmlParser:
     * `xmlns:prefix` on the element or an ancestor undeclares that prefix,
     * so the fallback does not apply and the name stays unbound. The reserved
     * `xml` prefix is the exception: Namespaces in XML forbids undeclaring it,
-    * so an empty `xmlns:xml` leaves `xml:*` bound and the writers reject the
-    * conflicting declaration. A name whose parts
+    * so an empty `xmlns:xml` leaves `xml:*` bound. A lone empty `xmlns:xml`,
+    * with no `xml:*` name on that element or a descendant, is dropped. When an
+    * `xml:*` name is present, the empty declaration stays and the writers
+    * reject the conflicting declaration. A name whose parts
     * are not XML NCNames is `Left`.
     * An HTML comment that contains `--` or ends with `-` is rewritten so
     * the comment is an XML comment.
@@ -135,15 +143,20 @@ object XmlParser:
     * dropped. A second leading `U+FEFF` stays as a text node. CR and CRLF
     * become LF. C0 controls other than tab and LF are dropped. A NUL becomes
     * U+FFFD in an attribute, a comment, RCDATA, a raw-text element, plaintext,
-    * and SVG or MathML text and CDATA. A NUL in ordinary HTML text and in a
-    * PI is dropped. The first of a repeated attribute wins.
+    * and foreign SVG or MathML text and CDATA. A NUL in ordinary HTML text,
+    * in a PI, at an HTML integration point (`foreignObject`, SVG
+    * `desc`/`title`, `annotation-xml` with `text/html` or
+    * `application/xhtml+xml`), and at a MathML text integration point (`mi`,
+    * `mn`, `mo`, `ms`, `mtext`) is dropped. The first of a repeated attribute wins.
     * A prefixed name such as `tei:n` takes the URI from an in-scope
     * `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
     * `xmlns:prefix` on the element or an ancestor undeclares that prefix,
     * so the fallback does not apply and the name stays unbound. The reserved
     * `xml` prefix is the exception: Namespaces in XML forbids undeclaring it,
-    * so an empty `xmlns:xml` leaves `xml:*` bound and the writers reject the
-    * conflicting declaration. A name whose parts
+    * so an empty `xmlns:xml` leaves `xml:*` bound. A lone empty `xmlns:xml`,
+    * with no `xml:*` name on that element or a descendant, is dropped. When an
+    * `xml:*` name is present, the empty declaration stays and the writers
+    * reject the conflicting declaration. A name whose parts
     * are not XML NCNames is `Left`.
     * An HTML comment that contains `--` or ends with `-` is rewritten so
     * the comment is an XML comment.

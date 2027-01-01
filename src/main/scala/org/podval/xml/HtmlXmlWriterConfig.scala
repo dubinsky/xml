@@ -1,8 +1,9 @@
 package org.podval.xml
 
 /** HTML dialect. `selfCloseEmpty` stays off, so an empty `script` stays
-  * `<script></script>` and `br` stays `<br/>`. `script` and `style` are raw
-  * text. A prefixed name that still has no URI and no binding is written as
+  * `<script></script>` and `br` stays `<br/>`. HTML `script`/`style` and SVG
+  * `script` are raw text. MathML `script` and SVG/MathML `style` are markup.
+  * A prefixed name that still has no URI and no binding is written as
   * that qName. `render` writes [[Xml.Element]] and needs no given.
   */
 object HtmlXmlWriterConfig extends XmlWriterConfig(

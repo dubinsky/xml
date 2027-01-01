@@ -20,15 +20,23 @@ import scala.util.control.NonFatal
   * `xmlns:prefix` on the element or an ancestor undeclares that prefix,
   * so the fallback does not apply and the name stays unbound. The reserved
   * `xml` prefix is the exception: Namespaces in XML forbids undeclaring it,
-  * so an empty `xmlns:xml` leaves `xml:*` bound and the writers reject the
-  * conflicting declaration.
+  * so an empty `xmlns:xml` leaves `xml:*` bound. A lone empty `xmlns:xml`,
+  * with no `xml:*` name on that element or a descendant, is dropped. When an
+  * `xml:*` name is present, the empty declaration stays and the writers
+  * reject the conflicting declaration.
   *
   * jsoup 1.24.1 `Parser.parseInput(String, String)` keeps a leading `U+FEFF`
   * and a CR. This object strips one leading BOM and rewrites CR and CRLF to
-  * LF before the parse. `Xml` cannot store C0 controls other than tab and LF,
-  * so those controls are dropped on conversion. A NUL becomes U+FFFD in an
-  * attribute, a comment, RCDATA, a raw-text element, plaintext, and SVG or
-  * MathML text and CDATA. A NUL in ordinary HTML text and in a PI is dropped.
+  * LF before the parse. jsoup 1.24.1 pops a self-closed SVG `script` and
+  * still enters script data, so a self-closed SVG `script` is rewritten to
+  * `<script …></script>` before the parse. `Xml` cannot store C0 controls
+  * other than tab and LF, so those controls are dropped on conversion. A NUL
+  * becomes U+FFFD in an attribute, a comment, RCDATA, a raw-text element,
+  * plaintext, and foreign SVG or MathML text and CDATA. A NUL in ordinary
+  * HTML text, in a PI, at an HTML integration point (`foreignObject`, SVG
+  * `desc`/`title`, `annotation-xml` with `text/html` or
+  * `application/xhtml+xml`), and at a MathML text integration point (`mi`,
+  * `mn`, `mo`, `ms`, `mtext`) is dropped.
   * An HTML comment may contain
   * `--` or end with `-`; conversion rewrites those so the comment is an XML
   * comment.
@@ -43,7 +51,7 @@ private[xml] object HtmlJsoup:
   private[xml] def prepare(content: String): String =
     val withoutBom: String =
       if content.startsWith("\uFEFF") then content.drop(1) else content
-    withoutBom.replace("\r\n", "\n").replace('\r', '\n')
+    closeSelfClosedSvgScripts(withoutBom.replace("\r\n", "\n").replace('\r', '\n'))
 
   /** A real document stays `html`: `html` attributes, `body` attributes, an
     * explicit `<head` start tag, authored `html` with an explicit `head`, or
@@ -165,7 +173,36 @@ private[xml] object HtmlJsoup:
     val attrs: Seq[(XmlName, String)] = rawAttrs.map: (name, value) =>
       bindHtmlName(name, isAttribute = true, scope) -> value
     val children: Seq[XmlNode] = element.childNodes.asScala.toSeq.flatMap(toNode(_, scope))
-    Xml.element(bindHtmlName(XmlName.parseQName(element.tagName), isAttribute = false, scope), attrs, children)
+    val name: XmlName = bindHtmlName(XmlName.parseQName(element.tagName), isAttribute = false, scope)
+    Xml.element(name, dropLoneEmptyXmlnsXml(name, attrs, children), children)
+
+  /** Drop empty `xmlns:xml` when this element and its descendants have no `xml:*` name. */
+  private def dropLoneEmptyXmlnsXml(
+    name: XmlName,
+    attrs: Seq[(XmlName, String)],
+    children: Seq[XmlNode]
+  ): Seq[(XmlName, String)] =
+    val lone: Boolean = attrs.exists((attr, value) => isEmptyXmlnsXml(attr, value)) &&
+      !hasXmlPrefixedName(name, attrs, children)
+    if lone then attrs.filterNot((attr, value) => isEmptyXmlnsXml(attr, value)) else attrs
+
+  private def isEmptyXmlnsXml(name: XmlName, value: String): Boolean =
+    name.isXmlnsDeclaration && name.localName == "xml" && value.isEmpty
+
+  private def hasXmlPrefixedName(
+    name: XmlName,
+    attrs: Seq[(XmlName, String)],
+    children: Seq[XmlNode]
+  ): Boolean =
+    isXmlPrefixed(name) ||
+      attrs.exists((attr, _) => isXmlPrefixed(attr)) ||
+      children.exists:
+        case child: Xml.Element =>
+          hasXmlPrefixedName(child.getName, child.getAttributes, child.getChildren)
+        case _ => false
+
+  private def isXmlPrefixed(name: XmlName): Boolean =
+    name.prefix.contains("xml") && !name.isXmlnsDeclaration
 
   /** Unprefixed HTML names stay without a URI. A prefixed name uses the reserved
     * `xml`/`xmlns` binding, then an in-scope `xmlns:prefix`. The `xlink`/`xi` fallback
@@ -246,12 +283,60 @@ private[xml] object HtmlJsoup:
           val opened: OpenElement = openElement(stack, source, start, afterTag, rawName)
           val next: Int =
             if opened.name.equalsIgnoreCase("plaintext") && opened.ns == HtmlNs then source.length
-            else if skipsRawText(opened) then
+            else if skipsRawText(opened, tagSelfClosing(source, start, afterTag)) then
               if stack.lastOption.exists(_.name.equalsIgnoreCase(opened.name)) then closeElement(stack, rawName)
               skipRawText(source, afterTag, rawName)
             else afterTag
           loop(next)
     loop(0)
+
+  /** jsoup 1.24.1 enters script data for a self-closed SVG `script`.
+    * Rewrite that start tag to `<script …></script>` so the following markup parses.
+    */
+  private def closeSelfClosedSvgScripts(source: String): String =
+    val stack: scala.collection.mutable.ArrayBuffer[OpenElement] = scala.collection.mutable.ArrayBuffer.empty
+    val out: StringBuilder = StringBuilder()
+    @scala.annotation.tailrec
+    def loop(from: Int, copied: Int): String =
+      val start: Int = source.indexOf('<', from)
+      if start < 0 then
+        out.append(source.drop(copied))
+        out.result()
+      else
+        val afterLt: Int = start + 1
+        if source.startsWith("!--", afterLt) then loop(commentEnd(source, start), copied)
+        else if source.startsWith("?", afterLt) then loop(piEnd(source, afterLt + 1), copied)
+        else if source.startsWith("![CDATA[", afterLt) && cdataAllowed(stack) then
+          loop(cdataEnd(source, afterLt + "![CDATA[".length), copied)
+        else if source.startsWith("!", afterLt) then loop(skipHtmlTag(source, afterLt + 1), copied)
+        else if source.startsWith("/", afterLt) then
+          val tagName: String = source.drop(afterLt + 1).takeWhile(isTagNameChar)
+          closeElement(stack, tagName)
+          loop(skipHtmlTag(source, afterLt + 1), copied)
+        else
+          val rawName: String = source.drop(afterLt).takeWhile(isTagNameChar)
+          val afterTag: Int = skipHtmlTag(source, afterLt)
+          val selfClosing: Boolean = tagSelfClosing(source, start, afterTag)
+          val opened: OpenElement = openElement(stack, source, start, afterTag, rawName)
+          if opened.ns == SvgNs && opened.name.equalsIgnoreCase("script") && selfClosing &&
+              source.substring(start, afterTag).endsWith(">")
+          then
+            out.append(source.substring(copied, start))
+            out.append(pairedSvgScript(source.substring(start, afterTag)))
+            loop(afterTag, afterTag)
+          else
+            val next: Int =
+              if opened.name.equalsIgnoreCase("plaintext") && opened.ns == HtmlNs then source.length
+              else if skipsRawText(opened, selfClosing) then
+                if stack.lastOption.exists(_.name.equalsIgnoreCase(opened.name)) then closeElement(stack, rawName)
+                skipRawText(source, afterTag, rawName)
+              else afterTag
+            loop(next, copied)
+    loop(0, 0)
+
+  private def pairedSvgScript(tag: String): String =
+    val beforeGt: String = tag.dropRight(1).reverse.dropWhile(_ <= ' ').drop(1).reverse
+    s"$beforeGt></script>"
 
   private val HtmlNs: String = "html"
   private val SvgNs: String = "svg"
@@ -378,9 +463,11 @@ private[xml] object HtmlJsoup:
 
   /** jsoup 1.24.1 enters script data for HTML `script` and SVG `script`.
     * MathML `script` is ordinary markup (`TagSet` marks `script` as data only in SVG).
+    * A self-closed SVG `script` is rewritten to a pair, so the scan does not skip it.
     */
-  private def skipsRawText(opened: OpenElement): Boolean =
-    (opened.name.equalsIgnoreCase("script") && (opened.ns == HtmlNs || opened.ns == SvgNs)) ||
+  private def skipsRawText(opened: OpenElement, selfClosing: Boolean): Boolean =
+    (opened.name.equalsIgnoreCase("script") && opened.ns == HtmlNs) ||
+      (opened.name.equalsIgnoreCase("script") && opened.ns == SvgNs && !selfClosing) ||
       (opened.ns == HtmlNs && isRawTextElement(opened.name))
 
   private def tagSelfClosing(source: String, start: Int, afterTag: Int): Boolean =

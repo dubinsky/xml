@@ -28,7 +28,7 @@ A foreign tree converts with `element.to[Xml.Element]` (`import Xml.given`).
 == Write
 
 `XmlWriterConfig.render` writes `Xml.Element`.
-`HtmlXmlWriterConfig` is the HTML dialect (`script` / `style` raw text, void elements self-closed).
+`HtmlXmlWriterConfig` is the HTML dialect (HTML `script` / `style` and SVG `script` raw text, void elements self-closed).
 
 ----
 val xml: String = XmlWriterConfig.Plain.render(root)

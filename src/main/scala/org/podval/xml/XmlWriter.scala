@@ -130,7 +130,8 @@ object XmlWriter:
       canBreakRight = true,
       NsScope.root,
       xmlSpace = false,
-      width
+      width,
+      HtmlForeign.html
     )(using config)
       .render(width)
       .appended('\n')
@@ -159,18 +160,20 @@ object XmlWriter:
     canBreakRight: Boolean,
     scope: NsScope,
     xmlSpace: Boolean,
-    width: Int
+    width: Int,
+    foreign: HtmlForeign
   )(using config: XmlWriterConfig): Doc =
     val name: XmlName = element.getName
     val space: Boolean = xmlSpacePreserve(element, xmlSpace)
-    if name.localNameIn(config.rawText) then
+    val childForeign: HtmlForeign = HtmlForeign.child(foreign, element)
+    if writesRawText(element, foreign) then
       literalDoc(rawTextElement(element, scope))
     else if name.localNameIn(config.preformat) || space then
       literalDoc(
-        preformatElement(element, scope, space, dialect = name.localNameIn(config.preformat), width)
+        preformatElement(element, scope, space, dialect = name.localNameIn(config.preformat), width, childForeign)
       )
     else
-      fromMixedElement(element, canBreakLeft, canBreakRight, scope, space, width)
+      fromMixedElement(element, canBreakLeft, canBreakRight, scope, space, width, childForeign)
 
   private def fromMixedElement(
     element: Xml.Element,
@@ -178,7 +181,8 @@ object XmlWriter:
     canBreakRight: Boolean,
     scope: NsScope,
     xmlSpace: Boolean,
-    width: Int
+    width: Int,
+    foreign: HtmlForeign
   )(using config: XmlWriterConfig): Doc =
     val (attributeValues: Seq[(String, String)], childScope: NsScope) = attributesAndScope(element, scope)
     val attributes: Doc =
@@ -198,10 +202,10 @@ object XmlWriter:
     val canBreakLeft1: Boolean = canBreakLeft || whitespaceLeft
     val canBreakRight1: Boolean = canBreakRight || whitespaceRight
     val children: List[Doc] = mapEnds(chunks)(
-      one = fromChunk(_, canBreakLeft1, canBreakRight1, childScope, xmlSpace, width),
-      first = fromChunk(_, canBreakLeft1, true, childScope, xmlSpace, width),
-      middle = fromChunk(_, true, true, childScope, xmlSpace, width),
-      last = fromChunk(_, true, canBreakRight1, childScope, xmlSpace, width)
+      one = fromChunk(_, canBreakLeft1, canBreakRight1, childScope, xmlSpace, width, foreign),
+      first = fromChunk(_, canBreakLeft1, true, childScope, xmlSpace, width, foreign),
+      middle = fromChunk(_, true, true, childScope, xmlSpace, width, foreign),
+      last = fromChunk(_, true, canBreakRight1, childScope, xmlSpace, width, foreign)
     )
 
     val name: XmlName = element.getName
@@ -341,12 +345,13 @@ object XmlWriter:
     canBreakRight: Boolean,
     scope: NsScope,
     xmlSpace: Boolean,
-    width: Int
+    width: Int,
+    foreign: HtmlForeign
   ): Doc = Doc.cat(mapEnds(tokens)(
-    one = token => fromToken(token, canBreakLeft, canBreakRight, scope, xmlSpace, width),
-    first = token => fromToken(token, canBreakLeft, canBreakRight = false, scope, xmlSpace, width),
-    middle = token => fromToken(token, canBreakLeft = false, canBreakRight = false, scope, xmlSpace, width),
-    last = token => fromToken(token, canBreakLeft = false, canBreakRight, scope, xmlSpace, width)
+    one = token => fromToken(token, canBreakLeft, canBreakRight, scope, xmlSpace, width, foreign),
+    first = token => fromToken(token, canBreakLeft, canBreakRight = false, scope, xmlSpace, width, foreign),
+    middle = token => fromToken(token, canBreakLeft = false, canBreakRight = false, scope, xmlSpace, width, foreign),
+    last = token => fromToken(token, canBreakLeft = false, canBreakRight, scope, xmlSpace, width, foreign)
   ))
 
   private def fromToken(using config: XmlWriterConfig)(
@@ -355,11 +360,12 @@ object XmlWriter:
     canBreakRight: Boolean,
     scope: NsScope,
     xmlSpace: Boolean,
-    width: Int
+    width: Int,
+    foreign: HtmlForeign
   ): Doc = token match
     case Token.Word(value) => Doc.text(XmlEncode.encodeText(value))
     case Token.Space() => Doc.space
-    case Token.Tree(node) => fromNode(node, canBreakLeft, canBreakRight, scope, xmlSpace, width)
+    case Token.Tree(node) => fromNode(node, canBreakLeft, canBreakRight, scope, xmlSpace, width, foreign)
 
   private def fromNode(using config: XmlWriterConfig)(
     node: XmlNode,
@@ -367,10 +373,11 @@ object XmlWriter:
     canBreakRight: Boolean,
     scope: NsScope,
     xmlSpace: Boolean,
-    width: Int
+    width: Int,
+    foreign: HtmlForeign
   ): Doc = node match
     case element: Xml.Element =>
-      val result: Doc = fromElement(element, canBreakLeft, canBreakRight, scope, xmlSpace, width)
+      val result: Doc = fromElement(element, canBreakLeft, canBreakRight, scope, xmlSpace, width, foreign)
       // Note: suppressing extra hardLine when lb is in a stack is non-trivial - and not worth it :)
       if canBreakRight && element.getName.localNameIn(config.break) then result + Doc.hardLine else result
     case XmlNode.Text(value) => Doc.text(XmlEncode.encodeText(value))
@@ -438,13 +445,14 @@ object XmlWriter:
     scope: NsScope,
     xmlSpace: Boolean,
     dialect: Boolean,
-    width: Int
+    width: Int,
+    foreign: HtmlForeign
   )(using config: XmlWriterConfig): String =
     val (pairs: Seq[(String, String)], childScope: NsScope) = attributesAndScope(element, scope)
     wrapLiteral(
       element,
       attributeText(pairs),
-      preformatChildren(element.getChildren, childScope, xmlSpace, dialect, width)
+      preformatChildren(element.getChildren, childScope, xmlSpace, dialect, width, foreign)
     )
 
   private def preformatChildren(using config: XmlWriterConfig)(
@@ -452,12 +460,13 @@ object XmlWriter:
     scope: NsScope,
     xmlSpace: Boolean,
     dialect: Boolean,
-    width: Int
+    width: Int,
+    foreign: HtmlForeign
   ): String =
     coalesce(nodes, _.asText).map:
       case LiteralPart.Run(text) => XmlEncode.encodeText(text)
       case LiteralPart.Other(node) => node match
-        case el: Xml.Element => preformatChild(el, scope, xmlSpace, dialect, width)
+        case el: Xml.Element => preformatChild(el, scope, xmlSpace, dialect, width, foreign)
         case XmlNode.Text(text) => XmlEncode.encodeText(text)
         case XmlNode.CData(value) => cdataMarkup(value)
         case comment: XmlNode.Comment => comment.markup
@@ -472,20 +481,23 @@ object XmlWriter:
     scope: NsScope,
     xmlSpace: Boolean,
     dialect: Boolean,
-    width: Int
+    width: Int,
+    foreign: HtmlForeign
   ): String =
     val name: XmlName = element.getName
     val space: Boolean = xmlSpacePreserve(element, xmlSpace)
     val childDialect: Boolean = dialect || name.localNameIn(config.preformat)
-    if name.localNameIn(config.rawText) then rawTextElement(element, scope)
-    else if childDialect || space then preformatElement(element, scope, space, childDialect, width)
-    else mixedLiteral(element, scope, space, width)
+    val childForeign: HtmlForeign = HtmlForeign.child(foreign, element)
+    if writesRawText(element, foreign) then rawTextElement(element, scope)
+    else if childDialect || space then preformatElement(element, scope, space, childDialect, width, childForeign)
+    else mixedLiteral(element, scope, space, width, childForeign)
 
   private def mixedLiteral(using config: XmlWriterConfig)(
     element: Xml.Element,
     scope: NsScope,
     xmlSpace: Boolean,
-    width: Int
+    width: Int,
+    foreign: HtmlForeign
   ): String =
     fromMixedElement(
       element,
@@ -493,9 +505,63 @@ object XmlWriter:
       canBreakRight = true,
       scope,
       xmlSpace,
-      width
+      width,
+      foreign
     ).render(width)
+
+  /** HTML dialect raw text is HTML `script`/`style` and SVG `script`.
+    * Other configs still match `rawText` by local name.
+    */
+  private def writesRawText(element: Xml.Element, foreign: HtmlForeign)(using config: XmlWriterConfig): Boolean =
+    if !element.getName.localNameIn(config.rawText) then false
+    else if !config.writeUnboundPrefixes then true
+    else
+      val ns: HtmlForeign = HtmlForeign.of(foreign, element)
+      val local: String = element.getName.localName
+      if local.equalsIgnoreCase("script") then ns == HtmlForeign.Html || ns == HtmlForeign.Svg
+      else if local.equalsIgnoreCase("style") then ns == HtmlForeign.Html
+      else true
 
   /** `]]>` is illegal inside one CDATA section; split so the bytes round-trip. */
   private def cdataMarkup(value: String): String =
     s"<![CDATA[${value.replace("]]>", "]]]]><![CDATA[>")}]]>"
+
+/** Foreign-content namespace for HTML dialect raw text.
+  * HTML parse leaves unprefixed names without a URI, so ancestors decide.
+  */
+private enum HtmlForeign derives CanEqual:
+  case Html, Svg, Math
+
+private object HtmlForeign:
+  val html: HtmlForeign = Html
+
+  private val SvgUri: String = "http://www.w3.org/2000/svg"
+  private val MathUri: String = "http://www.w3.org/1998/Math/MathML"
+  private val XhtmlUri: String = "http://www.w3.org/1999/xhtml"
+
+  def of(parent: HtmlForeign, element: Xml.Element): HtmlForeign =
+    element.getName.uri match
+      case Some(SvgUri) => Svg
+      case Some(MathUri) => Math
+      case Some(XhtmlUri) => Html
+      case _ => parent
+
+  def child(parent: HtmlForeign, element: Xml.Element): HtmlForeign =
+    val ns: HtmlForeign = of(parent, element)
+    val local: String = element.getName.localName
+    ns match
+      case Html =>
+        if local.equalsIgnoreCase("svg") then Svg
+        else if local.equalsIgnoreCase("math") then Math
+        else Html
+      case Svg =>
+        if local == "foreignObject" || local == "desc" || local == "title" then Html else Svg
+      case Math =>
+        if Set("mi", "mn", "mo", "ms", "mtext").contains(local) then Html
+        else if local == "annotation-xml" && htmlEncoding(element) then Html
+        else Math
+
+  private def htmlEncoding(element: Xml.Element): Boolean =
+    element.getAttributes.exists: (name, value) =>
+      name.localName.equalsIgnoreCase("encoding") &&
+        (value.equalsIgnoreCase("text/html") || value.equalsIgnoreCase("application/xhtml+xml"))
