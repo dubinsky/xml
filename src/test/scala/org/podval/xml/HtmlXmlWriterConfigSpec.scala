@@ -372,4 +372,33 @@ final class HtmlXmlWriterConfigSpec extends AnyFunSuite:
       HtmlXmlWriterConfig.render(document)
     }
     assert(documentError.getMessage.contains("foo"), documentError.getMessage)
+
+    val raw: Xml.Element = Xml.element(
+      XmlElement.Script.qName,
+      Seq.empty,
+      Seq(Xml.processingInstruction("foo", "a>b").get)
+    )
+    val rawError: XmlError = intercept[XmlError] {
+      HtmlXmlWriterConfig.render(raw)
+    }
+    assert(rawError.getMessage.contains("foo"), rawError.getMessage)
+
+    val preformatted: Xml.Element = Xml.element(
+      "pre",
+      Seq.empty,
+      Seq(Xml.processingInstruction("foo", "a>b").get)
+    )
+    val preformatError: XmlError = intercept[XmlError] {
+      HtmlXmlWriterConfig.render(preformatted)
+    }
+    assert(preformatError.getMessage.contains("foo"), preformatError.getMessage)
+
+    val epilogue: XmlDocument[Xml.Element] = XmlDocument.xml(
+      Xml.element(XmlElement.P.qName),
+      epilogue = Seq(Xml.processingInstruction("foo", "a>b").get.asInstanceOf[XmlMisc])
+    )
+    val epilogueError: XmlError = intercept[XmlError] {
+      HtmlXmlWriterConfig.render(epilogue)
+    }
+    assert(epilogueError.getMessage.contains("foo"), epilogueError.getMessage)
   }

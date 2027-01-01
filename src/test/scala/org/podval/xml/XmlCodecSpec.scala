@@ -592,6 +592,8 @@ final class XmlCodecSpec extends AnyFunSuite:
     val both: Either[XmlError, AttrAlias] = codec.decode(parse("""<AttrAlias id="x" ident="y"/>"""))
     assert(both.swap.toOption.get.getMessage.contains("id"), both.toString)
     assert(both.swap.toOption.get.getMessage.contains("ident"), both.toString)
+    val missing: Either[XmlError, AttrAlias] = codec.decode(parse("<AttrAlias/>"))
+    assert(missing.swap.toOption.get.getMessage.contains("id|ident"), missing.toString)
 
     val optional: XmlCodec[OptionalAttrAlias] = XmlCodec.derived(using OptionalAttrAlias.schema)
     assert(optional.decode(parse("""<OptionalAttrAlias ident="x"/>""")).toOption.get == OptionalAttrAlias(Some("x")))
