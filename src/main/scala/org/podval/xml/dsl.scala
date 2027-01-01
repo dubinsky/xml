@@ -9,6 +9,10 @@ package org.podval.xml
   * {{{
   * div(className := "toc", h3("Table of Contents"), ul(items))
   * script(typeAttr := "module").inlineJs(code)
+  *
+  * A `given XmlNs` in scope binds names created by `element(name, mods*)` and the tag helpers.
+  * `Xml.element(name)` with no mods stays URI-less.
+  *
   * given XmlNs = XmlNs(Some(ns))
   * element("urlset", element("url", element("loc", href)))
   * }}}
