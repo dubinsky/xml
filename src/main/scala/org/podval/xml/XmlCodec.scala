@@ -135,7 +135,9 @@ given xmlElementSchema: Schema[Xml.Element] = XmlTree.schema
   *    A case-level `@Modifier.rename` does not change the case name. A
   *    non-empty case-level `Element` config wins when both are present.
   *    A derived enumeration overrides `encode`. Root `encode` writes an
-  *    empty element named by the case (`<red/>`). `elementName` and
+  *    empty element named by the case (`<red/>`). `transformDecode`, a
+  *    derived `Option` wrapper, and a Schema wrapper of an enumeration
+  *    forward that `encode`. `elementName` and
   *    `elementNameOf` stay the type tag (`Colour` is `colour`).
   *    `XmlCodec.derived(element = "shade")` sets that tag and does not
   *    change `encode`.
@@ -406,6 +408,7 @@ trait XmlCodec[A]:
       override def isIdentity: Boolean = inner.isIdentity
       override def unsafeDecode(element: Xml.Element): B =
         to(element, inner.unsafeDecode(element))
+      override def encode(value: B): Xml.Element = inner.encode(from(value))
       override def encodeNamed(name: String, value: B): Xml.Element =
         XmlCodec.requireCodecName(name, typeId.fullName)
         inner.encodeNamed(name, from(value))

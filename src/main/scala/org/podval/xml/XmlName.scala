@@ -136,9 +136,11 @@ object XmlName:
     case Some(p) => XmlName(localName = p, namespace = Some(XmlNamespace.xmlns)) -> uri
     case None => XmlName(localName = "xmlns", namespace = Some(XmlNamespace.xmlns.unprefixed)) -> uri
 
-  /** Reject a name URI that disagrees with an `xmlns*` already on this element.
+  /** Reject a name URI that disagrees with an `xmlns*` already on this element,
+    * or two names on this element that share a prefix and disagree on URI.
     * HTML trees store the URI only as that declaration, so conversion cannot
-    * keep both. The messages match the writer.
+    * keep both. The messages match the writer. The first URI seen for a
+    * prefix, walking the element name and then attributes, is the declared URI.
     */
   def requireMatchingDeclarations(
     name: XmlName,
@@ -147,6 +149,24 @@ object XmlName:
     requireMatchingDeclaration(name, attributes, isAttribute = false)
     attributes.foreach: (attribute, _) =>
       requireMatchingDeclaration(attribute, attributes, isAttribute = true)
+    requireSharedPrefixUris(name, attributes)
+
+  private def requireSharedPrefixUris(
+    name: XmlName,
+    attributes: Seq[(XmlName, String)]
+  ): Unit =
+    (name +: attributes.map(_._1)).foldLeft(Map.empty[String, String]): (seen, n) =>
+      n.prefix.filter(_.nonEmpty).flatMap(prefix => n.uri.filter(_ => !n.isXmlnsDeclaration && !n.isXml).map(prefix -> _)) match
+        case Some((prefix, uri)) =>
+          seen.get(prefix) match
+            case Some(declared) if declared != uri =>
+              throw XmlError(
+                s"Conflicting binding for prefix $prefix on ${n.qName}: declared $declared, expected $uri"
+              )
+            case Some(_) => seen
+            case None => seen.updated(prefix, uri)
+        case None => seen
+    ()
 
   private def requireMatchingDeclaration(
     name: XmlName,

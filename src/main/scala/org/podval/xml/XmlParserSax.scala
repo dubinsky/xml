@@ -119,6 +119,7 @@ private[xml] object XmlParserSax:
     // Character streams are already decoded. XML character input drops one
     // leading U+FEFF. Byte and systemId loads detect encoding and drop one
     // leading U+FEFF before the subset scan and the entity rewrite.
+    // The subset scan then skips every remaining leading U+FEFF only.
     // A doctype with an internal subset, including empty `[]`, is rejected.
     // PUBLIC and SYSTEM doctypes without a subset still parse; the external DTD is not loaded.
     if hasInternalSubset(decoded) then
@@ -342,8 +343,11 @@ private[xml] object XmlParserSax:
     bytes.length >= octets.length && octets.zipWithIndex.forall: (octet, i) =>
       (bytes(i) & 0xff) == octet
 
+  /** After the parse path drops one leading `U+FEFF`, skip every remaining
+    * leading `U+FEFF` only. A BOM after XML whitespace is not skipped.
+    */
   private[xml] def hasInternalSubset(text: String): Boolean =
-    scanProlog(text, if text.startsWith("\uFEFF") then 1 else 0)
+    scanProlog(text.dropWhile(_ == '\uFEFF'), 0)
 
   @scala.annotation.tailrec
   private def scanProlog(text: String, from: Int): Boolean =

@@ -51,9 +51,15 @@ private[xml] trait XmlElementApi:
   def getNonEmpty(attribute: String): Option[String] =
     get(attribute).map(_.trim).filter(_.nonEmpty)
 
+  /** Writes the attribute. A name URI that disagrees with `xmlns*` stays,
+    * so a later write still rejects the conflict.
+    */
   def set(attribute: XmlAttribute, value: String): XmlNode.Element =
     Xml.withAttribute(this, attribute.name, value)
 
+  /** Writes the attribute. A name URI that disagrees with `xmlns*` stays,
+    * so a later write still rejects the conflict.
+    */
   def set(attribute: String, value: String): XmlNode.Element =
     Xml.withAttribute(this, attribute, value)
 

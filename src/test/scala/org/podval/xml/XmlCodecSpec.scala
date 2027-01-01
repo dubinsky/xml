@@ -673,6 +673,17 @@ final class XmlCodecSpec extends AnyFunSuite:
     val named: Xml.Element = colour.encodeNamed("wrapper", Colour.Red)
     assert(named.getName.qName == "wrapper")
     assert(named.getText.trim == "red")
+    val wrapped: XmlCodec[Colour] = colour.transformDecode((_, value) => value, identity)
+    assert(wrapped.isEnumeration)
+    assert(wrapped.encode(Colour.Red).getName.qName == "red")
+    assert(wrapped.encode(Colour.Red).getChildren.isEmpty)
+    val wrappedHolder: XmlCodec[ColourHolder] = XmlCodec.derived(wrapped)(using ColourHolder.schema)
+    val wrappedEncoded: Xml.Element = wrappedHolder.encode(ColourHolder(Colour.Red))
+    assert(wrappedEncoded.childElements.map(_.getName.qName) == Seq("red"))
+    assert(wrappedHolder.decode(wrappedEncoded).toOption.get == ColourHolder(Colour.Red))
+    val optionColour: XmlCodec[Option[Colour]] = XmlCodec.derived
+    assert(optionColour.encode(Some(Colour.Red)).getName.qName == "red")
+    assert(optionColour.encode(Some(Colour.Red)).getChildren.isEmpty)
 
     val url: XmlCodec[HttpName] = XmlCodec.derived(using HttpName.schema)
     assert(url.caseNames == Seq("HTTP", "FTP"))

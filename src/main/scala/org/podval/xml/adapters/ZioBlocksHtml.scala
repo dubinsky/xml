@@ -10,6 +10,7 @@ import zio.blocks.html.Dom as XML
 // (`element.to[ZioBlocksHtml.Element]`).
 // HTML has no namespace scope; a URI is kept with an xmlns attribute.
 // A declaration that disagrees with the name URI is rejected.
+// Two names that share a prefix and disagree on URI are rejected.
 object ZioBlocksHtml extends XmlAst[XML.Element]:
   given ZioBlocksHtml.type = this
 

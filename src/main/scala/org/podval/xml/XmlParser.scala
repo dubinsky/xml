@@ -25,8 +25,9 @@ import java.io.StringReader
   * `Parser.parseInput(String, String)` does not consume a leading `U+FEFF`
   * (https://github.com/jhy/jsoup/issues/1070). A parse of a string that
   * starts with that leftover `U+FEFF` and a doctype keeps no document type.
-  * The HTML subset scan drops every remaining leading BOM, so a two-BOM
-  * or three-BOM prolog subset is still rejected.
+  * The HTML subset scan skips `U+FEFF` in the prolog the same way it skips
+  * whitespace, so a two-BOM or three-BOM prolog subset is still rejected.
+  * The XML subset scan skips every remaining leading `U+FEFF` only.
   * Byte streams, `parseResource`, and `systemId` loads detect encoding from
   * the BOM or first octets, then the XML declaration, then `InputSource`
   * encoding, then UTF-8.
@@ -64,9 +65,10 @@ import java.io.StringReader
   * HTML parse expands HTML entities,
   * so `&nbsp;` becomes U+00A0. XML parse leaves external DTD and entity
   * resolution off. A prolog doctype with an internal subset, including empty
-  * `[]`, is rejected. The HTML scan drops every remaining leading `U+FEFF`
-  * after the first BOM is dropped, skips comments, PIs, and bogus `<!`
-  * declarations before that doctype, and stops at the first start tag.
+  * `[]`, is rejected. The HTML scan skips `U+FEFF` in the prolog the same
+  * way it skips whitespace, including after comments, PIs, and a doctype
+  * without a subset, and stops at the first start tag. The XML scan skips
+  * every remaining leading `U+FEFF` only.
   * HTML ignores a doctype after the first start tag. PUBLIC and SYSTEM
   * doctypes without a subset still parse; the
   * external DTD is not loaded. On XML parse, undeclared entity references
@@ -142,7 +144,9 @@ object XmlParser:
     * jsoup wraps the tree in `html` and synthesizes `head` and `body`. A
     * document with `html` attributes, `body` attributes, an
     * explicit `<head` start tag, authored `html` with an explicit `head`, or
-    * empty `<html></html>` returns that `html`. A synthesized `head` from
+    * empty `<html></html>` returns that `html`. A leftover `U+FEFF` in
+    * `body` does not stop authored empty `<html></html>` from being a
+    * document, and the returned `html` is empty. A synthesized `head` from
     * `<style>`, `<title>`, `<meta>`, `<link>`, or `<base>` is not a document.
     * Otherwise invented `html` and attribute-less `head`/`body` unwrap,
     * including a head-less, attribute-less `<html><body>…`. Surrounding
@@ -164,15 +168,17 @@ object XmlParser:
     * `U+FEFF` stays as character data. On fragment unwrap, `parseHtml` fails
     * because that leftover is non-whitespace text. A real HTML document
     * still returns `html`, and jsoup 1.24.1 places that leftover BOM in
-    * `body`. After the first BOM is dropped, a remaining leading `U+FEFF`
+    * `body`. Authored empty `<html></html>` stays a document when `body`
+    * holds only that leftover BOM, and the returned `html` is empty. After
+    * the first BOM is dropped, a remaining leading `U+FEFF`
     * makes jsoup 1.24.1 ignore a following doctype, so a two-BOM input with
     * a doctype and no subset can lose that doctype. jsoup 1.24.1
     * `Parser.parseInput(String, String)` does not consume a leading `U+FEFF`
     * (https://github.com/jhy/jsoup/issues/1070). A parse of a string that
     * starts with that leftover `U+FEFF` and a doctype keeps no document type.
     * The HTML subset scan
-    * drops every remaining leading BOM, so a two-BOM or three-BOM prolog
-    * subset is still rejected. A self-closed SVG `script` is rewritten to
+    * skips `U+FEFF` in the prolog the same way it skips whitespace, so a
+    * two-BOM or three-BOM prolog subset is still rejected. A self-closed SVG `script` is rewritten to
     * `<script …></script>` before the parse, so following markup is kept.
     * CR and CRLF become LF. A NUL becomes U+FFFD in an
     * attribute, a comment, RCDATA, a raw-text element, plaintext, and foreign
@@ -235,15 +241,17 @@ object XmlParser:
     * `Right(Seq.empty)`. Several roots stay in order. One leading `U+FEFF` is
     * dropped. A second leading `U+FEFF` stays as character data. On fragment
     * unwrap it stays as a text node. A real document keeps that BOM inside
-    * `body`. After the first BOM is dropped, a remaining leading `U+FEFF`
+    * `body`. Authored empty `<html></html>` stays a document when `body`
+    * holds only that leftover BOM, and both entry points return empty
+    * `html`. After the first BOM is dropped, a remaining leading `U+FEFF`
     * makes jsoup 1.24.1 ignore a following doctype, so a two-BOM input with
     * a doctype and no subset can lose that doctype. jsoup 1.24.1
     * `Parser.parseInput(String, String)` does not consume a leading `U+FEFF`
     * (https://github.com/jhy/jsoup/issues/1070). A parse of a string that
     * starts with that leftover `U+FEFF` and a doctype keeps no document type.
     * The HTML subset scan
-    * drops every remaining leading BOM, so a two-BOM or three-BOM prolog
-    * subset is still rejected. A self-closed
+    * skips `U+FEFF` in the prolog the same way it skips whitespace, so a
+    * two-BOM or three-BOM prolog subset is still rejected. A self-closed
     * SVG `script` is rewritten to `<script …></script>` before the parse, so
     * following markup is kept. CR and CRLF
     * become LF. A NUL becomes

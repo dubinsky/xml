@@ -99,6 +99,9 @@ class XmlCodecDeriver(
           override private[xml] def supportsText: Boolean = innerCodec.supportsText
           override def unsafeDecode(element: Xml.Element): Option[Any] =
             Some(innerCodec.unsafeDecode(element))
+          override def encode(value: Option[Any]): Xml.Element = value match
+            case Some(innerValue) => innerCodec.encode(innerValue)
+            case None => throw XmlError("Cannot encode None as an element")
           override def encodeNamed(name: String, value: Option[Any]): Xml.Element =
             XmlCodec.requireCodecName(name, codecTypeName(typeId))
             value match
@@ -254,6 +257,9 @@ class XmlCodecDeriver(
           override def isEnumeration: Boolean = inner.isEnumeration
           override private[xml] def supportsText: Boolean = inner.supportsText
           override def unsafeDecode(element: Xml.Element): A = wrapperBinding.wrap(inner.unsafeDecode(element))
+          override def encode(value: A): Xml.Element =
+            if inner.isEnumeration then inner.encode(wrapperBinding.unwrap(value))
+            else encodeNamed(elementNameOf(value), value)
           override def encodeNamed(name: String, value: A): Xml.Element =
             XmlCodec.requireCodecName(name, codecTypeName(typeId))
             inner.encodeNamed(name, wrapperBinding.unwrap(value))

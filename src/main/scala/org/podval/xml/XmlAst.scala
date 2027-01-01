@@ -65,11 +65,15 @@ trait XmlAst[ELEMENT]:
   def attributesOf(element: Element): Seq[(XmlName, String)]
 
   final def withName(element: Element, name: String): Element = this.element(
-    name = XmlName.parseDeclared(
-      name,
-      element.getAttributes,
-      isAttribute = false,
-      existing = Some(element.getName)
+    name = keepConflictingName(
+      XmlName.parseDeclared(
+        name,
+        element.getAttributes,
+        isAttribute = false,
+        existing = Some(element.getName)
+      ),
+      element.getName,
+      element.getAttributes
     ),
     attributes = element.getAttributes,
     children = element.getChildren
@@ -85,10 +89,28 @@ trait XmlAst[ELEMENT]:
     element: Element,
     attributes: Seq[(XmlName, String)]
   ): Element = this.element(
-    name = XmlName.parseDeclared(element.getName, attributes, isAttribute = false),
+    name = keepConflictingName(
+      XmlName.parseDeclared(element.getName, attributes, isAttribute = false),
+      element.getName,
+      attributes
+    ),
     attributes = attributes,
     children = element.getChildren
   )
+
+  /** Keep the existing element-name URI when it and the declared `xmlns*` URI
+    * are both present and unequal. A name with no URI still binds from the declaration.
+    * The construction DSL rebinds separately and does not use this.
+    */
+  private def keepConflictingName(
+    rebound: XmlName,
+    existing: XmlName,
+    attributes: Seq[(XmlName, String)]
+  ): XmlName =
+    val declared: Option[String] = XmlName.declaredUri(rebound.prefix, attributes, isAttribute = false)
+    if existing.prefix == rebound.prefix && existing.uri.exists(uri => declared.exists(_ != uri)) then
+      rebound.copy(namespace = existing.namespace)
+    else rebound
 
   private def resolveAttributeName(element: Element, attribute: String): XmlName =
     val attrs: Seq[(XmlName, String)] = element.getAttributes

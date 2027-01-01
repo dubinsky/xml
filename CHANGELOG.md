@@ -6,11 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- The HTML internal-subset scan skips `U+FEFF` in the prolog the same way
+  it skips whitespace, including after comments, PIs, and a doctype without
+  a subset. `prepare` still drops only the first BOM; after that rewrite,
+  a CR/LF case is a newline then `U+FEFF`. The XML subset scan skips every
+  remaining leading `U+FEFF` only, so a three-BOM XML prolog subset reports
+  the internal-subset error.
+- Authored empty `<html></html>` stays a document when `body` holds only a
+  leftover `U+FEFF`, and `parseHtml` and `parseHtmlFragment` return empty
+  `html`. A document with a `head`, or with other body content, still keeps
+  a leftover BOM in `body`.
+- `transformDecode`, a derived `Option` wrapper, and a Schema wrapper of an
+  enumeration forward `encode`, so root encode writes the empty case
+  element and a nested record round-trips.
+- `ZioBlocksHtml` and `ScalaTags` conversion reject two names on one
+  element that share a prefix and disagree on URI, with the writer's
+  `Conflicting binding` error.
+- `set`, `remove`, `setAttributes`, and `rename` keep a name URI that
+  disagrees with `xmlns*`. A later `Plain.render` still throws. The
+  construction DSL still rebinds after `xmlns` mods.
 - README and Scaladoc say a caller of `parseHtml`, `parseHtmlFragment`,
   `parseHtmlOrThrow`, and `parse` with HTML declares `org.jsoup:jsoup` so
   it is on the runtime classpath. jsoup stays `compileOnly`.
-- The HTML internal-subset scan drops every remaining leading `U+FEFF` after
-  the first BOM is dropped, so a two-BOM or three-BOM prolog subset is
+- The HTML internal-subset scan skips `U+FEFF` in the prolog the same way
+  it skips whitespace, so a two-BOM or three-BOM prolog subset is
   rejected on `parseHtml` and `parseHtmlFragment`. Second-BOM docs say
   fragment unwrap fails `parseHtml`, a real document still returns `html`
   with the BOM in `body`, and a two-BOM input with a doctype and no subset
@@ -49,8 +68,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `XmlCodec` Scaladoc and the README Codec section describe enumeration
   binding: default case names, including trailing `Dto` removal, case-level
   `Element` and `rename`, root encode and decode, child tags, and attribute
-  or text values. Root decode of a case-named element ignores attributes
-  and content. The wrapper form uses only trimmed character data.
+  or text values. Root decode of a case-named element ignores attributes,
+  character data, and child elements. The wrapper form uses only trimmed
+  character data.
 - `XmlCodec` Scaladoc states the child `@Modifier.alias` rule once for every
   child field, including the `caseNames` exception.
 - `XmlCodec` decode accepts an attribute `@Modifier.alias` and still encodes

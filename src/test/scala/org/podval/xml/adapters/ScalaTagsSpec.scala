@@ -134,6 +134,18 @@ final class ScalaTagsSpec extends AnyFunSuite:
     )
     val defaultError: XmlError = intercept[XmlError](defaulted.to[ScalaTags.Element])
     assert(defaultError.getMessage.contains("Conflicting default namespace"), defaultError.getMessage)
+    val shared: Xml.Element = Xml.element(
+      XmlName("el"),
+      Seq(
+        XmlName("a", Some(XmlNamespace("urn:a", Some("p")))) -> "1",
+        XmlName("b", Some(XmlNamespace("urn:b", Some("p")))) -> "2"
+      ),
+      Seq.empty
+    )
+    val sharedError: XmlError = intercept[XmlError](shared.to[ScalaTags.Element])
+    assert(sharedError.getMessage.contains("Conflicting binding for prefix p on p:b"), sharedError.getMessage)
+    assert(sharedError.getMessage.contains("declared urn:a"), sharedError.getMessage)
+    assert(sharedError.getMessage.contains("expected urn:b"), sharedError.getMessage)
   }
 
   test("a ScalaTags tree reads tags, styles, and text") {
