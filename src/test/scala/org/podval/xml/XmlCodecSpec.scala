@@ -600,6 +600,8 @@ final class XmlCodecSpec extends AnyFunSuite:
     val prefixed: XmlError = intercept[XmlError] {
       XmlCodec.derived(using DupSeqPrefixed.schema)
     }
+    assert(prefixed.getMessage.contains("left"), prefixed.getMessage)
+    assert(prefixed.getMessage.contains("right"), prefixed.getMessage)
     assert(prefixed.getMessage.contains("overlapping children"), prefixed.getMessage)
 
     val pair: XmlCodec[ChildPair] = XmlCodec.derived(using ChildPair.schema)
