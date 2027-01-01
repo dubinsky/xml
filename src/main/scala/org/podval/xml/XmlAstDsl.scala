@@ -61,23 +61,24 @@ private[xml] trait XmlAstDsl[ELEMENT]:
       case other => Seq(other)
 
   private def contextOf(base: XmlNs, mods: Seq[XmlMod]): XmlNs =
-    flatten(mods).foldLeft(base): (ns, mod) =>
-      mod match
-        case XmlMod.SetAttr(name, value) if name.isXmlnsDeclaration =>
-          if name.isDefaultXmlns then
-            ns.defaultUri.filter(_.nonEmpty).foreach: existing =>
-              if value.nonEmpty && existing != value then
-                throw XmlError(s"Conflicting default namespace: declared $existing, expected $value")
-            ns.withDefault(value)
-          else
-            val prefix: String = name.localName
-            ns.prefixes.get(prefix).filter(_.nonEmpty).foreach: existing =>
-              if value.nonEmpty && existing != value then
-                throw XmlError(s"Conflicting binding for prefix $prefix: declared $existing, expected $value")
-            ns.withPrefix(prefix, value)
-        case XmlMod.RemoveAttr(name) if name.isXmlnsDeclaration =>
-          throw XmlError("xmlns is not an attribute")
-        case _ => ns
+    val declared: Seq[(XmlName, String)] = flatten(mods).collect:
+      case XmlMod.SetAttr(name, value) if name.isXmlnsDeclaration => name -> value
+      case XmlMod.RemoveAttr(name) if name.isXmlnsDeclaration =>
+        throw XmlError("xmlns is not an attribute")
+    declared.foldLeft(base): (ns, pair) =>
+      val (name, value) = pair
+      if name.isDefaultXmlns then
+        declared.collect { case (other, uri) if other.isDefaultXmlns && uri != value => uri }.headOption.foreach: other =>
+          throw XmlError(s"Conflicting default namespace: declared $other, expected $value")
+        ns.withDefault(value)
+      else
+        val prefix: String = name.localName
+        declared.collect:
+          case (other, uri) if other.isXmlnsDeclaration && !other.isDefaultXmlns && other.localName == prefix && uri != value =>
+            uri
+        .headOption.foreach: other =>
+          throw XmlError(s"Conflicting binding for prefix $prefix: declared $other, expected $value")
+        ns.withPrefix(prefix, value)
 
   private def applyMods(ns: XmlNs, element: Element, mods: Seq[XmlMod], created: Boolean): Element =
     val resolvedNs: XmlNs = contextOf(ns, mods)
