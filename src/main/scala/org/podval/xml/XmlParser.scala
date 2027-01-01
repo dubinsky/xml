@@ -21,9 +21,10 @@ import java.io.StringReader
   * `parseHtmlFragment` of that document returns `Seq(html)` with the BOM
   * inside `body`. After the first BOM is dropped, a remaining leading
   * `U+FEFF` makes jsoup 1.24.1 ignore a following doctype, so a two-BOM
-  * input with a doctype and no subset can lose that doctype. The HTML
-  * subset scan drops one remaining leading BOM, so a two-BOM prolog
-  * subset is still rejected.
+  * input with a doctype and no subset can lose that doctype: jsoup 1.24.1
+  * `Parser.parseInput(String, String)` keeps that leftover `U+FEFF`, and
+  * the following doctype is then ignored. The HTML subset scan drops one
+  * remaining leading BOM, so a two-BOM prolog subset is still rejected.
   * Byte streams, `parseResource`, and `systemId` loads detect encoding from
   * the BOM or first octets, then the XML declaration, then `InputSource`
   * encoding, then UTF-8.
@@ -158,7 +159,9 @@ object XmlParser:
     * still returns `html`, and jsoup 1.24.1 places that leftover BOM in
     * `body`. After the first BOM is dropped, a remaining leading `U+FEFF`
     * makes jsoup 1.24.1 ignore a following doctype, so a two-BOM input with
-    * a doctype and no subset can lose that doctype. The HTML subset scan
+    * a doctype and no subset can lose that doctype: jsoup 1.24.1
+    * `Parser.parseInput(String, String)` keeps that leftover `U+FEFF`, and
+    * the following doctype is then ignored. The HTML subset scan
     * drops one remaining leading BOM, so a two-BOM prolog subset is still
     * rejected. A self-closed SVG `script` is rewritten to
     * `<script …></script>` before the parse, so following markup is kept.
@@ -213,8 +216,7 @@ object XmlParser:
 
   /** Parse HTML as a node sequence.
     *
-    * Always fragment semantics: unwrap invented `html` and attribute-less
-    * `head`/`body`, and keep text, comments, PIs, and prolog/epilogue misc.
+    * Fragment unwrap keeps text, comments, PIs, and prolog/epilogue misc.
     * A real document is `Right(Seq(html))` and drops surrounding comments
     * and processing instructions. A head-less, attribute-less
     * `<html><body>` is fragment unwrap, so a trailing comment or PI stays.
@@ -224,7 +226,9 @@ object XmlParser:
     * unwrap it stays as a text node. A real document keeps that BOM inside
     * `body`. After the first BOM is dropped, a remaining leading `U+FEFF`
     * makes jsoup 1.24.1 ignore a following doctype, so a two-BOM input with
-    * a doctype and no subset can lose that doctype. The HTML subset scan
+    * a doctype and no subset can lose that doctype: jsoup 1.24.1
+    * `Parser.parseInput(String, String)` keeps that leftover `U+FEFF`, and
+    * the following doctype is then ignored. The HTML subset scan
     * drops one remaining leading BOM, so a two-BOM prolog subset is still
     * rejected. A self-closed
     * SVG `script` is rewritten to `<script …></script>` before the parse, so
