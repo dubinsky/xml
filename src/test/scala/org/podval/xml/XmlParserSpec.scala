@@ -251,6 +251,15 @@ final class XmlParserSpec extends AnyFunSuite:
 
     val xmlId: Xml.Element = XmlParser.parseHtmlOrThrow("""<p xml:id="n1">a</p>""")
     assert(HtmlXmlWriterConfig.render(xmlId).contains("""xml:id="n1""""))
+
+    val emptyXml: Xml.Element = XmlParser.parseHtmlOrThrow("""<p xmlns:xml="" xml:id="n1">a</p>""")
+    val boundId: XmlName =
+      emptyXml.getAttributes.collectFirst { case (name, _) if name.qName == "xml:id" => name }.get
+    assert(boundId.uri.contains(XmlNamespace.xml.uri))
+    val htmlXmlConflict: XmlError = intercept[XmlError](HtmlXmlWriterConfig.render(emptyXml))
+    assert(htmlXmlConflict.getMessage.contains("Conflicting binding"), htmlXmlConflict.getMessage)
+    val plainXmlConflict: XmlError = intercept[XmlError](XmlWriterConfig.Plain.render(emptyXml))
+    assert(plainXmlConflict.getMessage.contains("Conflicting binding"), plainXmlConflict.getMessage)
   }
 
   test("parseHtml keeps SVG element case and lower-cases MathML element names") {
