@@ -21,11 +21,12 @@ import java.io.StringReader
   * `parseHtmlFragment` of that document returns `Seq(html)` with the BOM
   * inside `body`. After the first BOM is dropped, a remaining leading
   * `U+FEFF` makes jsoup 1.24.1 ignore a following doctype, so a two-BOM
-  * input with a doctype and no subset can lose that doctype: jsoup 1.24.1
-  * `Parser.parseInput(String, String)` keeps that leftover `U+FEFF`, and
-  * the following doctype is then ignored
-  * (https://github.com/jhy/jsoup/issues/1070). The HTML subset scan drops
-  * one remaining leading BOM, so a two-BOM prolog subset is still rejected.
+  * input with a doctype and no subset can lose that doctype. jsoup 1.24.1
+  * `Parser.parseInput(String, String)` does not consume a leading `U+FEFF`
+  * (https://github.com/jhy/jsoup/issues/1070). A parse of a string that
+  * starts with that leftover `U+FEFF` and a doctype keeps no document type.
+  * The HTML subset scan drops one remaining leading BOM, so a two-BOM
+  * prolog subset is still rejected.
   * Byte streams, `parseResource`, and `systemId` loads detect encoding from
   * the BOM or first octets, then the XML declaration, then `InputSource`
   * encoding, then UTF-8.
@@ -160,10 +161,11 @@ object XmlParser:
     * still returns `html`, and jsoup 1.24.1 places that leftover BOM in
     * `body`. After the first BOM is dropped, a remaining leading `U+FEFF`
     * makes jsoup 1.24.1 ignore a following doctype, so a two-BOM input with
-    * a doctype and no subset can lose that doctype: jsoup 1.24.1
-    * `Parser.parseInput(String, String)` keeps that leftover `U+FEFF`, and
-    * the following doctype is then ignored
-    * (https://github.com/jhy/jsoup/issues/1070). The HTML subset scan
+    * a doctype and no subset can lose that doctype. jsoup 1.24.1
+    * `Parser.parseInput(String, String)` does not consume a leading `U+FEFF`
+    * (https://github.com/jhy/jsoup/issues/1070). A parse of a string that
+    * starts with that leftover `U+FEFF` and a doctype keeps no document type.
+    * The HTML subset scan
     * drops one remaining leading BOM, so a two-BOM prolog subset is still
     * rejected. A self-closed SVG `script` is rewritten to
     * `<script …></script>` before the parse, so following markup is kept.
@@ -228,10 +230,11 @@ object XmlParser:
     * unwrap it stays as a text node. A real document keeps that BOM inside
     * `body`. After the first BOM is dropped, a remaining leading `U+FEFF`
     * makes jsoup 1.24.1 ignore a following doctype, so a two-BOM input with
-    * a doctype and no subset can lose that doctype: jsoup 1.24.1
-    * `Parser.parseInput(String, String)` keeps that leftover `U+FEFF`, and
-    * the following doctype is then ignored
-    * (https://github.com/jhy/jsoup/issues/1070). The HTML subset scan
+    * a doctype and no subset can lose that doctype. jsoup 1.24.1
+    * `Parser.parseInput(String, String)` does not consume a leading `U+FEFF`
+    * (https://github.com/jhy/jsoup/issues/1070). A parse of a string that
+    * starts with that leftover `U+FEFF` and a doctype keeps no document type.
+    * The HTML subset scan
     * drops one remaining leading BOM, so a two-BOM prolog subset is still
     * rejected. A self-closed
     * SVG `script` is rewritten to `<script …></script>` before the parse, so
