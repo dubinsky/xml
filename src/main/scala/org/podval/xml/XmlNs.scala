@@ -10,6 +10,9 @@ final case class XmlNs(
   defaultUri: Option[String] = None,
   prefixes: Map[String, String] = Map.empty
 ):
+  private val boundDefault: Option[String] = defaultUri.filter(_.nonEmpty)
+  private val boundPrefixes: Map[String, String] = prefixes.filter((_, uri) => uri.nonEmpty)
+
   def element(
     name: String,
     attributes: Seq[(String, String)] = Seq.empty,
@@ -29,8 +32,8 @@ final case class XmlNs(
 
   def resolve(parsed: XmlName, isAttribute: Boolean): XmlName =
     val inScope: Option[String] = parsed.prefix.filter(_.nonEmpty) match
-      case Some(prefix) => prefixes.get(prefix).filter(_.nonEmpty)
-      case None if !isAttribute => defaultUri.filter(_.nonEmpty)
+      case Some(prefix) => boundPrefixes.get(prefix)
+      case None if !isAttribute => boundDefault
       case None => None
     val uri: Option[String] =
       XmlNamespace.resolve(parsed.prefix, parsed.localName, isAttribute, inScope)

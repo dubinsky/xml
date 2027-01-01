@@ -226,6 +226,21 @@ final class XmlDslSpec extends AnyFunSuite:
     assert(entry.childElements.head.getName.uri.contains("http://www.w3.org/2005/Atom"))
     val tagged: Xml.Element = link(href := "https://example.test/")
     assert(tagged.getName.uri.contains("http://www.w3.org/2005/Atom"))
+    val bare: Xml.Element = Xml.element("entry")
+    assert(bare.getName.uri.isEmpty)
+  }
+
+  test("a given XmlNs binds a prefixed attribute, and xmlns := replaces that given") {
+    val sitemapNs: String = "http://www.sitemaps.org/schemas/sitemap/0.9"
+    val xsi: String = "http://www.w3.org/2001/XMLSchema-instance"
+    given XmlNs = XmlNs(Some(sitemapNs), Map("xsi" -> xsi))
+    val urlset: Xml.Element = element("urlset", attr("xsi:schemaLocation") := "schema")
+    assert(urlset.getName.uri.contains(sitemapNs))
+    assert(attrName(urlset, "xsi:schemaLocation").uri.contains(xsi))
+    val replaced: Xml.Element = element("urlset", xmlns := "http://www.w3.org/2005/Atom")
+    assert(replaced.getName.uri.contains("http://www.w3.org/2005/Atom"))
+    val cleared: Xml.Element = element("urlset", xmlns := "")
+    assert(cleared.getName.uri.isEmpty)
   }
 
   private def attrName(element: Xml.Element, qName: String): XmlName =

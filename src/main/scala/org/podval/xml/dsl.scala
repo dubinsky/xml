@@ -12,6 +12,8 @@ package org.podval.xml
   *
   * A `given XmlNs` in scope binds names created by `element(name, mods*)` and the tag helpers.
   * `Xml.element(name)` with no mods stays URI-less.
+  * `xmlns := uri` on a call replaces that given for the names created by the same call.
+  * `xmlns := ""` clears that call's default binding.
   *
   * given XmlNs = XmlNs(Some(ns))
   * element("urlset", element("url", element("loc", href)))
