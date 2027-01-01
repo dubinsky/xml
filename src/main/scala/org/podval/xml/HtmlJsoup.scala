@@ -47,10 +47,10 @@ import scala.util.control.NonFatal
   * ASCII letters, digits, `-`, or `_`. `xml` and `xml-stylesheet` become
   * comments. An illegal target also becomes a comment. The comment uses the
   * same NUL replacement as any other HTML comment: a NUL becomes U+FFFD.
-  * Conversion starts that comment from the source from `?` through the
-  * character before `>`, or through the end of input when there is no `>`,
-  * drops remaining characters that are not XML 1.0 `Char`, and applies the
-  * XML comment rewrite.
+  * Conversion takes that comment from `?` through the character before `>`,
+  * or through the end of input when there is no `>`. U+FFFD is an XML 1.0
+  * `Char` and stays. Conversion then drops remaining characters that are not
+  * XML 1.0 `Char`, and applies the XML comment rewrite.
   * An HTML comment may contain
   * `--` or end with `-`; conversion rewrites those so the comment is an XML
   * comment.

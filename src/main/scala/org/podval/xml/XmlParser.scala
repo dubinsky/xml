@@ -138,11 +138,11 @@ object XmlParser:
     * a comment: the target starts with an ASCII letter or `_` and continues
     * with ASCII letters, digits, `-`, or `_`. The comment uses the same NUL
     * replacement as any other HTML comment: a NUL becomes U+FFFD. Conversion
-    * starts that comment from the source from `?` through the character
-    * before `>`, or through the end of input when there is no `>`, drops
-    * remaining characters that are not XML 1.0 `Char`, and applies the XML
-    * comment rewrite. A target HTML accepts stays a processing instruction, except
-    * `xml` and `xml-stylesheet`.
+    * takes that comment from `?` through the character before `>`, or through
+    * the end of input when there is no `>`. U+FFFD is an XML 1.0 `Char` and
+    * stays. Conversion then drops remaining characters that are not XML 1.0
+    * `Char`, and applies the XML comment rewrite. A target HTML accepts stays
+    * a processing instruction, except `xml` and `xml-stylesheet`.
     * A prefixed name such as `tei:n` takes the URI from an in-scope
     * `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
     * `xmlns:prefix` on the element or an ancestor undeclares that prefix,
@@ -189,12 +189,12 @@ object XmlParser:
     * is not an HTML processing-instruction target is also a comment: the
     * target starts with an ASCII letter or `_` and continues with ASCII
     * letters, digits, `-`, or `_`. The comment uses the same NUL replacement
-    * as any other HTML comment: a NUL becomes U+FFFD. Conversion starts that
-    * comment from the source from `?` through the character before `>`, or
-    * through the end of input when there is no `>`, drops remaining
-    * characters that are not XML 1.0 `Char`, and applies the XML comment
-    * rewrite. A target HTML accepts stays a processing instruction, except
-    * `xml` and `xml-stylesheet`.
+    * as any other HTML comment: a NUL becomes U+FFFD. Conversion takes that
+    * comment from `?` through the character before `>`, or through the end of
+    * input when there is no `>`. U+FFFD is an XML 1.0 `Char` and stays.
+    * Conversion then drops remaining characters that are not XML 1.0 `Char`,
+    * and applies the XML comment rewrite. A target HTML accepts stays a
+    * processing instruction, except `xml` and `xml-stylesheet`.
     * A prefixed name such as `tei:n` takes the URI from an in-scope
     * `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
     * `xmlns:prefix` on the element or an ancestor undeclares that prefix,
