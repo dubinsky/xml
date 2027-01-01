@@ -9,8 +9,8 @@ package org.podval.xml
   * {{{
   * div(className := "toc", h3("Table of Contents"), ul(items))
   * script(typeAttr := "module").inlineJs(code)
-  * val sitemap: XmlNs = XmlNs(Some(ns))
-  * element(sitemap, "urlset", element(sitemap, "url", element(sitemap, "loc", href)))
+  * given XmlNs = XmlNs(Some(ns))
+  * element("urlset", element("url", element("loc", href)))
   * }}}
   *
   * This DSL builds `Xml.Element`. Another AST is `element.to[TO]`.
@@ -24,7 +24,7 @@ package org.podval.xml
   * `Xml.comment` and `Xml.processingInstruction` still return `Option`:
   * `None` means an HTML adapter cannot represent that node.
   */
-object dsl:
+object dsl extends XmlNsLowPriority:
   given xml: Xml.type = Xml
 
   export Xml.{

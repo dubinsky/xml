@@ -43,8 +43,12 @@ final case class XmlNs(
     if uri.isEmpty then copy(prefixes = prefixes - prefix)
     else copy(prefixes = prefixes.updated(prefix, uri))
 
-object XmlNs:
+object XmlNs extends XmlNsLowPriority:
   val empty: XmlNs = XmlNs()
+
+/** Empty namespace context. A `given XmlNs` in scope wins. */
+trait XmlNsLowPriority:
+  given emptyXmlNs: XmlNs = XmlNs.empty
 
   def rejectXmlns(name: String): Unit =
     if isXmlnsQName(name) then throw XmlError("xmlns is not an attribute")
