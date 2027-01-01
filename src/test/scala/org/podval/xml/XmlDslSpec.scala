@@ -123,8 +123,9 @@ final class XmlDslSpec extends AnyFunSuite:
     def tagMethods(target: AnyRef, requireElementReturn: Boolean): Map[String, java.lang.reflect.Method] =
       target.getClass.getMethods.iterator
         .filter: method =>
-          method.getParameterCount == 1 &&
+          method.getParameterCount == 2 &&
             method.getParameterTypes.head.getName.contains("Seq") &&
+            method.getParameterTypes.last.getName == classOf[XmlNs].getName &&
             (!requireElementReturn || classOf[Xml.Element].isAssignableFrom(method.getReturnType))
         .map(method => method.getName -> method)
         .toMap
@@ -135,8 +136,8 @@ final class XmlDslSpec extends AnyFunSuite:
     assert(functions.keySet == catalog, s"Xml missing ${catalog.diff(functions.keySet)}")
     assert(exports.keySet == catalog, s"dsl extra ${exports.keySet.diff(catalog)} missing ${catalog.diff(exports.keySet)}")
     catalog.foreach { localName =>
-      val fromXml: Xml.Element = functions(localName).invoke(Xml, Seq.empty).asInstanceOf[Xml.Element]
-      val built: Xml.Element = exports(localName).invoke(dsl, Seq.empty).asInstanceOf[Xml.Element]
+      val fromXml: Xml.Element = functions(localName).invoke(Xml, Seq.empty, XmlNs.empty).asInstanceOf[Xml.Element]
+      val built: Xml.Element = exports(localName).invoke(dsl, Seq.empty, XmlNs.empty).asInstanceOf[Xml.Element]
       assert(fromXml.getName.localName == localName)
       assert(built.getName.localName == localName)
       assert(built.getChildren.isEmpty)
@@ -216,6 +217,15 @@ final class XmlDslSpec extends AnyFunSuite:
     val whenBound: Xml.Element = div().when(true)(xmlns("p") := ns, attr("p:a") := "1")
     assert(whenBound.getName.uri.isEmpty)
     assert(attrName(whenBound, "p:a").uri.contains(ns))
+  }
+
+  test("a given XmlNs binds names created by element and tag helpers") {
+    given XmlNs = XmlNs(Some("http://www.w3.org/2005/Atom"))
+    val entry: Xml.Element = element("entry", element("title", "hello"))
+    assert(entry.getName.uri.contains("http://www.w3.org/2005/Atom"))
+    assert(entry.childElements.head.getName.uri.contains("http://www.w3.org/2005/Atom"))
+    val tagged: Xml.Element = link(href := "https://example.test/")
+    assert(tagged.getName.uri.contains("http://www.w3.org/2005/Atom"))
   }
 
   private def attrName(element: Xml.Element, qName: String): XmlName =
