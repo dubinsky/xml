@@ -6,20 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
-- The HTML internal-subset scan drops one remaining leading `U+FEFF` after
-  the first BOM is dropped, so a two-BOM prolog subset is rejected on
-  `parseHtml` and `parseHtmlFragment`. Second-BOM docs say fragment unwrap
-  fails `parseHtml`, a real document still returns `html` with the BOM in
-  `body`, and a two-BOM input with a doctype and no subset can lose that
-  doctype. jsoup 1.24.1 `Parser.parseInput` does not consume that leftover
-  `U+FEFF` (https://github.com/jhy/jsoup/issues/1070).
+- The HTML internal-subset scan drops every remaining leading `U+FEFF` after
+  the first BOM is dropped, so a two-BOM or three-BOM prolog subset is
+  rejected on `parseHtml` and `parseHtmlFragment`. Second-BOM docs say
+  fragment unwrap fails `parseHtml`, a real document still returns `html`
+  with the BOM in `body`, and a two-BOM input with a doctype and no subset
+  can lose that doctype. jsoup 1.24.1 `Parser.parseInput(String, String)`
+  does not consume a leading `U+FEFF`
+  (https://github.com/jhy/jsoup/issues/1070). That leftover BOM is leading
+  in the string jsoup receives, and `HtmlTreeBuilderState.Initial` treats
+  it as content.
 - `parseHtmlFragment` docs say a real document returns only `html` and
   drops surrounding comments and processing instructions.
 - `XmlCodec` docs say a derived enumeration overrides `encode`: `encode`
   writes the empty case element, `elementName` stays the type tag, and
-  `encodeNamed` writes the case name as text. The README Codec section
-  describes root decode and says an `Option` or sequence enumeration field
-  is a child.
+  `encodeNamed` writes the case name as text. Root decode of a case-named
+  element ignores attributes, character data, and child elements.
+  `<Red/>` fails because `Red` is not a case name, so decode reads the
+  empty character data and reports
+  `Unknown enumeration value:  (expected red|blue)`. The README Codec
+  section describes root decode and says an `Option` or sequence
+  enumeration field is a child.
 - `Name` trims `flavour`. A flavour that is blank after trim is absent.
   `satisfies` treats a blank lookup flavour as absent.
 - `ZioBlocksHtml` and `ScalaTags` conversion reject a name URI that

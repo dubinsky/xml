@@ -25,6 +25,7 @@ final class MetadataSpec extends AnyFunSuite:
     assert(paddedFlavour.languageSpec.flavour.contains("ashkenaz"))
     assert(paddedFlavour.satisfies(Language.Spec(Some(Language.English), None, Some("ashkenaz"))))
     assert(paddedFlavour.satisfies(Language.Spec(Some(Language.English), None, Some(" ashkenaz "))))
+    assert(paddedFlavour.satisfies(Language.Spec(Some(Language.English), None, Some("   "))))
     val blankFlavour: Name = Name.codec.decode(
       XmlParser.parseXmlOrThrow("""<name lang="en" n="book" flavour="   "/>""")
     ).toOption.get

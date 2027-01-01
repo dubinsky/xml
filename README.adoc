@@ -73,7 +73,8 @@ The default case name follows the record-tag rule: a trailing `Dto` is removed, 
 A case-level `@Modifier.config(XmlCodec.Element, …)` names that case.
 A case-level `@Modifier.rename` does not.
 Root encode writes an empty element named by the case.
-Root decode of a case-named element ignores its attributes and content.
+Root decode of a case-named element ignores its attributes, character data, and child elements.
+`<Red/>` fails because `Red` is not a case name, so decode reads the empty character data and reports `Unknown enumeration value:  (expected red|blue)`.
 The wrapper form uses only trimmed character data.
 An unannotated field, an `Option` field, or a sequence field of an enumeration is a child whose tags are those case names.
 An enumeration can also be an attribute or text, because it encodes as text.
