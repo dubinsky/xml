@@ -226,6 +226,7 @@ final class XmlParserSpec extends AnyFunSuite:
 
     val empty: Xml.Element = XmlParser.parseHtmlOrThrow("""<svg xmlns:xlink="" xlink:href="a.xml"></svg>""")
     assert(empty.getAttributes.collectFirst { case (name, _) if name.qName == "xlink:href" => name }.get.uri.isEmpty)
+    assert(HtmlXmlWriterConfig.render(empty).contains("""xmlns:xlink=""""))
     assert(HtmlXmlWriterConfig.render(empty).contains("xlink:href"))
     val emptyPlain: XmlError = intercept[XmlError](XmlWriterConfig.Plain.render(empty))
     assert(emptyPlain.getMessage.contains("Unbound prefix"), emptyPlain.getMessage)
@@ -235,6 +236,7 @@ final class XmlParserSpec extends AnyFunSuite:
     val inheritedHref: Xml.Element = inheritedEmpty.childElements.head
     assert(inheritedHref.get("xlink:href").contains("a.xml"))
     assert(inheritedHref.getAttributes.collectFirst { case (name, _) if name.qName == "xlink:href" => name }.get.uri.isEmpty)
+    assert(HtmlXmlWriterConfig.render(inheritedEmpty).contains("""xmlns:xlink=""""))
     assert(HtmlXmlWriterConfig.render(inheritedEmpty).contains("xlink:href"))
     val inheritedPlain: XmlError = intercept[XmlError](XmlWriterConfig.Plain.render(inheritedEmpty))
     assert(inheritedPlain.getMessage.contains("Unbound prefix"), inheritedPlain.getMessage)
@@ -242,6 +244,7 @@ final class XmlParserSpec extends AnyFunSuite:
     val emptyXi: Xml.Element = XmlParser.parseHtmlOrThrow("""<div xmlns:xi=""><xi:include href="a.xml"/></div>""")
     val emptyInclude: Xml.Element = emptyXi.childElements.head
     assert(emptyInclude.getName.uri.isEmpty)
+    assert(HtmlXmlWriterConfig.render(emptyXi).contains("""xmlns:xi=""""))
     assert(HtmlXmlWriterConfig.render(emptyXi).contains("<xi:include"))
     val emptyXiPlain: XmlError = intercept[XmlError](XmlWriterConfig.Plain.render(emptyXi))
     assert(emptyXiPlain.getMessage.contains("Unbound prefix"), emptyXiPlain.getMessage)
