@@ -65,7 +65,8 @@ import java.io.StringReader
   *
   * `parseHtmlFragment` always uses fragment semantics and returns every
   * top-level node, including text, comments, and PIs. `<?xml …?>` and
-  * `<?xml-stylesheet …?>` are comments. A real document is `Seq(html)`.
+  * `<?xml-stylesheet …?>` are comments. A `<?` whose target is not an HTML
+  * processing-instruction target is also a comment. A real document is `Seq(html)`.
   * Empty or whitespace-only input is `Seq.empty`.
   *
   * `parseXml` / `parseResource` return the document element. Prolog/epilogue
@@ -111,15 +112,23 @@ object XmlParser:
     * stays as character data, so `parseHtml` fails because that leftover is
     * non-whitespace text. A self-closed SVG `script` is rewritten to
     * `<script …></script>` before the parse, so following markup is kept.
-    * CR and CRLF become LF. C0 controls other than tab
-    * and LF are dropped so the tree stays XML. A NUL becomes U+FFFD in an
+    * CR and CRLF become LF. A NUL becomes U+FFFD in an
     * attribute, a comment, RCDATA, a raw-text element, plaintext, and foreign
     * SVG or MathML text and CDATA. A NUL in ordinary HTML text, in a PI, at an
     * HTML integration point (`foreignObject`, SVG `desc`/`title`,
     * `annotation-xml` with `text/html` or `application/xhtml+xml`), and at a
     * MathML text integration point (`mi`, `mn`, `mo`, `ms`, `mtext`) is dropped.
+    * After that replacement, conversion drops characters that are not XML 1.0
+    * `Char`, including other C0 controls, U+FFFE, U+FFFF, and unpaired
+    * surrogates, so the tree stays XML. Tab and LF stay. U+007F and U+0085
+    * are XML `Char` and stay.
     * The first of a repeated
     * attribute wins. `<?xml …?>` and `<?xml-stylesheet …?>` are comments.
+    * A `<?` whose target is not an HTML processing-instruction target is also
+    * a comment: the target starts with an ASCII letter or `_` and continues
+    * with ASCII letters, digits, `-`, or `_`. The comment text is the source
+    * from `?` through the character before `>`, then the XML comment rewrite.
+    * A target HTML accepts stays a processing instruction.
     * A prefixed name such as `tei:n` takes the URI from an in-scope
     * `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
     * `xmlns:prefix` on the element or an ancestor undeclares that prefix,
@@ -148,13 +157,22 @@ object XmlParser:
     * dropped. A second leading `U+FEFF` stays as a text node. A self-closed
     * SVG `script` is rewritten to `<script …></script>` before the parse, so
     * following markup is kept. CR and CRLF
-    * become LF. C0 controls other than tab and LF are dropped. A NUL becomes
+    * become LF. A NUL becomes
     * U+FFFD in an attribute, a comment, RCDATA, a raw-text element, plaintext,
     * and foreign SVG or MathML text and CDATA. A NUL in ordinary HTML text,
     * in a PI, at an HTML integration point (`foreignObject`, SVG
     * `desc`/`title`, `annotation-xml` with `text/html` or
     * `application/xhtml+xml`), and at a MathML text integration point (`mi`,
-    * `mn`, `mo`, `ms`, `mtext`) is dropped. The first of a repeated attribute wins.
+    * `mn`, `mo`, `ms`, `mtext`) is dropped. After that replacement, conversion
+    * drops characters that are not XML 1.0 `Char`, including other C0 controls,
+    * U+FFFE, U+FFFF, and unpaired surrogates. Tab and LF stay. U+007F and
+    * U+0085 are XML `Char` and stay. The first of a repeated attribute wins.
+    * `<?xml …?>` and `<?xml-stylesheet …?>` are comments. A `<?` whose target
+    * is not an HTML processing-instruction target is also a comment: the
+    * target starts with an ASCII letter or `_` and continues with ASCII
+    * letters, digits, `-`, or `_`. The comment text is the source from `?`
+    * through the character before `>`, then the XML comment rewrite. A target
+    * HTML accepts stays a processing instruction.
     * A prefixed name such as `tei:n` takes the URI from an in-scope
     * `xmlns:prefix`, then the `xlink` or `xi` fallback. An empty
     * `xmlns:prefix` on the element or an ancestor undeclares that prefix,

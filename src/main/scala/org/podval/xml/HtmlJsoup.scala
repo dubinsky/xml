@@ -29,14 +29,21 @@ import scala.util.control.NonFatal
   * and a CR. This object strips one leading BOM and rewrites CR and CRLF to
   * LF before the parse. jsoup 1.24.1 pops a self-closed SVG `script` and
   * still enters script data, so a self-closed SVG `script` is rewritten to
-  * `<script …></script>` before the parse. `Xml` cannot store C0 controls
-  * other than tab and LF, so those controls are dropped on conversion. A NUL
+  * `<script …></script>` before the parse. A NUL
   * becomes U+FFFD in an attribute, a comment, RCDATA, a raw-text element,
   * plaintext, and foreign SVG or MathML text and CDATA. A NUL in ordinary
   * HTML text, in a PI, at an HTML integration point (`foreignObject`, SVG
   * `desc`/`title`, `annotation-xml` with `text/html` or
   * `application/xhtml+xml`), and at a MathML text integration point (`mi`,
-  * `mn`, `mo`, `ms`, `mtext`) is dropped.
+  * `mn`, `mo`, `ms`, `mtext`) is dropped. After that replacement, `Xml`
+  * cannot store characters that are not XML 1.0 `Char`, so conversion drops
+  * them, including other C0 controls, U+FFFE, U+FFFF, and unpaired
+  * surrogates. Tab and LF stay. U+007F and U+0085 are XML `Char` and stay.
+  * jsoup 1.24.1 `TokeniserState` starts an HTML processing instruction only
+  * when the target starts with an ASCII letter or `_` and continues with
+  * ASCII letters, digits, `-`, or `_`. `xml` and `xml-stylesheet` become
+  * comments. Any other `<?` becomes a comment whose text is the source from
+  * `?` through the character before `>`.
   * An HTML comment may contain
   * `--` or end with `-`; conversion rewrites those so the comment is an XML
   * comment.

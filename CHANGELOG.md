@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- HTML parse docs say conversion drops characters that are not XML 1.0
+  `Char`, including U+FFFE, U+FFFF, and unpaired surrogates, after the NUL
+  replacement. U+007F and U+0085 stay.
+- HTML parse docs say a `<?` whose target is not an HTML
+  processing-instruction target becomes a comment. The comment text is the
+  source from `?` through the character before `>`.
+- `XmlWriterConfig` keeps `htmlNamespaceRawText` off the public constructor
+  and `copy`. `HtmlXmlWriterConfig` still sets it.
 - `HtmlXmlWriterConfig` writes MathML `script` and SVG/MathML `style` as
   markup. HTML `script`/`style` and SVG `script` stay raw text.
 - HTML parse docs say a NUL is dropped at HTML integration points and
@@ -50,12 +58,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   body context. Text in front of a row is foster-parented beside the table, so
   `parseHtml("<table>x<tr>…")` is `Left("HTML fragment is not a single element")`.
   `<![CDATA[` in HTML is a comment. `<?xml …?>` and `<?xml-stylesheet …?>` are
-  comments. The first duplicate attribute wins. CR and CRLF become LF. C0
-  controls other than tab and LF are dropped so the tree stays XML. A NUL
+  comments. A `<?` whose target is not an HTML processing-instruction
+  target is also a comment. The first duplicate attribute wins. CR and CRLF become LF. A NUL
   becomes U+FFFD in an attribute, a comment, RCDATA, a raw-text element,
   plaintext, and foreign SVG or MathML text and CDATA. A NUL in ordinary
   HTML text, in a PI, at an HTML integration point, and at a MathML text
-  integration point is dropped. HTML element names are lower-cased. SVG element
+  integration point is dropped. After that replacement, conversion drops
+  characters that are not XML 1.0 `Char`, including other C0 controls,
+  U+FFFE, U+FFFF, and unpaired surrogates, so the tree stays XML. U+007F
+  and U+0085 stay. HTML element names are lower-cased. SVG element
   names such as `clipPath` keep their case. MathML element names are
   lower-cased. The MathML attribute `definitionURL` keeps its case. A
   prefixed name such as `tei:n` takes the URI from an in-scope

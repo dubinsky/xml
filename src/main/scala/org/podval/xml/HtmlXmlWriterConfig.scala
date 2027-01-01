@@ -11,8 +11,12 @@ object HtmlXmlWriterConfig extends XmlWriterConfig(
   rawText = XmlElement.rawText.map(_.localName).toSet,
   stack = XmlElement.stack.map(_.localName).toSet,
   unStack = XmlElement.unStack.map(_.localName).toSet,
+  nest = Set.empty,
   break = XmlElement.break.map(_.localName).toSet,
+  cling = Set.empty,
   selfClose = XmlElement.selfClose.map(_.localName).toSet,
+  selfCloseEmpty = false,
+  stick = Set.empty,
   writeUnboundPrefixes = true,
   htmlNamespaceRawText = true
 )
