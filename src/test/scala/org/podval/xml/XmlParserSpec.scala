@@ -991,6 +991,8 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(fragmentChild("<p><?xml").getChildren.isEmpty)
     assert(htmlChild("<p><?xml data").getChildren.flatMap(_.asComment) == Seq("?xml data"))
     assert(fragmentChild("<p><?xml data").getChildren.flatMap(_.asComment) == Seq("?xml data"))
+    assert(htmlChild("<p><?xml-stylesheet data").getChildren.flatMap(_.asComment) == Seq("?xml-stylesheet data"))
+    assert(fragmentChild("<p><?xml-stylesheet data").getChildren.flatMap(_.asComment) == Seq("?xml-stylesheet data"))
   }
 
   test("parseXml rejects U+0000, C0 controls, and duplicate attributes") {

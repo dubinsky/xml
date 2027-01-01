@@ -16,7 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - HTML parse docs say a legal processing instruction ends at the next `>`,
   `?>` is accepted, a legal processing instruction with no `>` is dropped,
   and `<?xml` or `<?xml-stylesheet` is dropped when end of input arrives
-  before the target is finished.
+  before the target is finished. Once that target is finished, an unclosed
+  `xml` or `xml-stylesheet` is a comment through the end of input.
 - `HtmlXmlWriterConfig` rejects a processing instruction whose data contains
   `>`. `XmlWriterConfig.Plain` still writes it.
 - `XmlCodec` derivation rejects two child fields that can match the same

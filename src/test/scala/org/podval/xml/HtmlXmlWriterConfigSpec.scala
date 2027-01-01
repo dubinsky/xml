@@ -355,6 +355,10 @@ final class HtmlXmlWriterConfigSpec extends AnyFunSuite:
       HtmlXmlWriterConfig.render(pi)
     }
     assert(error.getMessage.contains("foo"), error.getMessage)
+    val copyError: XmlError = intercept[XmlError] {
+      HtmlXmlWriterConfig.copy(unStack = HtmlXmlWriterConfig.unStack).render(pi)
+    }
+    assert(copyError.getMessage.contains("foo"), copyError.getMessage)
     assert(XmlWriterConfig.Plain.render(pi).contains("<?foo a>b?>"))
 
     val plainPi: Xml.Element = Xml.element(
