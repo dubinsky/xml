@@ -51,7 +51,10 @@ private[xml] object XmlInput:
         if end < 0 then trimmed.contains(Bom)
         else trimmed.take(end + 2).contains(Bom) || loop(trimmed.drop(end + 2))
       else if XmlSyntax.startsWithDoctype(trimmed, 0) then
-        doctypeHasBom(trimmed, html = false)
+        doctypeHasBom(trimmed, html = false) || {
+          val end: Int = XmlSyntax.findUnquoted(trimmed, XmlSyntax.DoctypeOpen.length, '>')
+          end >= 0 && loop(trimmed.drop(end + 1))
+        }
       else false
     loop(text)
 

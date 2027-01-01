@@ -48,10 +48,10 @@ import java.io.StringReader
   * HTML parse expands HTML entities,
   * so `&nbsp;` becomes U+00A0. XML parse leaves external DTD and entity
   * resolution off. A prolog doctype with an internal subset, including empty
-  * `[]`, is rejected. The HTML scan skips `U+FEFF` in the prolog the same
-  * way it skips whitespace, including after comments, PIs, and a doctype
-  * without a subset, and stops at the first start tag. The XML scan skips
-  * every remaining leading `U+FEFF` only.
+  * `[]`, is rejected. A `U+FEFF` in the prolog is
+  * `Left("U+FEFF is not allowed in the prolog")`. The prolog ends at the
+  * first construct that is not whitespace, comment, PI, declaration, or
+  * doctype.
   * HTML ignores a doctype after the first start tag. PUBLIC and SYSTEM
   * doctypes without a subset still parse; the
   * external DTD is not loaded. On XML parse, undeclared entity references
@@ -147,21 +147,9 @@ object XmlParser:
     * including when a processing instruction follows that document. No
     * element is `Left(XmlError("HTML has no element"))`. Non-whitespace text
     * beside that element is `Left(XmlError("HTML fragment is not a single
-    * element"))`. One leading `U+FEFF` is dropped. A second leading
-    * `U+FEFF` stays as character data. On fragment unwrap, `parseHtml` fails
-    * because that leftover is non-whitespace text. A real HTML document
-    * still returns `html`, and jsoup 1.24.1 places that leftover BOM in
-    * `body`. Authored empty `<html></html>` stays a document when `body`
-    * holds only that leftover BOM, and the returned `html` is empty. After
-    * the first BOM is dropped, a remaining leading `U+FEFF`
-    * makes jsoup 1.24.1 ignore a following doctype, so a two-BOM input with
-    * a doctype and no subset can lose that doctype. jsoup 1.24.1
-    * `Parser.parseInput(String, String)` does not consume a leading `U+FEFF`
-    * (https://github.com/jhy/jsoup/issues/1070). A parse of a string that
-    * starts with that leftover `U+FEFF` and a doctype keeps no document type.
-    * The HTML subset scan
-    * skips `U+FEFF` in the prolog the same way it skips whitespace, so a
-    * two-BOM or three-BOM prolog subset is still rejected. A self-closed SVG `script` is rewritten to
+    * element"))`. One leading `U+FEFF` is dropped. A further `U+FEFF` in
+    * the prolog is `Left("U+FEFF is not allowed in the prolog")`.
+    * `U+FEFF` after the prolog is character data and stays. A self-closed SVG `script` is rewritten to
     * `<script …></script>` before the parse, so following markup is kept.
     * CR and CRLF become LF. A NUL becomes U+FFFD in an
     * attribute, a comment, RCDATA, a raw-text element, plaintext, and foreign
@@ -217,19 +205,9 @@ object XmlParser:
     * `<html><body>` is fragment unwrap, so a trailing comment or PI stays.
     * Empty or whitespace-only input is
     * `Right(Seq.empty)`. Several roots stay in order. One leading `U+FEFF` is
-    * dropped. A second leading `U+FEFF` stays as character data. On fragment
-    * unwrap it stays as a text node. A real document keeps that BOM inside
-    * `body`. Authored empty `<html></html>` stays a document when `body`
-    * holds only that leftover BOM, and both entry points return empty
-    * `html`. After the first BOM is dropped, a remaining leading `U+FEFF`
-    * makes jsoup 1.24.1 ignore a following doctype, so a two-BOM input with
-    * a doctype and no subset can lose that doctype. jsoup 1.24.1
-    * `Parser.parseInput(String, String)` does not consume a leading `U+FEFF`
-    * (https://github.com/jhy/jsoup/issues/1070). A parse of a string that
-    * starts with that leftover `U+FEFF` and a doctype keeps no document type.
-    * The HTML subset scan
-    * skips `U+FEFF` in the prolog the same way it skips whitespace, so a
-    * two-BOM or three-BOM prolog subset is still rejected. A self-closed
+    * dropped. A further `U+FEFF` in the prolog is
+    * `Left("U+FEFF is not allowed in the prolog")`. `U+FEFF` after the
+    * prolog is character data and stays. A self-closed
     * SVG `script` is rewritten to `<script …></script>` before the parse, so
     * following markup is kept. CR and CRLF
     * become LF. A NUL becomes

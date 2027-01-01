@@ -823,6 +823,12 @@ final class XmlParserSpec extends AnyFunSuite:
     val threeBom: Either[XmlError, Xml.Element] =
       XmlParser.parseXml("\uFEFF\uFEFF\uFEFF<!DOCTYPE x []><x/>")
     assert(threeBom.swap.toOption.get.getMessage.contains("U+FEFF is not allowed in the prolog"), threeBom.toString)
+    val afterDoctype: Either[XmlError, Xml.Element] =
+      XmlParser.parseXml("<!DOCTYPE x>\uFEFF<x/>")
+    assert(afterDoctype.swap.toOption.get.getMessage.contains("U+FEFF is not allowed in the prolog"), afterDoctype.toString)
+    val afterDoctypeComment: Either[XmlError, Xml.Element] =
+      XmlParser.parseXml("<!DOCTYPE x><!--\uFEFF--><x/>")
+    assert(afterDoctypeComment.swap.toOption.get.getMessage.contains("U+FEFF is not allowed in the prolog"), afterDoctypeComment.toString)
   }
 
   test("parseXml rejects an internal-subset entity expansion bomb") {
@@ -1216,6 +1222,8 @@ final class XmlParserSpec extends AnyFunSuite:
     assert(math.getName.uri.contains("http://www.w3.org/1998/Math/MathML"))
     assert(math.childElements.map(_.getName.localName) == Seq("mi"))
 
+    val bomText: Xml.Element = XmlParser.parseHtmlOrThrow("<p>\uFEFFx</p>")
+    assert(bomText.getText.contains("\uFEFF"), bomText.getText)
     val parsedP: Xml.Element = XmlParser.parseHtmlOrThrow("<p>x</p>")
     assert(parsedP.getName.uri.contains(XmlNamespace.xhtml.uri))
     assert(parsedP != Xml.element("p", Seq.empty, Seq(Xml.text("x"))))

@@ -212,6 +212,10 @@ final class XmlDslSpec extends AnyFunSuite:
     val inheritedUpdated: Xml.Element = inherited.when(true)(attr("p:a") := "2")
     assert(qNames(inheritedUpdated) == Seq("p:a" -> "2"))
     assert(attrName(inheritedUpdated, "p:a").uri.contains(ns))
+
+    val whenBound: Xml.Element = div().when(true)(xmlns("p") := ns, attr("p:a") := "1")
+    assert(whenBound.getName.uri.isEmpty)
+    assert(attrName(whenBound, "p:a").uri.contains(ns))
   }
 
   private def attrName(element: Xml.Element, qName: String): XmlName =
