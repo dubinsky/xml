@@ -684,6 +684,10 @@ final class XmlCodecSpec extends AnyFunSuite:
     val optionColour: XmlCodec[Option[Colour]] = XmlCodec.derived
     assert(optionColour.encode(Some(Colour.Red)).getName.qName == "red")
     assert(optionColour.encode(Some(Colour.Red)).getChildren.isEmpty)
+    val colourWrap: XmlCodec[ColourWrap] = XmlCodec.derived(using ColourWrap.schema)
+    assert(colourWrap.isEnumeration)
+    assert(colourWrap.encode(ColourWrap(Colour.Red)).getName.qName == "red")
+    assert(colourWrap.encode(ColourWrap(Colour.Red)).getChildren.isEmpty)
 
     val url: XmlCodec[HttpName] = XmlCodec.derived(using HttpName.schema)
     assert(url.caseNames == Seq("HTTP", "FTP"))
@@ -1571,6 +1575,11 @@ enum Colour derives CanEqual:
   case Red, Blue
 object Colour:
   given schema: Schema[Colour] = Schema.derived
+
+final case class ColourWrap(value: Colour) derives CanEqual
+object ColourWrap:
+  given schema: Schema[ColourWrap] =
+    Colour.schema.transform(ColourWrap(_), _.value)(using TypeId.of[ColourWrap])
 
 enum HttpName derives CanEqual:
   case HTTP, FTP

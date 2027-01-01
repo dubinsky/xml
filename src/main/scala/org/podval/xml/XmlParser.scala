@@ -19,7 +19,9 @@ import java.io.StringReader
   * text, and `parseHtmlFragment` keeps it. A real HTML document still
   * returns `html`, and jsoup 1.24.1 places that leftover BOM in `body`.
   * `parseHtmlFragment` of that document returns `Seq(html)` with the BOM
-  * inside `body`. After the first BOM is dropped, a remaining leading
+  * inside `body`. Authored empty `<html></html>` stays a document when
+  * `body` holds only that leftover BOM, and both entry points return empty
+  * `html`. After the first BOM is dropped, a remaining leading
   * `U+FEFF` makes jsoup 1.24.1 ignore a following doctype, so a two-BOM
   * input with a doctype and no subset can lose that doctype. jsoup 1.24.1
   * `Parser.parseInput(String, String)` does not consume a leading `U+FEFF`

@@ -742,6 +742,18 @@ final class XmlWriterSpec extends AnyFunSuite:
     assert(renamed.getName.uri.contains(tei))
     val renameError: XmlError = intercept[XmlError](render(renamed))
     assert(renameError.getMessage.contains("Conflicting binding for prefix tei"), renameError.getMessage)
+    val removed: Xml.Element = conflict.set("id", "x").remove("id")
+    assert(removed.getName.uri.contains(tei))
+    val removeError: XmlError = intercept[XmlError](render(removed))
+    assert(removeError.getMessage.contains("Conflicting binding for prefix tei"), removeError.getMessage)
+    val replaced: Xml.Element = conflict.setAttributes(conflict.getAttributes)
+    assert(replaced.getName.uri.contains(tei))
+    val setAttributesError: XmlError = intercept[XmlError](render(replaced))
+    assert(setAttributesError.getMessage.contains("Conflicting binding for prefix tei"), setAttributesError.getMessage)
+    val droppedPrefix: Xml.Element = conflict.rename("div")
+    assert(droppedPrefix.getName.prefix.isEmpty)
+    assert(droppedPrefix.getName.uri.isEmpty)
+    assert(render(droppedPrefix).contains("<div"))
   }
 
   test("carriage returns in mixed content are normalized to spaces") {

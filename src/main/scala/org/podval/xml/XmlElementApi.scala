@@ -7,6 +7,10 @@ private[xml] trait XmlElementApi:
   /** Element children. */
   def childElements: Seq[XmlNode.Element] = getChildren.flatMap(_.asElement)
 
+  /** Replaces the element name. A name URI that disagrees with `xmlns*` stays
+    * when the new name keeps the same prefix, so a later write still rejects
+    * the conflict. `rename("div")` drops that prefix and the kept URI.
+    */
   def rename(name: String): XmlNode.Element = Xml.withName(this, name)
 
   def renameKeepingClass(name: String): XmlNode.Element =
@@ -24,6 +28,9 @@ private[xml] trait XmlElementApi:
   def updateChildren(f: Seq[XmlNode] => Seq[XmlNode]): XmlNode.Element =
     setChildren(f(getChildren))
 
+  /** Replaces every attribute. A name URI that disagrees with `xmlns*` stays,
+    * so a later write still rejects the conflict.
+    */
   def setAttributes(attributes: Seq[(XmlName, String)]): XmlNode.Element =
     Xml.withAttributes(this, attributes)
 
@@ -75,9 +82,15 @@ private[xml] trait XmlElementApi:
   def set(attribute: String, value: Option[String]): XmlNode.Element =
     value.fold(this)(set(attribute, _))
 
+  /** Drops the attribute. A name URI that disagrees with `xmlns*` stays,
+    * so a later write still rejects the conflict.
+    */
   def remove(attribute: XmlAttribute): XmlNode.Element =
     Xml.withoutAttribute(this, attribute.name)
 
+  /** Drops the attribute. A name URI that disagrees with `xmlns*` stays,
+    * so a later write still rejects the conflict.
+    */
   def remove(attribute: String): XmlNode.Element =
     Xml.withoutAttribute(this, attribute)
 

@@ -8,10 +8,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - The HTML internal-subset scan skips `U+FEFF` in the prolog the same way
   it skips whitespace, including after comments, PIs, and a doctype without
-  a subset. `prepare` still drops only the first BOM; after that rewrite,
-  a CR/LF case is a newline then `U+FEFF`. The XML subset scan skips every
-  remaining leading `U+FEFF` only, so a three-BOM XML prolog subset reports
-  the internal-subset error.
+  a subset, so a two-BOM or three-BOM prolog subset is rejected on
+  `parseHtml` and `parseHtmlFragment`. `prepare` still drops only the first
+  BOM; after that rewrite, a CR/LF case is a newline then `U+FEFF`. The XML
+  subset scan skips every remaining leading `U+FEFF` only, so a three-BOM
+  XML prolog subset reports the internal-subset error. Second-BOM docs say
+  fragment unwrap fails `parseHtml`, a real document still returns `html`
+  with the BOM in `body`, authored empty `<html></html>` stays a document
+  and both entry points return empty `html`, and a two-BOM input with a
+  doctype and no subset can lose that doctype. jsoup 1.24.1
+  `Parser.parseInput(String, String)` does not consume a leading `U+FEFF`
+  (https://github.com/jhy/jsoup/issues/1070). That leftover BOM is leading
+  in the string jsoup receives, and `HtmlTreeBuilderState.Initial` treats
+  it as content.
 - Authored empty `<html></html>` stays a document when `body` holds only a
   leftover `U+FEFF`, and `parseHtml` and `parseHtmlFragment` return empty
   `html`. A document with a `head`, or with other body content, still keeps
@@ -23,21 +32,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   element that share a prefix and disagree on URI, with the writer's
   `Conflicting binding` error.
 - `set`, `remove`, `setAttributes`, and `rename` keep a name URI that
-  disagrees with `xmlns*`. A later `Plain.render` still throws. The
-  construction DSL still rebinds after `xmlns` mods.
+  disagrees with `xmlns*`. `rename` keeps that URI only when the new name
+  keeps the same prefix; `rename("div")` drops it. A later `Plain.render`
+  still throws. The construction DSL still rebinds after `xmlns` mods.
 - README and Scaladoc say a caller of `parseHtml`, `parseHtmlFragment`,
   `parseHtmlOrThrow`, and `parse` with HTML declares `org.jsoup:jsoup` so
   it is on the runtime classpath. jsoup stays `compileOnly`.
-- The HTML internal-subset scan skips `U+FEFF` in the prolog the same way
-  it skips whitespace, so a two-BOM or three-BOM prolog subset is
-  rejected on `parseHtml` and `parseHtmlFragment`. Second-BOM docs say
-  fragment unwrap fails `parseHtml`, a real document still returns `html`
-  with the BOM in `body`, and a two-BOM input with a doctype and no subset
-  can lose that doctype. jsoup 1.24.1 `Parser.parseInput(String, String)`
-  does not consume a leading `U+FEFF`
-  (https://github.com/jhy/jsoup/issues/1070). That leftover BOM is leading
-  in the string jsoup receives, and `HtmlTreeBuilderState.Initial` treats
-  it as content.
 - `parseHtmlFragment` docs say a real document returns only `html` and
   drops surrounding comments and processing instructions.
 - `XmlCodec` docs say a derived enumeration overrides `encode`: `encode`
@@ -201,7 +201,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `parseHtml` and `parseHtmlFragment` drop one leading `U+FEFF`. A second
   leading `U+FEFF` stays as character data. On fragment unwrap, `parseHtml`
   fails and `parseHtmlFragment` keeps that leftover text. A real HTML
-  document still returns `html` with the BOM in `body`.
+  document still returns `html` with the BOM in `body`. Authored empty
+  `<html></html>` stays a document when `body` holds only that leftover
+  BOM, and both entry points return empty `html`.
 - CR and CRLF become LF in HTML text and attributes. Tab and LF stay in a
   quoted attribute.
 - `ZioBlocksHtml` omits an attribute whose resolved value is `BooleanValue(false)`
